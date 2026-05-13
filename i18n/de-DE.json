@@ -1035,6 +1035,7 @@
 		"sidebar": {
 			"overview": "Übersicht",
 			"projects": "Projekte",
+			"teams": "Teams",
 			"members": "Mitglieder",
 			"invitations": "Einladungen",
 			"more": "Mehr",
@@ -1761,6 +1762,38 @@
 			"removeError": "Teammitglied konnte nicht entfernt werden",
 			"cancelInviteSuccess": "Einladung erfolgreich abgebrochen",
 			"cancelInviteError": "Einladung konnte nicht abgebrochen werden"
+		},
+		"teams": {
+			"pageTitle": "Teams",
+			"emptyTitle": "Noch keine Teams",
+			"emptyDescription": "Teams werden von Workspace-Administratoren erstellt.",
+			"noLeader": "Kein Teamleiter",
+			"noMembers": "Noch keine Mitglieder in diesem Team.",
+			"teamLeader": "Teamleiter",
+			"manage": "Verwalten",
+			"add": "Hinzufügen",
+			"addMember": "Mitglied hinzufügen",
+			"selectMemberPlaceholder": "Mitglied auswählen...",
+			"setLeader": "Als Teamleiter festlegen",
+			"removeLeader": "Teamleiter entfernen",
+			"removeMember": "Aus Team entfernen",
+			"addMemberSuccess": "Mitglied zum Team hinzugefügt",
+			"addMemberError": "Fehler beim Hinzufügen des Mitglieds",
+			"removeMemberSuccess": "Mitglied aus Team entfernt",
+			"removeMemberError": "Fehler beim Entfernen des Mitglieds",
+			"setLeaderSuccess": "Teamleiter festgelegt",
+			"removeLeaderSuccess": "Teamleiter entfernt",
+			"setLeaderError": "Fehler beim Aktualisieren des Teamleiters",
+			"columns": {
+				"name": "Team",
+				"members": "Mitglieder",
+				"leader": "Teamleiter",
+				"actions": "Aktionen"
+			},
+			"deleteDialogTitle": "Team löschen?",
+			"deleteDialogDescription": "Möchten Sie \"{{name}}\" wirklich löschen? Alle Teammitglieder werden entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
+			"deleteSuccess": "Team erfolgreich gelöscht",
+			"deleteError": "Fehler beim Löschen des Teams"
 		}
 	},
 	"publicProject": {

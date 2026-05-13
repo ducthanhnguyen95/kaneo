@@ -36,6 +36,14 @@ export function NavMain() {
       badge: null,
     },
     {
+      title: t("navigation:sidebar.teams"),
+      url: `/dashboard/workspace/${workspace.id}/teams`,
+      isActive:
+        window.location.pathname ===
+        `/dashboard/workspace/${workspace.id}/teams`,
+      badge: null,
+    },
+    {
       title: t("navigation:sidebar.members"),
       url: `/dashboard/workspace/${workspace.id}/members`,
       isActive:

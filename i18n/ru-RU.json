@@ -1039,6 +1039,7 @@
 		"sidebar": {
 			"overview": "Обзор",
 			"projects": "Проекты",
+			"teams": "Команды",
 			"members": "Участники",
 			"invitations": "Приглашения",
 			"more": "Ещё"
@@ -1802,6 +1803,38 @@
 			"removeError": "Не удалось удалить участника команды",
 			"cancelInviteSuccess": "Приглашение успешно отменено",
 			"cancelInviteError": "Не удалось отменить приглашение"
+		},
+		"teams": {
+			"pageTitle": "Команды",
+			"emptyTitle": "Пока нет команд",
+			"emptyDescription": "Команды создаются администраторами рабочего пространства.",
+			"noLeader": "Нет лидера",
+			"noMembers": "В этой команде нет участников.",
+			"teamLeader": "Лидер команды",
+			"manage": "Управление",
+			"add": "Добавить",
+			"addMember": "Добавить участника",
+			"selectMemberPlaceholder": "Выберите участника...",
+			"setLeader": "Назначить лидером команды",
+			"removeLeader": "Снять лидера команды",
+			"removeMember": "Удалить из команды",
+			"addMemberSuccess": "Участник добавлен в команду",
+			"addMemberError": "Ошибка при добавлении участника",
+			"removeMemberSuccess": "Участник удалён из команды",
+			"removeMemberError": "Ошибка при удалении участника",
+			"setLeaderSuccess": "Лидер команды назначен",
+			"removeLeaderSuccess": "Лидер команды снят",
+			"setLeaderError": "Ошибка при обновлении лидера команды",
+			"columns": {
+				"name": "Команда",
+				"members": "Участники",
+				"leader": "Лидер команды",
+				"actions": "Действия"
+			},
+			"deleteDialogTitle": "Удалить команду?",
+			"deleteDialogDescription": "Вы уверены, что хотите удалить «{{name}}»? Все участники будут удалены. Это действие нельзя отменить.",
+			"deleteSuccess": "Команда успешно удалена",
+			"deleteError": "Ошибка при удалении команды"
 		}
 	},
 	"publicProject": {

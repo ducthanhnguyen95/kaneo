@@ -46,6 +46,7 @@ import slackIntegration from "./slack-integration";
 import { getPrivateObject } from "./storage/s3";
 import task from "./task";
 import taskRelation from "./task-relation";
+import team from "./team";
 import telegramIntegration from "./telegram-integration";
 import timeEntry from "./time-entry";
 import {
@@ -499,6 +500,7 @@ export function createApp() {
   const externalLinkApi = api.route("/external-link", externalLink);
   const workflowRuleApi = api.route("/workflow-rule", workflowRule);
   const invitationApi = api.route("/invitation", invitation);
+  const teamApi = api.route("/team", team);
   const workspaceApi = api.route("/workspace", workspace);
 
   app.route(
@@ -587,6 +589,7 @@ export function createApp() {
     slackIntegrationApi,
     taskApi,
     taskRelationApi,
+    teamApi,
     telegramIntegrationApi,
     timeEntryApi,
     workflowRuleApi,
@@ -691,6 +694,7 @@ const {
   slackIntegrationApi,
   taskApi,
   taskRelationApi,
+  teamApi,
   telegramIntegrationApi,
   timeEntryApi,
   workflowRuleApi,
@@ -725,6 +729,7 @@ export type AppType =
   | typeof slackIntegrationApi
   | typeof telegramIntegrationApi
   | typeof taskRelationApi
+  | typeof teamApi
   | typeof externalLinkApi
   | typeof workflowRuleApi
   | typeof invitationApi

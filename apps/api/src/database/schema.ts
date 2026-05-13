@@ -164,6 +164,7 @@ export const teamMemberTable = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => userTable.id, { onDelete: "cascade" }),
+    role: text("role"),
     createdAt: timestamp("created_at"),
   },
   (table) => [

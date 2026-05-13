@@ -819,6 +819,7 @@
 		"sidebar": {
 			"overview": "Overzicht",
 			"projects": "Projecten",
+			"teams": "Teams",
 			"members": "Leden",
 			"invitations": "Uitnodigingen",
 			"more": "Meer",
@@ -1534,6 +1535,38 @@
 			"removeError": "Verwijderen teamlid mislukt",
 			"cancelInviteSuccess": "Uitnodiging succesvol geannuleerd",
 			"cancelInviteError": "Annuleren uitnodiging mislukt"
+		},
+		"teams": {
+			"pageTitle": "Teams",
+			"emptyTitle": "Nog geen teams",
+			"emptyDescription": "Teams worden aangemaakt door werkruimtebeheerders.",
+			"noLeader": "Geen leider",
+			"noMembers": "Geen leden in dit team.",
+			"teamLeader": "Teamleider",
+			"manage": "Beheren",
+			"add": "Toevoegen",
+			"addMember": "Lid toevoegen",
+			"selectMemberPlaceholder": "Selecteer een lid...",
+			"setLeader": "Instellen als teamleider",
+			"removeLeader": "Teamleider verwijderen",
+			"removeMember": "Uit team verwijderen",
+			"addMemberSuccess": "Lid toegevoegd aan team",
+			"addMemberError": "Fout bij toevoegen lid",
+			"removeMemberSuccess": "Lid verwijderd uit team",
+			"removeMemberError": "Fout bij verwijderen lid",
+			"setLeaderSuccess": "Teamleider ingesteld",
+			"removeLeaderSuccess": "Teamleider verwijderd",
+			"setLeaderError": "Fout bij bijwerken teamleider",
+			"columns": {
+				"name": "Team",
+				"members": "Leden",
+				"leader": "Teamleider",
+				"actions": "Acties"
+			},
+			"deleteDialogTitle": "Team verwijderen?",
+			"deleteDialogDescription": "Weet u zeker dat u \"{{name}}\" wilt verwijderen? Alle teamleden worden verwijderd. Deze actie kan niet ongedaan worden gemaakt.",
+			"deleteSuccess": "Team succesvol verwijderd",
+			"deleteError": "Fout bij verwijderen van team"
 		}
 	},
 	"publicProject": {

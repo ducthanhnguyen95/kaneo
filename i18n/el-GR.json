@@ -1033,6 +1033,7 @@
 		"sidebar": {
 			"overview": "Επισκόπηση",
 			"projects": "Έργα",
+			"teams": "Ομάδες",
 			"members": "Μέλη",
 			"invitations": "Προσκλήσεις",
 			"more": "Περισσότερα",
@@ -1759,6 +1760,38 @@
 			"removeError": "Αποτυχία αφαίρεσης μέλους ομάδας",
 			"cancelInviteSuccess": "Η πρόσκληση ακυρώθηκε με επιτυχία",
 			"cancelInviteError": "Αποτυχία ακύρωσης πρόσκλησης"
+		},
+		"teams": {
+			"pageTitle": "Ομάδες",
+			"emptyTitle": "Δεν υπάρχουν ομάδες",
+			"emptyDescription": "Οι ομάδες δημιουργούνται από διαχειριστές χώρου εργασίας.",
+			"noLeader": "Χωρίς αρχηγό",
+			"noMembers": "Δεν υπάρχουν μέλη σε αυτήν την ομάδα.",
+			"teamLeader": "Αρχηγός Ομάδας",
+			"manage": "Διαχείριση",
+			"add": "Προσθήκη",
+			"addMember": "Προσθήκη μέλους",
+			"selectMemberPlaceholder": "Επιλέξτε μέλος...",
+			"setLeader": "Ορισμός ως Αρχηγός Ομάδας",
+			"removeLeader": "Αφαίρεση Αρχηγού Ομάδας",
+			"removeMember": "Αφαίρεση από ομάδα",
+			"addMemberSuccess": "Το μέλος προστέθηκε στην ομάδα",
+			"addMemberError": "Αποτυχία προσθήκης μέλους",
+			"removeMemberSuccess": "Το μέλος αφαιρέθηκε από την ομάδα",
+			"removeMemberError": "Αποτυχία αφαίρεσης μέλους",
+			"setLeaderSuccess": "Ορίστηκε αρχηγός ομάδας",
+			"removeLeaderSuccess": "Αφαιρέθηκε ο αρχηγός ομάδας",
+			"setLeaderError": "Αποτυχία ενημέρωσης αρχηγού ομάδας",
+			"columns": {
+				"name": "Ομάδα",
+				"members": "Μέλη",
+				"leader": "Αρχηγός Ομάδας",
+				"actions": "Ενέργειες"
+			},
+			"deleteDialogTitle": "Διαγραφή Ομάδας;",
+			"deleteDialogDescription": "Είστε σίγουροι ότι θέλετε να διαγράψετε το \"{{name}}\"; Όλα τα μέλη θα αφαιρεθούν. Αυτή η ενέργεια δεν μπορεί να αναιρεθεί.",
+			"deleteSuccess": "Η ομάδα διαγράφηκε επιτυχώς",
+			"deleteError": "Αποτυχία διαγραφής ομάδας"
 		}
 	},
 	"publicProject": {

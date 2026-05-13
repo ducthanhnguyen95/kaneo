@@ -819,6 +819,7 @@
 		"sidebar": {
 			"overview": "Vista general",
 			"projects": "Proyectos",
+			"teams": "Equipos",
 			"members": "Miembros",
 			"invitations": "Invitaciones",
 			"more": "Más",
@@ -1533,6 +1534,38 @@
 			"removeError": "Error al eliminar miembro del equipo",
 			"cancelInviteSuccess": "Invitación cancelada correctamente",
 			"cancelInviteError": "Error al cancelar invitación"
+		},
+		"teams": {
+			"pageTitle": "Equipos",
+			"emptyTitle": "Sin equipos todavía",
+			"emptyDescription": "Los equipos son creados por los administradores del espacio de trabajo.",
+			"noLeader": "Sin líder",
+			"noMembers": "No hay miembros en este equipo.",
+			"teamLeader": "Líder de Equipo",
+			"manage": "Gestionar",
+			"add": "Añadir",
+			"addMember": "Añadir miembro",
+			"selectMemberPlaceholder": "Seleccionar miembro...",
+			"setLeader": "Establecer como Líder de Equipo",
+			"removeLeader": "Eliminar Líder de Equipo",
+			"removeMember": "Eliminar del equipo",
+			"addMemberSuccess": "Miembro añadido al equipo",
+			"addMemberError": "Error al añadir miembro",
+			"removeMemberSuccess": "Miembro eliminado del equipo",
+			"removeMemberError": "Error al eliminar miembro",
+			"setLeaderSuccess": "Líder de equipo establecido",
+			"removeLeaderSuccess": "Líder de equipo eliminado",
+			"setLeaderError": "Error al actualizar líder de equipo",
+			"columns": {
+				"name": "Equipo",
+				"members": "Miembros",
+				"leader": "Líder de Equipo",
+				"actions": "Acciones"
+			},
+			"deleteDialogTitle": "¿Eliminar equipo?",
+			"deleteDialogDescription": "¿Está seguro de que desea eliminar \"{{name}}\"? Todos los miembros serán eliminados. Esta acción no se puede deshacer.",
+			"deleteSuccess": "Equipo eliminado correctamente",
+			"deleteError": "Error al eliminar el equipo"
 		}
 	},
 	"publicProject": {

@@ -1033,6 +1033,7 @@
 		"sidebar": {
 			"overview": "Vue d'ensemble",
 			"projects": "Projets",
+			"teams": "Équipes",
 			"members": "Membres",
 			"invitations": "Invitations",
 			"more": "Plus",
@@ -1759,6 +1760,38 @@
 			"removeError": "Échec de la suppression du membre de l'équipe",
 			"cancelInviteSuccess": "Invitation annulée avec succès",
 			"cancelInviteError": "Échec de l'annulation de l'invitation"
+		},
+		"teams": {
+			"pageTitle": "Équipes",
+			"emptyTitle": "Pas encore d'équipes",
+			"emptyDescription": "Les équipes sont créées par les administrateurs de l'espace de travail.",
+			"noLeader": "Pas de chef",
+			"noMembers": "Aucun membre dans cette équipe.",
+			"teamLeader": "Chef d'Équipe",
+			"manage": "Gérer",
+			"add": "Ajouter",
+			"addMember": "Ajouter un membre",
+			"selectMemberPlaceholder": "Sélectionner un membre...",
+			"setLeader": "Définir comme Chef d'Équipe",
+			"removeLeader": "Retirer le Chef d'Équipe",
+			"removeMember": "Retirer de l'équipe",
+			"addMemberSuccess": "Membre ajouté à l'équipe",
+			"addMemberError": "Échec de l'ajout du membre",
+			"removeMemberSuccess": "Membre retiré de l'équipe",
+			"removeMemberError": "Échec du retrait du membre",
+			"setLeaderSuccess": "Chef d'équipe défini",
+			"removeLeaderSuccess": "Chef d'équipe retiré",
+			"setLeaderError": "Échec de la mise à jour du chef d'équipe",
+			"columns": {
+				"name": "Équipe",
+				"members": "Membres",
+				"leader": "Chef d'Équipe",
+				"actions": "Actions"
+			},
+			"deleteDialogTitle": "Supprimer l'équipe ?",
+			"deleteDialogDescription": "Êtes-vous sûr de vouloir supprimer \"{{name}}\" ? Tous les membres seront retirés. Cette action est irréversible.",
+			"deleteSuccess": "Équipe supprimée avec succès",
+			"deleteError": "Échec de la suppression de l'équipe"
 		}
 	},
 	"publicProject": {

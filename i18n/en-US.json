@@ -1035,6 +1035,7 @@
 		"sidebar": {
 			"overview": "Overview",
 			"projects": "Projects",
+			"teams": "Teams",
 			"members": "Members",
 			"invitations": "Invitations",
 			"more": "More",
@@ -1761,6 +1762,38 @@
 			"removeError": "Failed to remove team member",
 			"cancelInviteSuccess": "Invitation cancelled successfully",
 			"cancelInviteError": "Failed to cancel invitation"
+		},
+		"teams": {
+			"pageTitle": "Teams",
+			"emptyTitle": "No teams yet",
+			"emptyDescription": "Teams are created by workspace administrators.",
+			"noLeader": "No leader",
+			"noMembers": "No members in this team yet.",
+			"teamLeader": "Team Leader",
+			"manage": "Manage",
+			"add": "Add",
+			"addMember": "Add member",
+			"selectMemberPlaceholder": "Select a member...",
+			"setLeader": "Set as Team Leader",
+			"removeLeader": "Remove Team Leader",
+			"removeMember": "Remove from team",
+			"addMemberSuccess": "Member added to team",
+			"addMemberError": "Failed to add member",
+			"removeMemberSuccess": "Member removed from team",
+			"removeMemberError": "Failed to remove member",
+			"setLeaderSuccess": "Team leader set",
+			"removeLeaderSuccess": "Team leader removed",
+			"setLeaderError": "Failed to update team leader",
+			"columns": {
+				"name": "Team",
+				"members": "Members",
+				"leader": "Team Leader",
+				"actions": "Actions"
+			},
+			"deleteDialogTitle": "Delete Team?",
+			"deleteDialogDescription": "Are you sure you want to delete \"{{name}}\"? All team members will be removed. This action cannot be undone.",
+			"deleteSuccess": "Team deleted successfully",
+			"deleteError": "Failed to delete team"
 		}
 	},
 	"publicProject": {

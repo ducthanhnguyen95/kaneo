@@ -1033,6 +1033,7 @@
 		"sidebar": {
 			"overview": "Огляд",
 			"projects": "Проєкти",
+			"teams": "Команди",
 			"members": "Учасники",
 			"invitations": "Запрошення",
 			"more": "Більше"
@@ -1760,6 +1761,38 @@
 			"removeError": "Не вдалося видалити учасника команди",
 			"cancelInviteSuccess": "Запрошення успішно скасовано",
 			"cancelInviteError": "Не вдалося скасувати запрошення"
+		},
+		"teams": {
+			"pageTitle": "Команди",
+			"emptyTitle": "Поки немає команд",
+			"emptyDescription": "Команди створюються адміністраторами робочого простору.",
+			"noLeader": "Немає лідера",
+			"noMembers": "У цій команді немає учасників.",
+			"teamLeader": "Лідер команди",
+			"manage": "Управляти",
+			"add": "Додати",
+			"addMember": "Додати учасника",
+			"selectMemberPlaceholder": "Виберіть учасника...",
+			"setLeader": "Призначити лідером команди",
+			"removeLeader": "Зняти лідера команди",
+			"removeMember": "Видалити з команди",
+			"addMemberSuccess": "Учасника додано до команди",
+			"addMemberError": "Помилка при додаванні учасника",
+			"removeMemberSuccess": "Учасника видалено з команди",
+			"removeMemberError": "Помилка при видаленні учасника",
+			"setLeaderSuccess": "Лідера команди призначено",
+			"removeLeaderSuccess": "Лідера команди знято",
+			"setLeaderError": "Помилка при оновленні лідера команди",
+			"columns": {
+				"name": "Команда",
+				"members": "Учасники",
+				"leader": "Лідер команди",
+				"actions": "Дії"
+			},
+			"deleteDialogTitle": "Видалити команду?",
+			"deleteDialogDescription": "Ви впевнені, що хочете видалити «{{name}}»? Усіх учасників буде видалено. Цю дію не можна скасувати.",
+			"deleteSuccess": "Команду успішно видалено",
+			"deleteError": "Помилка при видаленні команди"
 		}
 	},
 	"publicProject": {

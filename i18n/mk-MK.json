@@ -1033,6 +1033,7 @@
 		"sidebar": {
 			"overview": "Преглед",
 			"projects": "Проекти",
+			"teams": "Тимови",
 			"members": "Членови",
 			"invitations": "Покани",
 			"more": "Повеќе",
@@ -1759,6 +1760,38 @@
 			"removeError": "Неуспешно отстранување на член на тим",
 			"cancelInviteSuccess": "Поканата е успешно откажана",
 			"cancelInviteError": "Неуспешно откажување на покана"
+		},
+		"teams": {
+			"pageTitle": "Тимови",
+			"emptyTitle": "Сè уште нема тимови",
+			"emptyDescription": "Тимовите ги создаваат администраторите на работниот простор.",
+			"noLeader": "Без лидер",
+			"noMembers": "Нема членови во овој тим.",
+			"teamLeader": "Лидер на тим",
+			"manage": "Управувај",
+			"add": "Додај",
+			"addMember": "Додај член",
+			"selectMemberPlaceholder": "Изберете член...",
+			"setLeader": "Постави за лидер",
+			"removeLeader": "Отстрани лидер",
+			"removeMember": "Отстрани од тим",
+			"addMemberSuccess": "Членот е додаден во тимот",
+			"addMemberError": "Грешка при додавање член",
+			"removeMemberSuccess": "Членот е отстранет од тимот",
+			"removeMemberError": "Грешка при отстранување член",
+			"setLeaderSuccess": "Лидерот е поставен",
+			"removeLeaderSuccess": "Лидерот е отстранет",
+			"setLeaderError": "Грешка при ажурирање на лидер",
+			"columns": {
+				"name": "Тим",
+				"members": "Членови",
+				"leader": "Лидер",
+				"actions": "Акции"
+			},
+			"deleteDialogTitle": "Избриши тим?",
+			"deleteDialogDescription": "Дали сте сигурни дека сакате да го избришете \"{{name}}\"? Сите членови ќе бидат отстранети. Оваа акција не може да се врати.",
+			"deleteSuccess": "Тимот е успешно избришан",
+			"deleteError": "Грешка при бришење на тимот"
 		}
 	},
 	"publicProject": {
