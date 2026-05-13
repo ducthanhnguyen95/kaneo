@@ -52,6 +52,7 @@ export default function TaskSubtasks({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [focusedIndex, setFocusedIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
+  const isSubmittingRef = useRef(false);
 
   const childTypesParam =
     taskType === "epic" ? "story" : taskType === "story" ? "task" : "subtask";
@@ -199,7 +200,8 @@ export default function TaskSubtasks({
   ]);
 
   const handleAddChild = async () => {
-    if (!newTitle.trim()) return;
+    if (!newTitle.trim() || isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     try {
       await createTask.mutateAsync({
         title: newTitle.trim(),
@@ -218,6 +220,8 @@ export default function TaskSubtasks({
       setIsAdding(false);
     } catch {
       toast.error(t("tasks:subtasks.createError"));
+    } finally {
+      isSubmittingRef.current = false;
     }
   };
 
@@ -336,7 +340,11 @@ export default function TaskSubtasks({
                   setNewTitle(e.target.value)
                 }
                 onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
-                  if (e.key === "Enter") handleAddChild();
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleAddChild();
+                  }
                   if (e.key === "Escape") {
                     setIsAdding(false);
                     setNewTitle("");

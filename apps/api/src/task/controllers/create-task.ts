@@ -51,8 +51,6 @@ async function createTask({
     .from(userTable)
     .where(eq(userTable.id, userId ?? ""));
 
-  const nextTaskNumber = await getNextTaskNumber(projectId);
-
   const column = await db.query.columnTable.findFirst({
     where: and(
       eq(columnTable.projectId, projectId),
@@ -74,24 +72,43 @@ async function createTask({
 
   const nextPosition = (maxPositionResult?.maxPosition ?? 0) + 1;
 
-  const [createdTask] = await db
-    .insert(taskTable)
-    .values({
-      projectId,
-      userId: userId || null,
-      title: title || "",
-      status: resolvedStatus,
-      columnId: column?.id ?? null,
-      startDate: startDate || null,
-      dueDate: dueDate || null,
-      description: description || "",
-      priority: resolvedPriority,
-      type: resolvedType,
-      parentId: parentId || null,
-      number: nextTaskNumber + 1,
-      position: nextPosition,
-    })
-    .returning();
+  let createdTask: typeof taskTable.$inferSelect | undefined;
+  const MAX_RETRIES = 5;
+
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    const nextTaskNumber = await getNextTaskNumber(projectId);
+    try {
+      [createdTask] = await db
+        .insert(taskTable)
+        .values({
+          projectId,
+          userId: userId || null,
+          title: title || "",
+          status: resolvedStatus,
+          columnId: column?.id ?? null,
+          startDate: startDate || null,
+          dueDate: dueDate || null,
+          description: description || "",
+          priority: resolvedPriority,
+          type: resolvedType,
+          parentId: parentId || null,
+          number: nextTaskNumber + 1,
+          position: nextPosition,
+        })
+        .returning();
+      break;
+    } catch (err) {
+      // Unique constraint violation on (project_id, number) — retry with fresh number
+      const isUniqueViolation =
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "23505";
+      if (isUniqueViolation && attempt < MAX_RETRIES - 1) {
+        continue;
+      }
+      throw err;
+    }
+  }
 
   if (!createdTask) {
     throw new HTTPException(500, {

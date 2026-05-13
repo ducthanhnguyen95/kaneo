@@ -1656,6 +1656,7 @@
 			"title": "Epics",
 			"empty": "No epics yet",
 			"createEpic": "Create Epic",
+			"typeInputPlaceholder": "{{type}} title...",
 			"createStory": "Create Story",
 			"createTask": "Create Task",
 			"addStory": "Add Story",

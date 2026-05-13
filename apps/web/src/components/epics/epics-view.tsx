@@ -91,6 +91,7 @@ function EpicTableRow({
   const [newTitle, setNewTitle] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const addInputRef = useRef<HTMLInputElement>(null);
+  const isSubmittingRef = useRef(false);
   const createTask = useCreateTask();
   const { mutateAsync: deleteTask } = useDeleteTask();
 
@@ -113,7 +114,8 @@ function EpicTableRow({
   const canAddChild = node.type !== "subtask";
 
   const handleAdd = async () => {
-    if (!newTitle.trim()) return;
+    if (!newTitle.trim() || isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     try {
       await createTask.mutateAsync({
         title: newTitle.trim(),
@@ -129,6 +131,8 @@ function EpicTableRow({
       setIsAdding(false);
     } catch {
       toast.error(t("tasks:subtasks.createError"));
+    } finally {
+      isSubmittingRef.current = false;
     }
   };
 
@@ -291,11 +295,17 @@ function EpicTableRow({
               <input
                 ref={addInputRef}
                 className="flex-1 text-sm bg-background border border-border rounded px-2 py-1 outline-none focus:ring-1 focus:ring-ring"
-                placeholder={t("tasks:subtasks.inputPlaceholder")}
+                placeholder={t("tasks:epics.typeInputPlaceholder", {
+                  type: t(`tasks:epics.types.${childType}`),
+                })}
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") handleAdd();
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleAdd();
+                  }
                   if (e.key === "Escape") {
                     setIsAdding(false);
                     setNewTitle("");
@@ -381,6 +391,7 @@ export default function EpicsView({
   const [isCreatingEpic, setIsCreatingEpic] = useState(false);
   const [newEpicTitle, setNewEpicTitle] = useState("");
   const epicInputRef = useRef<HTMLInputElement>(null);
+  const isSubmittingRef = useRef(false);
   const createTask = useCreateTask();
   const { project } = useProjectStore();
   const projectSlug = project?.slug ?? "";
@@ -393,13 +404,20 @@ export default function EpicsView({
   );
 
   useEffect(() => {
-    if (isCreatingEpic) epicInputRef.current?.focus();
+    if (isCreatingEpic) {
+      epicInputRef.current?.focus();
+      epicInputRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }
   }, [isCreatingEpic]);
 
   const epics: EpicNode[] = (data as { data?: EpicNode[] })?.data ?? [];
 
   const handleCreateEpic = async () => {
-    if (!newEpicTitle.trim()) return;
+    if (!newEpicTitle.trim() || isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     try {
       await createTask.mutateAsync({
         title: newEpicTitle.trim(),
@@ -414,6 +432,8 @@ export default function EpicsView({
       setIsCreatingEpic(false);
     } catch {
       toast.error(t("tasks:subtasks.createError"));
+    } finally {
+      isSubmittingRef.current = false;
     }
   };
 
@@ -483,6 +503,53 @@ export default function EpicsView({
             </tr>
           </thead>
           <tbody>
+            {isCreatingEpic && (
+              <tr className="border-b border-border bg-accent/20">
+                <td colSpan={2} />
+                <td colSpan={7} className="px-2 py-1.5">
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={epicInputRef}
+                      className="flex-1 text-sm bg-background border border-border rounded px-2 py-1 outline-none focus:ring-1 focus:ring-ring"
+                      placeholder={t("tasks:epics.typeInputPlaceholder", {
+                        type: t("tasks:epics.types.epic"),
+                      })}
+                      value={newEpicTitle}
+                      onChange={(e) => setNewEpicTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleCreateEpic();
+                        }
+                        if (e.key === "Escape") {
+                          setIsCreatingEpic(false);
+                          setNewEpicTitle("");
+                        }
+                      }}
+                    />
+                    <Button
+                      size="xs"
+                      onClick={handleCreateEpic}
+                      disabled={!newEpicTitle.trim() || createTask.isPending}
+                    >
+                      {t("tasks:subtasks.addAction")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => {
+                        setIsCreatingEpic(false);
+                        setNewEpicTitle("");
+                      }}
+                    >
+                      {t("common:actions.cancel")}
+                    </Button>
+                  </div>
+                </td>
+              </tr>
+            )}
+
             {epics.length === 0 && !isCreatingEpic && (
               <tr>
                 <td
@@ -517,47 +584,6 @@ export default function EpicsView({
                 onSelectTask={handleSelectTask}
               />
             ))}
-
-            {isCreatingEpic && (
-              <tr className="border-t border-border bg-accent/20">
-                <td colSpan={2} />
-                <td colSpan={7} className="px-2 py-1.5">
-                  <div className="flex items-center gap-2">
-                    <input
-                      ref={epicInputRef}
-                      className="flex-1 text-sm bg-background border border-border rounded px-2 py-1 outline-none focus:ring-1 focus:ring-ring"
-                      placeholder={t("tasks:subtasks.inputPlaceholder")}
-                      value={newEpicTitle}
-                      onChange={(e) => setNewEpicTitle(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") handleCreateEpic();
-                        if (e.key === "Escape") {
-                          setIsCreatingEpic(false);
-                          setNewEpicTitle("");
-                        }
-                      }}
-                    />
-                    <Button
-                      size="xs"
-                      onClick={handleCreateEpic}
-                      disabled={!newEpicTitle.trim() || createTask.isPending}
-                    >
-                      {t("tasks:subtasks.addAction")}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => {
-                        setIsCreatingEpic(false);
-                        setNewEpicTitle("");
-                      }}
-                    >
-                      {t("common:actions.cancel")}
-                    </Button>
-                  </div>
-                </td>
-              </tr>
-            )}
           </tbody>
         </table>
       </div>
