@@ -230,7 +230,7 @@ export const auth = betterAuth({
       // invitationLimit and other fields like this may be beneficial as well
       teams: {
         enabled: true,
-        maximumTeams: 10,
+        maximumTeams: 10000,
         allowRemovingAllTeams: false,
       },
       schema: {
