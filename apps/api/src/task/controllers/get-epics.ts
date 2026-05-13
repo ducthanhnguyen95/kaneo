@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { projectTable, taskTable, userTable } from "../../database/schema";
+import { projectTable, taskTable } from "../../database/schema";
 
 type EpicTreeNode = {
   id: string;
@@ -97,7 +97,7 @@ async function getEpics(projectId: string) {
   const roots: EpicTreeNode[] = [];
   for (const node of flat) {
     if (node.parentId && nodeMap.has(node.parentId)) {
-      nodeMap.get(node.parentId)!.children.push(node);
+      nodeMap.get(node.parentId)?.children.push(node);
     } else if (node.type === "epic") {
       roots.push(node);
     }

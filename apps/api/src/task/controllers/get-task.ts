@@ -64,6 +64,8 @@ async function getTask(taskId: string) {
       projectId: taskTable.projectId,
       type: taskTable.type,
       parentId: taskTable.parentId,
+      estimatedTime: taskTable.estimatedTime,
+      progress: taskTable.progress,
     })
     .from(taskTable)
     .leftJoin(userTable, eq(taskTable.userId, userTable.id))

@@ -23,6 +23,7 @@ import createTask from "./controllers/create-task";
 import deleteTask from "./controllers/delete-task";
 import exportTasks from "./controllers/export-tasks";
 import getEpics from "./controllers/get-epics";
+import getMyTasks from "./controllers/get-my-tasks";
 import getTask from "./controllers/get-task";
 import getTasks from "./controllers/get-tasks";
 import importTasks from "./controllers/import-tasks";
@@ -31,7 +32,9 @@ import updateTask from "./controllers/update-task";
 import updateTaskAssignee from "./controllers/update-task-assignee";
 import updateTaskDescription from "./controllers/update-task-description";
 import updateTaskDueDate from "./controllers/update-task-due-date";
+import updateTaskEstimatedTime from "./controllers/update-task-estimated-time";
 import updateTaskPriority from "./controllers/update-task-priority";
+import updateTaskProgress from "./controllers/update-task-progress";
 import updateTaskStatus from "./controllers/update-task-status";
 import updateTaskTitle from "./controllers/update-task-title";
 import { VALID_PRIORITIES, VALID_TASK_TYPES } from "./validate-task-fields";
@@ -115,6 +118,48 @@ const task = new Hono<{
       const { projectId } = c.req.valid("param");
       const result = await getEpics(projectId);
       return c.json(result);
+    },
+  )
+  .get(
+    "/my-tasks/:workspaceId",
+    describeRoute({
+      operationId: "getMyTasks",
+      tags: ["Tasks"],
+      description: "Get all tasks assigned to the current user in a workspace",
+      responses: {
+        200: {
+          description: "List of tasks assigned to the current user",
+          content: {
+            "application/json": { schema: resolver(v.any()) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ workspaceId: v.string() })),
+    validator(
+      "query",
+      v.optional(
+        v.object({
+          includeCompleted: v.optional(
+            v.pipe(
+              v.string(),
+              v.transform((v) => v === "true"),
+            ),
+          ),
+        }),
+      ),
+    ),
+    workspaceAccess.fromParam("workspaceId"),
+    async (c) => {
+      const { workspaceId } = c.req.valid("param");
+      const query = c.req.valid("query") ?? {};
+      const userId = c.get("userId");
+      const tasks = await getMyTasks({
+        workspaceId,
+        userId,
+        includeCompleted: query.includeCompleted ?? false,
+      });
+      return c.json(tasks);
     },
   )
   .patch(
@@ -622,6 +667,74 @@ const task = new Hono<{
 
       const task = await updateTaskTitle({ id, title, currentUserId });
 
+      return c.json(task);
+    },
+  )
+
+  .put(
+    "/estimated-time/:id",
+    describeRoute({
+      operationId: "updateTaskEstimatedTime",
+      tags: ["Tasks"],
+      description: "Update the estimated time of a task (in minutes)",
+      responses: {
+        200: {
+          description: "Task estimated time updated successfully",
+          content: {
+            "application/json": { schema: resolver(taskSchema) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    validator(
+      "json",
+      v.object({
+        estimatedTime: v.nullable(v.pipe(v.number(), v.minValue(0))),
+      }),
+    ),
+    workspaceAccess.fromTask(),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { estimatedTime } = c.req.valid("json");
+      const currentUserId = c.get("userId");
+      const task = await updateTaskEstimatedTime({
+        id,
+        estimatedTime,
+        currentUserId,
+      });
+      return c.json(task);
+    },
+  )
+
+  .put(
+    "/progress/:id",
+    describeRoute({
+      operationId: "updateTaskProgress",
+      tags: ["Tasks"],
+      description: "Update the progress of a task (0-100)",
+      responses: {
+        200: {
+          description: "Task progress updated successfully",
+          content: {
+            "application/json": { schema: resolver(taskSchema) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    validator(
+      "json",
+      v.object({
+        progress: v.pipe(v.number(), v.minValue(0), v.maxValue(100)),
+      }),
+    ),
+    workspaceAccess.fromTask(),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { progress } = c.req.valid("json");
+      const currentUserId = c.get("userId");
+      const task = await updateTaskProgress({ id, progress, currentUserId });
       return c.json(task);
     },
   )

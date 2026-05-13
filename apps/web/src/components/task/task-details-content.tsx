@@ -16,6 +16,7 @@ import type { TaskAncestor } from "@/types/task";
 import TaskDescription from "./task-description";
 import TaskRelations from "./task-relations";
 import TaskSubtasks from "./task-subtasks";
+import TaskTimeTracking from "./task-time-tracking";
 import TaskTitle from "./task-title";
 import TaskTypeBadge from "./task-type-badge";
 
@@ -111,6 +112,11 @@ export default function TaskDetailsContent({
           workspaceId={workspaceId}
         />
       </div>
+      {(task?.type === "task" || task?.type === "subtask") && (
+        <div className="mt-2">
+          <TaskTimeTracking taskId={taskId} />
+        </div>
+      )}
       <span className="text-sm font-medium text-muted-foreground h-[1px] bg-border w-full block shrink-0" />
       <div className="flex flex-col gap-4">
         <h1 className="text-md font-semibold">{t("tasks:detail.activity")}</h1>

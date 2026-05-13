@@ -17,48 +17,15 @@ import {
 import { usePendingInvitations } from "@/hooks/queries/invitation/use-pending-invitations";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 
-export function NavMain() {
-  const { t } = useTranslation();
-  const { data: workspace } = useActiveWorkspace();
+type NavItem = {
+  title: string;
+  url: string;
+  isActive: boolean;
+  badge: number | null;
+};
+
+function NavSection({ label, items }: { label: string; items: NavItem[] }) {
   const navigate = useNavigate();
-  const { data: invitations = [] } = usePendingInvitations();
-
-  if (!workspace) return null;
-
-  const pendingCount = invitations.length;
-
-  const navItems = [
-    {
-      title: t("navigation:sidebar.projects"),
-      url: `/dashboard/workspace/${workspace.id}`,
-      isActive:
-        window.location.pathname === `/dashboard/workspace/${workspace.id}`,
-      badge: null,
-    },
-    {
-      title: t("navigation:sidebar.teams"),
-      url: `/dashboard/workspace/${workspace.id}/teams`,
-      isActive:
-        window.location.pathname ===
-        `/dashboard/workspace/${workspace.id}/teams`,
-      badge: null,
-    },
-    {
-      title: t("navigation:sidebar.members"),
-      url: `/dashboard/workspace/${workspace.id}/members`,
-      isActive:
-        window.location.pathname ===
-        `/dashboard/workspace/${workspace.id}/members`,
-      badge: null,
-    },
-    {
-      title: t("navigation:sidebar.invitations"),
-      url: "/dashboard/invitations",
-      isActive: window.location.pathname === "/dashboard/invitations",
-      badge: pendingCount > 0 ? pendingCount : null,
-    },
-  ];
-
   return (
     <Collapsible defaultOpen className="group/collapsible">
       <SidebarGroup className="gap-1 p-2">
@@ -68,13 +35,13 @@ export function NavMain() {
             <SidebarGroupLabel className="h-7 cursor-pointer justify-between px-0 text-sidebar-accent-foreground" />
           }
         >
-          <span>{t("navigation:sidebar.overview")}</span>
+          <span>{label}</span>
           <ChevronRight className="h-3.5 w-3.5 text-sidebar-foreground/60 transition-transform duration-200" />
         </CollapsibleTrigger>
         <CollapsiblePanel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              {navItems.map((item) => (
+              {items.map((item) => (
                 <SidebarMenuItem key={item.url}>
                   <SidebarMenuButton
                     tooltip={item.title}
@@ -97,5 +64,71 @@ export function NavMain() {
         </CollapsiblePanel>
       </SidebarGroup>
     </Collapsible>
+  );
+}
+
+export function NavMain() {
+  const { t } = useTranslation();
+  const { data: workspace } = useActiveWorkspace();
+  const { data: invitations = [] } = usePendingInvitations();
+
+  if (!workspace) return null;
+
+  const pendingCount = invitations.length;
+  const path = window.location.pathname;
+
+  const overviewItems: NavItem[] = [
+    {
+      title: t("navigation:sidebar.projects"),
+      url: `/dashboard/workspace/${workspace.id}`,
+      isActive: path === `/dashboard/workspace/${workspace.id}`,
+      badge: null,
+    },
+    {
+      title: t("navigation:sidebar.teams"),
+      url: `/dashboard/workspace/${workspace.id}/teams`,
+      isActive: path === `/dashboard/workspace/${workspace.id}/teams`,
+      badge: null,
+    },
+    {
+      title: t("navigation:sidebar.members"),
+      url: `/dashboard/workspace/${workspace.id}/members`,
+      isActive: path === `/dashboard/workspace/${workspace.id}/members`,
+      badge: null,
+    },
+    {
+      title: t("navigation:sidebar.invitations"),
+      url: "/dashboard/invitations",
+      isActive: path === "/dashboard/invitations",
+      badge: pendingCount > 0 ? pendingCount : null,
+    },
+  ];
+
+  const personalItems: NavItem[] = [
+    {
+      title: t("navigation:sidebar.myTasks"),
+      url: `/dashboard/workspace/${workspace.id}/my-tasks`,
+      isActive: path === `/dashboard/workspace/${workspace.id}/my-tasks`,
+      badge: null,
+    },
+    {
+      title: t("navigation:sidebar.myTimeLogs"),
+      url: `/dashboard/workspace/${workspace.id}/my-time-logs`,
+      isActive: path === `/dashboard/workspace/${workspace.id}/my-time-logs`,
+      badge: null,
+    },
+  ];
+
+  return (
+    <>
+      <NavSection
+        label={t("navigation:sidebar.overview")}
+        items={overviewItems}
+      />
+      <NavSection
+        label={t("navigation:sidebar.personal")}
+        items={personalItems}
+      />
+    </>
   );
 }

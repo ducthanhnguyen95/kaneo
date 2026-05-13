@@ -54,6 +54,14 @@ async function createTimeEntry({
     taskTitle: task?.title,
   });
 
+  await publishEvent("task.time_logged", {
+    taskId: createdTimeEntry.taskId,
+    userId,
+    duration: createdTimeEntry.duration,
+    description: createdTimeEntry.description,
+    type: "time_logged",
+  });
+
   return createdTimeEntry;
 }
 

@@ -1,0 +1,53 @@
+import { and, eq, ne } from "drizzle-orm";
+import db from "../../database";
+import { projectTable, taskTable, userTable } from "../../database/schema";
+
+async function getMyTasks({
+  workspaceId,
+  userId,
+  includeCompleted = false,
+}: {
+  workspaceId: string;
+  userId: string;
+  includeCompleted?: boolean;
+}) {
+  const conditions = [
+    eq(taskTable.userId, userId),
+    eq(taskTable.isDeleted, false),
+    eq(projectTable.workspaceId, workspaceId),
+  ];
+
+  if (!includeCompleted) {
+    conditions.push(ne(taskTable.status, "done"));
+  }
+
+  const tasks = await db
+    .select({
+      id: taskTable.id,
+      title: taskTable.title,
+      number: taskTable.number,
+      description: taskTable.description,
+      status: taskTable.status,
+      priority: taskTable.priority,
+      startDate: taskTable.startDate,
+      dueDate: taskTable.dueDate,
+      createdAt: taskTable.createdAt,
+      type: taskTable.type,
+      projectId: taskTable.projectId,
+      estimatedTime: taskTable.estimatedTime,
+      progress: taskTable.progress,
+      projectName: projectTable.name,
+      projectSlug: projectTable.slug,
+      assigneeName: userTable.name,
+      assigneeImage: userTable.image,
+    })
+    .from(taskTable)
+    .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
+    .leftJoin(userTable, eq(taskTable.userId, userTable.id))
+    .where(and(...conditions))
+    .orderBy(taskTable.createdAt);
+
+  return tasks;
+}
+
+export default getMyTasks;

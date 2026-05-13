@@ -48,6 +48,8 @@ type Task = {
   parentId?: string | null;
   parent?: TaskAncestor | null;
   ancestorPath?: TaskAncestor[];
+  estimatedTime?: number | null;
+  progress?: number | null;
   warning?: string;
 };
 

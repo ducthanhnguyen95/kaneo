@@ -298,4 +298,43 @@ subscribeToEvent<{
   });
 });
 
+subscribeToEvent<{
+  taskId: string;
+  userId: string;
+  oldEstimatedTime: number | null;
+  newEstimatedTime: number | null;
+  type: string;
+}>("task.estimated_time_changed", async (data) => {
+  await createActivity(data.taskId, data.type, data.userId, null, {
+    oldEstimatedTime: data.oldEstimatedTime,
+    newEstimatedTime: data.newEstimatedTime,
+  });
+});
+
+subscribeToEvent<{
+  taskId: string;
+  userId: string;
+  oldProgress: number | null;
+  newProgress: number;
+  type: string;
+}>("task.progress_changed", async (data) => {
+  await createActivity(data.taskId, data.type, data.userId, null, {
+    oldProgress: data.oldProgress,
+    newProgress: data.newProgress,
+  });
+});
+
+subscribeToEvent<{
+  taskId: string;
+  userId: string;
+  duration: number | null;
+  description: string | null;
+  type: string;
+}>("task.time_logged", async (data) => {
+  await createActivity(data.taskId, data.type, data.userId, null, {
+    duration: data.duration,
+    description: data.description,
+  });
+});
+
 export default activity;

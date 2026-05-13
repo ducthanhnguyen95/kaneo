@@ -225,6 +225,13 @@
 			"when": 1778662537016,
 			"tag": "0031_add_task_soft_delete",
 			"breakpoints": true
+		},
+		{
+			"idx": 32,
+			"version": "7",
+			"when": 1778669939770,
+			"tag": "0032_add_task_estimated_time_and_progress",
+			"breakpoints": true
 		}
 	]
 }

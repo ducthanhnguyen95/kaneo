@@ -4,6 +4,8 @@ import * as v from "valibot";
 import { timeEntrySchema } from "../schemas";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import createTimeEntry from "./controllers/create-time-entry";
+import deleteTimeEntry from "./controllers/delete-time-entry";
+import getMyTimeLogs from "./controllers/get-my-time-logs";
 import getTimeEntriesByTaskId from "./controllers/get-time-entries";
 import getTimeEntry from "./controllers/get-time-entry";
 import updateTimeEntry from "./controllers/update-time-entry";
@@ -13,6 +15,56 @@ const timeEntry = new Hono<{
     userId: string;
   };
 }>()
+  .get(
+    "/my-logs/:workspaceId",
+    describeRoute({
+      operationId: "getMyTimeLogs",
+      tags: ["Time Entries"],
+      description:
+        "Get all time entries for the current user in a workspace, grouped by period",
+      responses: {
+        200: {
+          description: "User time logs with stats",
+          content: {
+            "application/json": { schema: resolver(v.any()) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ workspaceId: v.string() })),
+    validator(
+      "query",
+      v.optional(
+        v.object({
+          period: v.optional(
+            v.picklist([
+              "today",
+              "this_week",
+              "this_month",
+              "this_year",
+              "custom",
+            ]),
+          ),
+          from: v.optional(v.string()),
+          to: v.optional(v.string()),
+        }),
+      ),
+    ),
+    workspaceAccess.fromParam("workspaceId"),
+    async (c) => {
+      const { workspaceId } = c.req.valid("param");
+      const query = c.req.valid("query") ?? {};
+      const userId = c.get("userId");
+      const result = await getMyTimeLogs({
+        workspaceId,
+        userId,
+        period: query.period ?? "this_week",
+        from: query.from,
+        to: query.to,
+      });
+      return c.json(result);
+    },
+  )
   .get(
     "/task/:taskId",
     describeRoute({
@@ -78,23 +130,51 @@ const timeEntry = new Hono<{
       "json",
       v.object({
         taskId: v.string(),
-        startTime: v.string(),
+        startTime: v.optional(v.string()),
         endTime: v.optional(v.string()),
+        duration: v.optional(v.pipe(v.number(), v.minValue(0))),
         description: v.optional(v.string()),
       }),
     ),
     workspaceAccess.fromTaskId(),
     async (c) => {
-      const { taskId, startTime, endTime, description } = c.req.valid("json");
+      const { taskId, startTime, endTime, duration, description } =
+        c.req.valid("json");
       const userId = c.get("userId");
       const timeEntry = await createTimeEntry({
         taskId,
         userId,
-        startTime: new Date(startTime),
+        startTime: startTime ? new Date(startTime) : new Date(),
         endTime: endTime ? new Date(endTime) : undefined,
+        duration,
         description,
       });
       return c.json(timeEntry);
+    },
+  )
+  .delete(
+    "/:id",
+    describeRoute({
+      operationId: "deleteTimeEntry",
+      tags: ["Time Entries"],
+      description: "Delete a time entry",
+      responses: {
+        200: {
+          description: "Time entry deleted successfully",
+          content: {
+            "application/json": {
+              schema: resolver(v.object({ id: v.string() })),
+            },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    workspaceAccess.fromTimeEntry(),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const result = await deleteTimeEntry(id);
+      return c.json(result);
     },
   )
   .put(

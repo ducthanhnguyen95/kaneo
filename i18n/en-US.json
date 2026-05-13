@@ -1038,6 +1038,9 @@
 			"teams": "Teams",
 			"members": "Members",
 			"invitations": "Invitations",
+			"personal": "Personal",
+			"myTasks": "My Tasks",
+			"myTimeLogs": "My Time Logs",
 			"more": "More",
 			"backToBoard": "Back to board"
 		},

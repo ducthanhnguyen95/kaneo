@@ -1,4 +1,4 @@
-import { Calendar, CircleAlert, History, UserRound } from "lucide-react";
+import { Calendar, CircleAlert, Clock, History, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import useGetWorkspaceUsers from "@/hooks/queries/workspace-users/use-get-workspace-users";
@@ -59,6 +59,10 @@ function getActivityTypeIcon(type: string) {
     case "assignee_changed":
     case "unassigned":
       return <UserRound className={iconClass} />;
+    case "estimated_time_changed":
+    case "progress_changed":
+    case "time_logged":
+      return <Clock className={iconClass} />;
     default:
       return <History className={iconClass} />;
   }
@@ -400,6 +404,102 @@ function renderActivityContent({
         </span>
       );
     }
+  }
+
+  if (activity.type === "estimated_time_changed" && eventData) {
+    const oldMin =
+      typeof eventData.oldEstimatedTime === "number"
+        ? eventData.oldEstimatedTime
+        : null;
+    const newMin =
+      typeof eventData.newEstimatedTime === "number"
+        ? eventData.newEstimatedTime
+        : null;
+
+    function fmtMin(m: number | null) {
+      if (!m || m <= 0) return null;
+      const h = Math.floor(m / 60);
+      const rem = m % 60;
+      if (h === 0) return `${rem}m`;
+      if (rem === 0) return `${h}h`;
+      return `${h}h ${rem}m`;
+    }
+
+    if (newMin === null) {
+      return (
+        <span className="text-sm text-muted-foreground">
+          cleared the estimate
+        </span>
+      );
+    }
+    if (oldMin === null) {
+      return (
+        <span className="text-sm text-muted-foreground">
+          set estimate to{" "}
+          <span className="font-medium text-foreground">{fmtMin(newMin)}</span>
+        </span>
+      );
+    }
+    return (
+      <span className="text-sm text-muted-foreground">
+        changed estimate from{" "}
+        <span className="font-medium text-foreground">{fmtMin(oldMin)}</span> to{" "}
+        <span className="font-medium text-foreground">{fmtMin(newMin)}</span>
+      </span>
+    );
+  }
+
+  if (activity.type === "progress_changed" && eventData) {
+    const oldP =
+      typeof eventData.oldProgress === "number" ? eventData.oldProgress : null;
+    const newP =
+      typeof eventData.newProgress === "number" ? eventData.newProgress : null;
+    if (newP === null) return null;
+    return (
+      <span className="text-sm text-muted-foreground">
+        {oldP !== null ? (
+          <>
+            changed progress from{" "}
+            <span className="font-medium text-foreground">{oldP}%</span> to{" "}
+            <span className="font-medium text-foreground">{newP}%</span>
+          </>
+        ) : (
+          <>
+            set progress to{" "}
+            <span className="font-medium text-foreground">{newP}%</span>
+          </>
+        )}
+      </span>
+    );
+  }
+
+  if (activity.type === "time_logged" && eventData) {
+    const dur =
+      typeof eventData.duration === "number" ? eventData.duration : null;
+    const desc =
+      typeof eventData.description === "string" ? eventData.description : null;
+
+    function fmtMin(m: number | null) {
+      if (!m || m <= 0) return "0m";
+      const h = Math.floor(m / 60);
+      const rem = m % 60;
+      if (h === 0) return `${rem}m`;
+      if (rem === 0) return `${h}h`;
+      return `${h}h ${rem}m`;
+    }
+
+    return (
+      <span className="text-sm text-muted-foreground">
+        logged{" "}
+        <span className="font-medium text-foreground">{fmtMin(dur)}</span>
+        {desc ? (
+          <>
+            {" — "}
+            <span className="italic">{desc}</span>
+          </>
+        ) : null}
+      </span>
+    );
   }
 
   return (

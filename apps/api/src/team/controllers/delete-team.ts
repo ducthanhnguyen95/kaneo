@@ -3,7 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { teamTable } from "../../database/schema";
 
-async function deleteTeam(teamId: string, workspaceId: string) {
+async function deleteTeam(teamId: string, _workspaceId: string) {
   const [team] = await db
     .select({ id: teamTable.id })
     .from(teamTable)
