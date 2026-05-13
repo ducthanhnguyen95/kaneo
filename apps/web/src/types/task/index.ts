@@ -15,6 +15,15 @@ type TaskExternalLink = {
   metadata: Record<string, unknown> | null;
 };
 
+export type TaskType = "epic" | "story" | "task" | "subtask";
+
+export type TaskAncestor = {
+  id: string;
+  title: string;
+  type: TaskType;
+  number: number | null;
+};
+
 type Task = {
   id: string;
   title: string;
@@ -35,6 +44,11 @@ type Task = {
   columnId?: string | null;
   labels?: TaskLabel[];
   externalLinks?: TaskExternalLink[];
+  type: TaskType;
+  parentId?: string | null;
+  parent?: TaskAncestor | null;
+  ancestorPath?: TaskAncestor[];
+  warning?: string;
 };
 
 export default Task;

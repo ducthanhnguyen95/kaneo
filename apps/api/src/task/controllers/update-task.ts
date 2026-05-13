@@ -3,7 +3,10 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { columnTable, taskTable } from "../../database/schema";
 import { publishEvent } from "../../events";
-import { assertValidTaskStatus } from "../validate-task-fields";
+import {
+  assertValidTaskHierarchy,
+  assertValidTaskStatus,
+} from "../validate-task-fields";
 
 async function updateTask(
   id: string,
@@ -17,6 +20,8 @@ async function updateTask(
   position: number,
   userId?: string,
   currentUserId?: string,
+  type?: string,
+  parentId?: string | null,
 ) {
   const existingTask = await db.query.taskTable.findFirst({
     where: eq(taskTable.id, id),
@@ -29,6 +34,10 @@ async function updateTask(
   }
 
   await assertValidTaskStatus(status, projectId);
+
+  if (type !== undefined) {
+    await assertValidTaskHierarchy(type, parentId);
+  }
 
   const column = await db.query.columnTable.findFirst({
     where: and(
@@ -50,6 +59,8 @@ async function updateTask(
       priority,
       position,
       userId: userId || null,
+      ...(type !== undefined ? { type } : {}),
+      ...(parentId !== undefined ? { parentId: parentId || null } : {}),
     })
     .where(eq(taskTable.id, id))
     .returning();

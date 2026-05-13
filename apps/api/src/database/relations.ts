@@ -146,6 +146,12 @@ export const taskTableRelations = relations(taskTable, ({ one, many }) => ({
     fields: [taskTable.columnId],
     references: [columnTable.id],
   }),
+  parentTask: one(taskTable, {
+    fields: [taskTable.parentId],
+    references: [taskTable.id],
+    relationName: "parentChild",
+  }),
+  childTasks: many(taskTable, { relationName: "parentChild" }),
   timeEntries: many(timeEntryTable),
   activities: many(activityTable),
   comments: many(commentTable),

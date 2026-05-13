@@ -5,7 +5,9 @@ import {
   eq,
   gte,
   inArray,
+  isNull,
   lte,
+  notInArray,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -36,6 +38,8 @@ type GetTasksOptions = {
     | "number";
   sortOrder?: "asc" | "desc";
   status?: string;
+  types?: string;
+  parentId?: string;
 };
 
 const priorityCaseExpr = sql<number>`CASE
@@ -79,7 +83,10 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
     });
   }
 
-  const conditions = [eq(taskTable.projectId, projectId)];
+  const conditions = [
+    eq(taskTable.projectId, projectId),
+    eq(taskTable.isDeleted, false),
+  ];
 
   if (options.status) {
     conditions.push(eq(taskTable.status, options.status));
@@ -99,6 +106,22 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
 
   if (options.dueAfter) {
     conditions.push(gte(taskTable.dueDate, new Date(options.dueAfter)));
+  }
+
+  if (options.types) {
+    const typeList = options.types.split(",").map((t) => t.trim());
+    conditions.push(inArray(taskTable.type, typeList));
+  } else {
+    // Mặc định: chỉ lấy task và subtask cho Kanban/List view (ẩn epic và story)
+    conditions.push(notInArray(taskTable.type, ["epic", "story"]));
+  }
+
+  if (options.parentId !== undefined) {
+    if (options.parentId === "null") {
+      conditions.push(isNull(taskTable.parentId));
+    } else {
+      conditions.push(eq(taskTable.parentId, options.parentId));
+    }
   }
 
   const whereClause = and(...conditions);
@@ -136,6 +159,8 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
     assigneeId: userTable.id,
     assigneeImage: userTable.image,
     projectId: taskTable.projectId,
+    type: taskTable.type,
+    parentId: taskTable.parentId,
   };
 
   const query = db

@@ -1387,7 +1387,8 @@
 					},
 					"onlyYoutubeInline": "Only YouTube URLs can be embedded. Use link mode instead."
 				}
-			}
+			},
+			"current": "Current"
 		},
 		"entity": {
 			"task": "Task"
@@ -1428,7 +1429,9 @@
 			"copyTaskBranch": "Copy task branch",
 			"start": "Start",
 			"startDate": "Start date",
-			"noDate": "No date"
+			"noDate": "No date",
+			"standaloneWarning": "This task is not linked to any Story or Epic. Assign it to a Story for better organization.",
+			"type": "Type"
 		},
 		"move": {
 			"title": "Move task",
@@ -1648,6 +1651,24 @@
 			"searchActions": "Search actions...",
 			"noActionsFound": "No actions found.",
 			"changeStatus": "Change Status"
+		},
+		"epics": {
+			"title": "Epics",
+			"empty": "No epics yet",
+			"createEpic": "Create Epic",
+			"createStory": "Create Story",
+			"createTask": "Create Task",
+			"addStory": "Add Story",
+			"addTask": "Add Task",
+			"progress": "Progress",
+			"noChildren": "No items yet",
+			"types": {
+				"epic": "Epic",
+				"story": "Story",
+				"task": "Task",
+				"subtask": "Subtask",
+				"delete": "Delete {{type}}"
+			}
 		}
 	},
 	"invitations": {

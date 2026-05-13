@@ -1,8 +1,23 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Maximize2, X } from "lucide-react";
+import { Maximize2, MoreHorizontal, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/menu";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import {
   Tooltip,
@@ -10,8 +25,10 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useDeleteTask } from "@/hooks/mutations/task/use-delete-task";
 import useGetProject from "@/hooks/queries/project/use-get-project";
 import useGetTask from "@/hooks/queries/task/use-get-task";
+import { toast } from "@/lib/toast";
 import TaskDetailsContent from "./task-details-content";
 import TaskPropertiesSidebar from "./task-properties-sidebar";
 
@@ -20,6 +37,7 @@ type TaskDetailsSheetProps = {
   projectId: string;
   workspaceId: string;
   onClose: () => void;
+  onDeleted?: () => void;
 };
 
 export default function TaskDetailsSheet({
@@ -27,12 +45,15 @@ export default function TaskDetailsSheet({
   projectId,
   workspaceId,
   onClose,
+  onDeleted,
 }: TaskDetailsSheetProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [currentTaskId, setCurrentTaskId] = useState<string | undefined>(
     taskId,
   );
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { mutateAsync: deleteTask } = useDeleteTask();
 
   const { data: task } = useGetTask(currentTaskId ?? "");
   const { data: project } = useGetProject({ id: projectId, workspaceId });
@@ -49,6 +70,17 @@ export default function TaskDetailsSheet({
       return () => clearTimeout(timer);
     }
   }, [taskId]);
+
+  const handleDelete = useCallback(async () => {
+    if (!currentTaskId) return;
+    try {
+      await deleteTask(currentTaskId);
+      onClose();
+      onDeleted?.();
+    } catch {
+      toast.error(t("tasks:subtasks.deleteError"));
+    }
+  }, [currentTaskId, deleteTask, onClose, onDeleted, t]);
 
   const handleOpenFullPage = useCallback(() => {
     if (!currentTaskId) return;
@@ -75,6 +107,27 @@ export default function TaskDetailsSheet({
             </span>
           </div>
           <div className="flex items-center gap-1">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="ghost" size="sm" className="text-foreground">
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive gap-2"
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  <Trash2 className="size-3.5" />
+                  {t("tasks:epics.types.delete", {
+                    type: t(`tasks:epics.types.${task?.type ?? "task"}`),
+                  })}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -127,6 +180,34 @@ export default function TaskDetailsSheet({
           </div>
         </div>
       </SheetContent>
+
+      <AlertDialog
+        open={confirmDelete}
+        onOpenChange={(open) => !open && setConfirmDelete(false)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("tasks:subtasks.deleteDialogTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("tasks:subtasks.deleteDialogDescription")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose>
+              <Button variant="outline" size="sm">
+                {t("common:actions.cancel")}
+              </Button>
+            </AlertDialogClose>
+            <AlertDialogClose onClick={handleDelete}>
+              <Button variant="destructive" size="sm">
+                {t("tasks:subtasks.deleteAction")}
+              </Button>
+            </AlertDialogClose>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Sheet>
   );
 }

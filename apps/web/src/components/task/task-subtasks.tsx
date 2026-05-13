@@ -22,8 +22,7 @@ import {
 import { Input } from "@/components/ui/input";
 import useCreateTask from "@/hooks/mutations/task/use-create-task";
 import { useDeleteTask } from "@/hooks/mutations/task/use-delete-task";
-import useCreateTaskRelation from "@/hooks/mutations/task-relation/use-create-task-relation";
-import useGetTaskRelations from "@/hooks/queries/task-relation/use-get-task-relations";
+import { useGetTaskChildren } from "@/hooks/queries/task/use-get-task-children";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
 import { toast } from "@/lib/toast";
@@ -35,12 +34,14 @@ type TaskSubtasksProps = {
   taskId: string;
   projectId: string;
   workspaceId: string;
+  taskType?: string;
 };
 
 export default function TaskSubtasks({
   taskId,
   projectId,
   workspaceId,
+  taskType = "task",
 }: TaskSubtasksProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -52,39 +53,41 @@ export default function TaskSubtasks({
   const [focusedIndex, setFocusedIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const { data: relations = [] } = useGetTaskRelations(taskId);
+  const childTypesParam =
+    taskType === "epic" ? "story" : taskType === "story" ? "task" : "subtask";
+
+  const { data: children = [], isLoading } = useGetTaskChildren(
+    projectId,
+    taskId,
+    childTypesParam,
+  );
   const { data: workspace } = useActiveWorkspace();
   const { data: workspaceUsers } = useGetActiveWorkspaceUsers(
     workspace?.id ?? "",
   );
   const createTask = useCreateTask();
-  const createRelation = useCreateTaskRelation();
   const { mutateAsync: deleteTask } = useDeleteTask();
 
-  const subtasks = relations
-    .filter(
-      (rel) => rel.relationType === "subtask" && rel.sourceTaskId === taskId,
-    )
-    .map((rel) => ({ relation: rel, task: rel.targetTask }))
-    .filter(
-      (item): item is typeof item & { task: NonNullable<typeof item.task> } =>
-        item.task !== null,
-    );
-
-  const completedCount = subtasks.filter(
-    (s) => s.task.status === "done",
-  ).length;
-  const totalCount = subtasks.length;
+  const completedCount = children.filter((t) => t.status === "done").length;
+  const totalCount = children.length;
   const hasSelection = selectedIds.size > 0;
+
+  // Label depends on parent type
+  const childTypeName =
+    taskType === "epic"
+      ? t("tasks:epics.types.story")
+      : taskType === "story"
+        ? t("tasks:epics.types.task")
+        : t("tasks:subtasks.title");
+
+  const childType: "story" | "task" | "subtask" =
+    taskType === "epic" ? "story" : taskType === "story" ? "task" : "subtask";
 
   const toggleSelection = useCallback((id: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   }, []);
@@ -94,55 +97,36 @@ export default function TaskSubtasks({
     setFocusedIndex(-1);
   }, []);
 
-  const buildTaskObject = (subtask: (typeof subtasks)[number]): Task => ({
-    id: subtask.task.id,
-    title: subtask.task.title,
-    number: subtask.task.number,
-    description: null,
-    status: subtask.task.status,
-    priority: subtask.task.priority,
-    startDate: null,
-    dueDate: null,
-    position: null,
-    createdAt: "",
-    userId: subtask.task.userId,
-    assigneeId: subtask.task.userId,
-    assigneeName: subtask.task.assigneeName,
-    projectId: subtask.task.projectId,
+  const buildTaskObject = (task: Task): Task => ({
+    ...task,
+    description: task.description ?? null,
+    assigneeId: task.userId,
+    assigneeName: task.assigneeName ?? null,
   });
 
   const getTargetTasks = (currentTask: Task): Task[] => {
     if (hasSelection && selectedIds.has(currentTask.id)) {
-      return subtasks
-        .filter((s) => selectedIds.has(s.task.id))
-        .map(buildTaskObject);
+      return children.filter((c) => selectedIds.has(c.id)).map(buildTaskObject);
     }
     return [currentTask];
   };
 
   const getAssignee = (userId: string | null) => {
     if (!userId || !workspaceUsers?.members) return null;
-    return (
-      workspaceUsers.members.find((member) => member.userId === userId) ?? null
-    );
+    return workspaceUsers.members.find((m) => m.userId === userId) ?? null;
   };
 
   const getSelectionRadius = (index: number, isSelected: boolean) => {
     if (!isSelected) return "rounded-md";
-
-    const prevSelected =
-      index > 0 && selectedIds.has(subtasks[index - 1].task.id);
+    const prevSelected = index > 0 && selectedIds.has(children[index - 1].id);
     const nextSelected =
-      index < subtasks.length - 1 &&
-      selectedIds.has(subtasks[index + 1].task.id);
-
+      index < children.length - 1 && selectedIds.has(children[index + 1].id);
     if (prevSelected && nextSelected) return "rounded-none";
     if (prevSelected) return "rounded-t-none rounded-b-md";
     if (nextSelected) return "rounded-t-md rounded-b-none";
     return "rounded-md";
   };
 
-  // Keyboard navigation
   useEffect(() => {
     const container = containerRef.current;
     if (!container || totalCount === 0) return;
@@ -155,31 +139,27 @@ export default function TaskSubtasks({
         )
       )
         return;
-
       if (!container.contains(document.activeElement) && focusedIndex === -1)
         return;
 
       switch (e.key) {
         case "ArrowDown":
-        case "j": {
+        case "j":
           e.preventDefault();
           setFocusedIndex((prev) => (prev < totalCount - 1 ? prev + 1 : prev));
           break;
-        }
         case "ArrowUp":
-        case "k": {
+        case "k":
           e.preventDefault();
           setFocusedIndex((prev) => (prev > 0 ? prev - 1 : prev));
           break;
-        }
-        case " ": {
+        case " ":
           if (focusedIndex >= 0 && focusedIndex < totalCount) {
             e.preventDefault();
-            toggleSelection(subtasks[focusedIndex].task.id);
+            toggleSelection(children[focusedIndex].id);
           }
           break;
-        }
-        case "Enter": {
+        case "Enter":
           if (focusedIndex >= 0 && focusedIndex < totalCount) {
             e.preventDefault();
             navigate({
@@ -187,13 +167,12 @@ export default function TaskSubtasks({
               params: {
                 workspaceId,
                 projectId,
-                taskId: subtasks[focusedIndex].task.id,
+                taskId: children[focusedIndex].id,
               },
             });
           }
           break;
-        }
-        case "Escape": {
+        case "Escape":
           if (hasSelection) {
             e.preventDefault();
             clearSelection();
@@ -202,7 +181,6 @@ export default function TaskSubtasks({
             setFocusedIndex(-1);
           }
           break;
-        }
       }
     };
 
@@ -211,7 +189,7 @@ export default function TaskSubtasks({
   }, [
     focusedIndex,
     totalCount,
-    subtasks,
+    children,
     hasSelection,
     clearSelection,
     navigate,
@@ -220,24 +198,22 @@ export default function TaskSubtasks({
     toggleSelection,
   ]);
 
-  const handleAddSubtask = async () => {
+  const handleAddChild = async () => {
     if (!newTitle.trim()) return;
-
     try {
-      const newTask = await createTask.mutateAsync({
+      await createTask.mutateAsync({
         title: newTitle.trim(),
         description: "",
         projectId,
         status: "to-do",
         priority: "no-priority",
+        type: childType,
+        parentId: taskId,
       });
 
-      await createRelation.mutateAsync({
-        sourceTaskId: taskId,
-        targetTaskId: newTask.id,
-        relationType: "subtask",
+      queryClient.invalidateQueries({
+        queryKey: ["task-children", projectId, taskId, childTypesParam],
       });
-
       setNewTitle("");
       setIsAdding(false);
     } catch {
@@ -249,8 +225,9 @@ export default function TaskSubtasks({
     if (!deleteTaskId) return;
     try {
       await deleteTask(deleteTaskId);
-      queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
-      queryClient.invalidateQueries({ queryKey: ["task-relations", taskId] });
+      queryClient.invalidateQueries({
+        queryKey: ["task-children", projectId, taskId, childTypesParam],
+      });
       setSelectedIds((prev) => {
         const next = new Set(prev);
         next.delete(deleteTaskId);
@@ -268,6 +245,8 @@ export default function TaskSubtasks({
     }
   };
 
+  if (isLoading) return null;
+
   return (
     <>
       <Collapsible open={isOpen} onOpenChange={setIsOpen} className="w-full">
@@ -283,7 +262,7 @@ export default function TaskSubtasks({
                 ) : (
                   <ChevronRight className="size-4" />
                 )}
-                <span>{t("tasks:subtasks.title")}</span>
+                <span>{childTypeName}</span>
               </button>
             </CollapsibleTrigger>
             {totalCount > 0 && (
@@ -314,19 +293,17 @@ export default function TaskSubtasks({
             ref={containerRef}
             className="flex flex-col mt-1"
             onMouseDown={() => {
-              if (focusedIndex === -1 && !hasSelection) {
-                setFocusedIndex(0);
-              }
+              if (focusedIndex === -1 && !hasSelection) setFocusedIndex(0);
             }}
           >
             <AnimatePresence initial={false}>
-              {subtasks.map((subtask, index) => {
-                const taskObj = buildTaskObject(subtask);
-                const isSelected = selectedIds.has(subtask.task.id);
+              {children.map((child, index) => {
+                const taskObj = buildTaskObject(child);
+                const isSelected = selectedIds.has(child.id);
 
                 return (
                   <SubtaskRow
-                    key={subtask.task.id}
+                    key={child.id}
                     task={taskObj}
                     tasks={getTargetTasks(taskObj)}
                     projectId={projectId}
@@ -334,19 +311,15 @@ export default function TaskSubtasks({
                     isSelected={isSelected}
                     isFocused={focusedIndex === index}
                     selectionRadius={getSelectionRadius(index, isSelected)}
-                    assignee={getAssignee(subtask.task.userId)}
-                    onToggleSelection={() => toggleSelection(subtask.task.id)}
+                    assignee={getAssignee(child.userId)}
+                    onToggleSelection={() => toggleSelection(child.id)}
                     onNavigate={() =>
                       navigate({
                         to: "/dashboard/workspace/$workspaceId/project/$projectId/task/$taskId",
-                        params: {
-                          workspaceId,
-                          projectId,
-                          taskId: subtask.task.id,
-                        },
+                        params: { workspaceId, projectId, taskId: child.id },
                       })
                     }
-                    onDeleteClick={() => setDeleteTaskId(subtask.task.id)}
+                    onDeleteClick={() => setDeleteTaskId(child.id)}
                   />
                 );
               })}
@@ -363,7 +336,7 @@ export default function TaskSubtasks({
                   setNewTitle(e.target.value)
                 }
                 onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
-                  if (e.key === "Enter") handleAddSubtask();
+                  if (e.key === "Enter") handleAddChild();
                   if (e.key === "Escape") {
                     setIsAdding(false);
                     setNewTitle("");
@@ -373,7 +346,7 @@ export default function TaskSubtasks({
               />
               <Button
                 size="xs"
-                onClick={handleAddSubtask}
+                onClick={handleAddChild}
                 disabled={!newTitle.trim() || createTask.isPending}
               >
                 {t("tasks:subtasks.addAction")}

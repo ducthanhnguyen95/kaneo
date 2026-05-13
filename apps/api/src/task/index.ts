@@ -22,6 +22,7 @@ import bulkUpdateTasks from "./controllers/bulk-update-tasks";
 import createTask from "./controllers/create-task";
 import deleteTask from "./controllers/delete-task";
 import exportTasks from "./controllers/export-tasks";
+import getEpics from "./controllers/get-epics";
 import getTask from "./controllers/get-task";
 import getTasks from "./controllers/get-tasks";
 import importTasks from "./controllers/import-tasks";
@@ -33,7 +34,7 @@ import updateTaskDueDate from "./controllers/update-task-due-date";
 import updateTaskPriority from "./controllers/update-task-priority";
 import updateTaskStatus from "./controllers/update-task-status";
 import updateTaskTitle from "./controllers/update-task-title";
-import { VALID_PRIORITIES } from "./validate-task-fields";
+import { VALID_PRIORITIES, VALID_TASK_TYPES } from "./validate-task-fields";
 
 const task = new Hono<{
   Variables: {
@@ -78,6 +79,8 @@ const task = new Hono<{
           sortOrder: v.optional(v.picklist(["asc", "desc"])),
           dueBefore: v.optional(v.string()),
           dueAfter: v.optional(v.string()),
+          types: v.optional(v.string()),
+          parentId: v.optional(v.string()),
         }),
       ),
     ),
@@ -89,6 +92,29 @@ const task = new Hono<{
       const tasks = await getTasks(projectId, filters);
 
       return c.json(tasks);
+    },
+  )
+  .get(
+    "/epics/:projectId",
+    describeRoute({
+      operationId: "listEpics",
+      tags: ["Tasks"],
+      description: "Get Epic/Story/Task hierarchy tree for a project",
+      responses: {
+        200: {
+          description: "Epic hierarchy tree",
+          content: {
+            "application/json": { schema: resolver(v.any()) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ projectId: v.string() })),
+    workspaceAccess.fromProject("projectId"),
+    async (c) => {
+      const { projectId } = c.req.valid("param");
+      const result = await getEpics(projectId);
+      return c.json(result);
     },
   )
   .patch(
@@ -182,6 +208,8 @@ const task = new Hono<{
         priority: v.picklist(VALID_PRIORITIES),
         status: v.string(),
         userId: v.optional(v.string()),
+        type: v.optional(v.picklist(VALID_TASK_TYPES)),
+        parentId: v.optional(v.nullable(v.string())),
       }),
     ),
     workspaceAccess.fromProject("projectId"),
@@ -195,6 +223,8 @@ const task = new Hono<{
         priority,
         status,
         userId,
+        type,
+        parentId,
       } = c.req.valid("json");
 
       const task = await createTask({
@@ -207,6 +237,8 @@ const task = new Hono<{
         dueDate: dueDate ? new Date(dueDate) : undefined,
         priority,
         status,
+        type,
+        parentId,
       });
 
       return c.json(task);
@@ -312,6 +344,8 @@ const task = new Hono<{
         projectId: v.string(),
         position: v.number(),
         userId: v.optional(v.string()),
+        type: v.optional(v.picklist(VALID_TASK_TYPES)),
+        parentId: v.optional(v.nullable(v.string())),
       }),
     ),
     workspaceAccess.fromTask(),
@@ -327,6 +361,8 @@ const task = new Hono<{
         projectId,
         position,
         userId,
+        type,
+        parentId,
       } = c.req.valid("json");
 
       const currentUserId = c.get("userId");
@@ -343,6 +379,8 @@ const task = new Hono<{
         position,
         userId,
         currentUserId,
+        type,
+        parentId,
       );
 
       return c.json(task);

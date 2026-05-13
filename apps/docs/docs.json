@@ -53,6 +53,7 @@
 							"core/functional/index",
 							"core/functional/create-workspace-and-project",
 							"core/functional/plan-and-execute-tasks",
+							"core/functional/epics-and-hierarchy",
 							"core/functional/backlog-planning",
 							"core/functional/collaborate-with-team",
 							"core/functional/configure-workflows",

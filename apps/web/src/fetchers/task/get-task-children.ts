@@ -1,0 +1,33 @@
+import { client } from "@kaneo/libs";
+import type Task from "@/types/task";
+
+async function getTaskChildren(
+  projectId: string,
+  parentId: string,
+  types?: string,
+): Promise<Task[]> {
+  const response = await client.task.tasks[":projectId"].$get({
+    param: { projectId },
+    query: { parentId, types: types ?? "story,task,subtask" },
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(error);
+  }
+
+  const json = await response.json();
+
+  // Flatten all tasks from columns + archived/planned
+  const data = json.data;
+  const allTasks: Task[] = [];
+  for (const col of data.columns) {
+    allTasks.push(...(col.tasks as Task[]));
+  }
+  allTasks.push(...(data.archivedTasks as Task[]));
+  allTasks.push(...(data.plannedTasks as Task[]));
+
+  return allTasks;
+}
+
+export default getTaskChildren;

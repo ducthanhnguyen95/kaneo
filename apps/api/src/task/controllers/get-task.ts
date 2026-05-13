@@ -1,7 +1,49 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { taskTable, userTable } from "../../database/schema";
+
+async function buildAncestorPath(
+  parentId: string | null,
+): Promise<
+  Array<{ id: string; title: string; type: string; number: number | null }>
+> {
+  if (!parentId) return [];
+
+  const ancestors: Array<{
+    id: string;
+    title: string;
+    type: string;
+    number: number | null;
+  }> = [];
+  let currentId: string | null = parentId;
+
+  while (currentId) {
+    const [row] = await db
+      .select({
+        id: taskTable.id,
+        title: taskTable.title,
+        type: taskTable.type,
+        number: taskTable.number,
+        parentId: taskTable.parentId,
+      })
+      .from(taskTable)
+      .where(and(eq(taskTable.id, currentId), eq(taskTable.isDeleted, false)))
+      .limit(1);
+
+    if (!row) break;
+
+    ancestors.unshift({
+      id: row.id,
+      title: row.title,
+      type: row.type,
+      number: row.number,
+    });
+    currentId = row.parentId;
+  }
+
+  return ancestors;
+}
 
 async function getTask(taskId: string) {
   const task = await db
@@ -20,10 +62,12 @@ async function getTask(taskId: string) {
       assigneeName: userTable.name,
       assigneeId: userTable.id,
       projectId: taskTable.projectId,
+      type: taskTable.type,
+      parentId: taskTable.parentId,
     })
     .from(taskTable)
     .leftJoin(userTable, eq(taskTable.userId, userTable.id))
-    .where(eq(taskTable.id, taskId))
+    .where(and(eq(taskTable.id, taskId), eq(taskTable.isDeleted, false)))
     .limit(1);
 
   if (!task.length || !task[0]) {
@@ -32,7 +76,17 @@ async function getTask(taskId: string) {
     });
   }
 
-  return task[0];
+  const taskRow = task[0];
+  const ancestorPath = await buildAncestorPath(taskRow.parentId);
+
+  const parent =
+    ancestorPath.length > 0 ? ancestorPath[ancestorPath.length - 1] : null;
+
+  return {
+    ...taskRow,
+    parent,
+    ancestorPath,
+  };
 }
 
 export default getTask;

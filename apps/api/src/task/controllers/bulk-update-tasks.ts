@@ -188,7 +188,8 @@ async function bulkUpdateTasks({
       }
 
       const result = await db
-        .delete(taskTable)
+        .update(taskTable)
+        .set({ isDeleted: true, deletedAt: new Date() })
         .where(inArray(taskTable.id, foundIds));
 
       updatedCount = result.rowCount ?? foundIds.length;

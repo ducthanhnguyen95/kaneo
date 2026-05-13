@@ -16,7 +16,9 @@ function useCreateTask() {
       startDate,
       dueDate,
       priority,
-    }: CreateTaskRequest) =>
+      type,
+      parentId,
+    }: CreateTaskRequest & { type?: string; parentId?: string | null }) =>
       createTask(
         title,
         description,
@@ -26,6 +28,8 @@ function useCreateTask() {
         startDate ? new Date(startDate) : undefined,
         dueDate ? new Date(dueDate) : undefined,
         priority,
+        type,
+        parentId,
       ),
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({

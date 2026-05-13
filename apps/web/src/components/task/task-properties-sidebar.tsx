@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Calendar,
   CalendarClock,
   CalendarDays,
@@ -41,6 +42,7 @@ import TaskMovePopover from "./task-move-popover";
 import TaskPriorityPopover from "./task-priority-popover";
 import TaskStartDatePopover from "./task-start-date-popover";
 import TaskStatusPopover from "./task-status-popover";
+import TaskTypeBadge from "./task-type-badge";
 
 function slugify(text: string | undefined): string {
   if (!text) return "";
@@ -688,6 +690,20 @@ export default function TaskPropertiesSidebar({
         )}
 
         <div className="hidden lg:flex px-3 flex-col gap-3 p-2">
+          {task?.type === "task" && !task?.parentId && (
+            <div className="flex items-start gap-2 rounded-md border border-yellow-300 bg-yellow-50 dark:bg-yellow-950/30 dark:border-yellow-700 px-3 py-2 text-xs text-yellow-800 dark:text-yellow-200">
+              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-yellow-600 dark:text-yellow-400" />
+              <span>{t("tasks:properties.standaloneWarning")}</span>
+            </div>
+          )}
+          {task?.type && (
+            <div className="flex items-center gap-2 px-2">
+              <span className="text-xs font-medium text-foreground/70">
+                {t("tasks:properties.type")}
+              </span>
+              <TaskTypeBadge type={task.type} showLabel />
+            </div>
+          )}
           <div className="flex flex-col gap-1">
             <span className="text-xs font-medium text-foreground/70 px-2">
               {t("tasks:properties.labels")}

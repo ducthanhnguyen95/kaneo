@@ -1,4 +1,4 @@
-import { Crown, Trash2, UserMinus, X } from "lucide-react";
+import { Crown, UserMinus, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import useAddTeamMember from "@/hooks/mutations/team/use-add-team-member";
@@ -75,7 +75,7 @@ function TeamMembersModal({
         userId: member.userId,
       });
       toast.success(t("team:teams.removeMemberSuccess"));
-    } catch (error) {
+    } catch {
       toast.error(t("team:teams.removeMemberError"));
     }
   };
@@ -94,7 +94,7 @@ function TeamMembersModal({
           ? t("team:teams.removeLeaderSuccess")
           : t("team:teams.setLeaderSuccess"),
       );
-    } catch (error) {
+    } catch {
       toast.error(t("team:teams.setLeaderError"));
     }
   };

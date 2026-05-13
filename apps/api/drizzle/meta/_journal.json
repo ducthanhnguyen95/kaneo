@@ -211,6 +211,20 @@
 			"when": 1778644516884,
 			"tag": "0029_add_role_to_team_member",
 			"breakpoints": true
+		},
+		{
+			"idx": 30,
+			"version": "7",
+			"when": 1778650533288,
+			"tag": "0030_add_task_type_and_parent_id",
+			"breakpoints": true
+		},
+		{
+			"idx": 31,
+			"version": "7",
+			"when": 1778662537016,
+			"tag": "0031_add_task_soft_delete",
+			"breakpoints": true
 		}
 	]
 }

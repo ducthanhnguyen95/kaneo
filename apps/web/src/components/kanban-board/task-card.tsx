@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { type CSSProperties, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import TaskTypeBadge from "@/components/task/task-type-badge";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -196,11 +197,14 @@ function TaskCard({ task }: TaskCardProps) {
               }
             }}
           >
-            {showTaskNumbers && (
-              <div className="mb-2 text-[10px] font-mono text-muted-foreground/90">
-                {project?.slug}-{task.number}
-              </div>
-            )}
+            <div className="mb-2 flex items-center gap-1.5">
+              <TaskTypeBadge type={task.type ?? "task"} showLabel />
+              {showTaskNumbers && (
+                <span className="text-[10px] font-mono text-muted-foreground/90">
+                  {project?.slug}-{task.number}
+                </span>
+              )}
+            </div>
 
             {showAssignees && (
               <div className="absolute top-3 right-3">

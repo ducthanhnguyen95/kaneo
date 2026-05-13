@@ -1,0 +1,53 @@
+import { Bookmark, CheckSquare, Copy, Zap } from "lucide-react";
+import type { TaskType } from "@/types/task";
+
+const TYPE_CONFIG: Record<
+  TaskType,
+  { label: string; icon: React.ReactNode; className: string }
+> = {
+  epic: {
+    label: "Epic",
+    icon: <Zap className="w-3 h-3" />,
+    className:
+      "bg-pink-100 text-pink-600 border-pink-200 dark:bg-pink-950 dark:text-pink-400 dark:border-pink-800",
+  },
+  story: {
+    label: "Story",
+    icon: <Bookmark className="w-3 h-3" />,
+    className:
+      "bg-green-100 text-green-600 border-green-200 dark:bg-green-950 dark:text-green-400 dark:border-green-800",
+  },
+  task: {
+    label: "Task",
+    icon: <CheckSquare className="w-3 h-3" />,
+    className:
+      "bg-blue-100 text-blue-600 border-blue-200 dark:bg-blue-950 dark:text-blue-400 dark:border-blue-800",
+  },
+  subtask: {
+    label: "Subtask",
+    icon: <Copy className="w-3 h-3" />,
+    className:
+      "bg-blue-100 text-blue-600 border-blue-200 dark:bg-blue-950 dark:text-blue-400 dark:border-blue-800",
+  },
+};
+
+type TaskTypeBadgeProps = {
+  type: TaskType;
+  showLabel?: boolean;
+};
+
+export default function TaskTypeBadge({
+  type,
+  showLabel = false,
+}: TaskTypeBadgeProps) {
+  const config = TYPE_CONFIG[type] ?? TYPE_CONFIG.task;
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium ${config.className}`}
+    >
+      {config.icon}
+      {showLabel && <span>{config.label}</span>}
+    </span>
+  );
+}

@@ -1,7 +1,11 @@
 import { asc, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
-import { columnTable } from "../database/schema";
+import { columnTable, taskTable } from "../database/schema";
+
+export const VALID_TASK_TYPES = ["epic", "story", "task", "subtask"] as const;
+
+export type TaskType = (typeof VALID_TASK_TYPES)[number];
 
 export const VALID_PRIORITIES = [
   "no-priority",
@@ -57,6 +61,51 @@ export function coerceStatus(
     status: "planned",
     warning: `Unknown status "${status}" mapped to "planned"`,
   };
+}
+
+export async function assertValidTaskHierarchy(
+  type: string,
+  parentId: string | undefined | null,
+): Promise<void> {
+  if (type === "epic" && parentId) {
+    throw new HTTPException(400, {
+      message: "Epic cannot have a parent task.",
+    });
+  }
+
+  if (!parentId) return;
+
+  const [parent] = await db
+    .select({ id: taskTable.id, type: taskTable.type })
+    .from(taskTable)
+    .where(eq(taskTable.id, parentId))
+    .limit(1);
+
+  if (!parent) {
+    throw new HTTPException(400, { message: "Parent task not found." });
+  }
+
+  if (type === "story" && parent.type !== "epic") {
+    throw new HTTPException(400, {
+      message: `Story must be under an Epic (found parent type: "${parent.type}").`,
+    });
+  }
+
+  if (type === "task" && parent.type !== "story" && parent.type !== "epic") {
+    throw new HTTPException(400, {
+      message: `Task must be under a Story or Epic (found parent type: "${parent.type}").`,
+    });
+  }
+
+  if (
+    type === "subtask" &&
+    parent.type !== "task" &&
+    parent.type !== "subtask"
+  ) {
+    throw new HTTPException(400, {
+      message: `Subtask must be under a Task or another Subtask (found parent type: "${parent.type}").`,
+    });
+  }
 }
 
 export function coercePriority(priority: string): {

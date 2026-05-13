@@ -1,0 +1,99 @@
+---
+title: Organize Work with Epics and Stories
+description: Use Epics and Stories to group and track tasks across multiple levels of hierarchy
+---
+
+Kaneo supports a four-level task hierarchy modelled after Jira:
+
+```
+Epic
+  └── Story
+        └── Task  (appears on Kanban / List)
+              └── Sub-task (unlimited depth)
+```
+
+## Concepts
+
+| Type | Purpose | Appears on Kanban |
+|------|---------|-------------------|
+| **Epic** | Large body of work spanning multiple sprints | No |
+| **Story** | A user-facing feature or requirement inside an Epic | No |
+| **Task** | A single unit of deliverable work | Yes |
+| **Sub-task** | A step inside a Task or another Sub-task | Yes |
+
+Epics and Stories are **containers** — they organize work but do not appear on the Kanban board. Tasks and Sub-tasks are the actual work items executed day-to-day.
+
+## The Epics view
+
+Navigate to a project and click **Epics** in the sidebar.
+
+The Epics view is a table with the following columns:
+
+| Column | Description |
+|--------|-------------|
+| Type | Icon badge indicating the hierarchy level |
+| Key | Project slug + sequential number (e.g. `PRJ-42`) |
+| Summary | Task title |
+| Progress | Completed / total tasks in the subtree |
+| Priority | Priority icon |
+| Status | Current status badge |
+| Assignee | Assigned user avatar and name |
+| Actions | Add child, Delete |
+
+Rows are **indented** based on depth — Stories are indented relative to their Epic, Tasks relative to their Story.
+
+Click any row to open the **detail drawer** on the right side, where you can view and edit all properties.
+
+## Create an Epic
+
+1. Open the **Epics** view for a project.
+2. Click **Create Epic** in the top-right corner (or the button in the empty state).
+3. Type a title and press **Enter**.
+
+## Add a Story to an Epic
+
+1. Hover over an Epic row — an **+** button appears in the Actions column.
+2. Click **+**, type a Story title, and press **Enter**.
+
+Alternatively, open any task's detail drawer, go to **Parent**, and assign the parent manually.
+
+## Add a Task to a Story
+
+Same flow as adding a Story — hover over a Story row and click **+**.
+
+## Add Sub-tasks
+
+Open a Task or Sub-task in the detail drawer. In the **Sub-tasks** section at the bottom, type a title and press **Enter**. Sub-tasks can nest to any depth.
+
+## Delete an item
+
+- **From the Epics table**: hover a row and click the trash icon in the Actions column. A confirmation dialog appears before deletion.
+- **From the detail drawer**: click the **⋯** menu in the top-right corner and select **Delete Epic / Delete Story / Delete Task / Delete Subtask**.
+
+Deletion is **soft** — items are hidden but not permanently removed from the database.
+
+## Progress tracking
+
+Progress is calculated automatically bottom-up:
+
+- A Task or Sub-task with `status = done` counts as **completed**.
+- A Story's progress = sum of completed Tasks / total Tasks.
+- An Epic's progress = sum of completed Tasks (all levels) / total Tasks.
+
+The progress circle in the Epics table reflects this in real time.
+
+## Standalone Tasks
+
+A Task with no parent Story is allowed. A warning banner appears in the task's properties sidebar reminding you to assign it to a Story for better organization.
+
+## Keyboard shortcuts in the Epics view
+
+| Action | Key |
+|--------|-----|
+| Save inline title | `Enter` |
+| Cancel inline edit | `Escape` |
+
+## Related
+
+- [Plan and Execute Tasks](/core/functional/plan-and-execute-tasks)
+- [Backlog Planning](/core/functional/backlog-planning)

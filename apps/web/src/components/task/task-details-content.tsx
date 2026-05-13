@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import Activity from "@/components/activity";
 import CommentInput from "@/components/activity/comment-input";
@@ -11,12 +11,13 @@ import useGetActivitiesByTaskId from "@/hooks/queries/activity/use-get-activitie
 import useExternalLinks from "@/hooks/queries/external-link/use-external-links";
 import useGetProject from "@/hooks/queries/project/use-get-project";
 import useGetTask from "@/hooks/queries/task/use-get-task";
-import useGetTaskRelations from "@/hooks/queries/task-relation/use-get-task-relations";
 import type { ExternalLink } from "@/types/external-link";
+import type { TaskAncestor } from "@/types/task";
 import TaskDescription from "./task-description";
 import TaskRelations from "./task-relations";
 import TaskSubtasks from "./task-subtasks";
 import TaskTitle from "./task-title";
+import TaskTypeBadge from "./task-type-badge";
 
 type TaskDetailsContentProps = {
   taskId: string | undefined;
@@ -38,44 +39,52 @@ export default function TaskDetailsContent({
   const { data: activities = [] } = useGetActivitiesByTaskId(taskId ?? "");
   const { data: externalLinks = [], isLoading: isLoadingExternalLinks } =
     useExternalLinks(taskId ?? "");
-  const { data: relations = [] } = useGetTaskRelations(taskId ?? "");
   const { user } = useAuth();
 
-  const parentRelation = relations.find(
-    (rel) => rel.relationType === "subtask" && rel.targetTaskId === taskId,
-  );
-  const parentTask = parentRelation?.sourceTask;
+  const ancestorPath: TaskAncestor[] =
+    (task as { ancestorPath?: TaskAncestor[] })?.ancestorPath ?? [];
 
   if (!taskId) return null;
 
   return (
     <div className={`${className} gap-4`}>
       <div className="flex flex-col gap-2.5">
-        {parentTask && (
-          <button
-            type="button"
-            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors w-fit"
-            onClick={() =>
-              navigate({
-                to: "/dashboard/workspace/$workspaceId/project/$projectId/task/$taskId",
-                params: {
-                  workspaceId,
-                  projectId,
-                  taskId: parentTask.id,
-                },
-              })
-            }
-          >
-            <ArrowUpRight className="size-3" />
-            <span>
-              {t("tasks:detail.subtaskOf")}{" "}
-              <span className="font-medium">{parentTask.title}</span>
+        {ancestorPath.length > 0 && (
+          <nav className="flex items-center flex-wrap gap-0.5 text-xs text-muted-foreground">
+            {ancestorPath.map((ancestor, i) => (
+              <span key={ancestor.id} className="flex items-center gap-0.5">
+                {i > 0 && (
+                  <ChevronRight className="size-3 text-muted-foreground/50 shrink-0" />
+                )}
+                <button
+                  type="button"
+                  className="flex items-center gap-1 hover:text-foreground transition-colors"
+                  onClick={() =>
+                    navigate({
+                      to: "/dashboard/workspace/$workspaceId/project/$projectId/task/$taskId",
+                      params: { workspaceId, projectId, taskId: ancestor.id },
+                    })
+                  }
+                >
+                  <TaskTypeBadge type={ancestor.type} />
+                  <span className="font-medium truncate max-w-[120px]">
+                    {ancestor.title}
+                  </span>
+                </button>
+              </span>
+            ))}
+            <ChevronRight className="size-3 text-muted-foreground/50 shrink-0" />
+            <span className="font-medium text-foreground/70">
+              {t("tasks:detail.current")}
             </span>
-          </button>
+          </nav>
         )}
-        <p className="text-xs font-semibold text-foreground/70">
-          {project?.slug}-{task?.number}
-        </p>
+        <div className="flex items-center gap-2">
+          {task?.type && <TaskTypeBadge type={task.type} showLabel />}
+          <p className="text-xs font-semibold text-foreground/70">
+            {project?.slug}-{task?.number}
+          </p>
+        </div>
         <TaskTitle taskId={taskId} />
         <TaskDescription taskId={taskId} />
       </div>
@@ -92,6 +101,7 @@ export default function TaskDetailsContent({
           taskId={taskId}
           projectId={projectId}
           workspaceId={workspaceId}
+          taskType={task?.type ?? "task"}
         />
       </div>
       <div className="mt-2">
