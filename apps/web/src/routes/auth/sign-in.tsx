@@ -358,19 +358,19 @@ function SignIn() {
               </div>
             </>
           )}
-          {config?.hasSmtp ? (
+          {config?.hasSmtp && !config?.disableOtpLogin ? (
             <OtpSignInForm
               invitationId={invitationId}
               defaultEmail={defaultEmail}
               redirect={getSafeRedirectPath()}
               onSuccess={handleSignInSuccess}
             />
-          ) : (
+          ) : !config?.disablePasswordRegistration ? (
             <SignInForm
               defaultEmail={defaultEmail}
               onSuccess={handleSignInSuccess}
             />
-          )}
+          ) : null}
           {config?.disableRegistration ||
           config?.disablePasswordRegistration ? (
             <div className="text-center pt-4">
