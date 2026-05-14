@@ -1262,6 +1262,13 @@
 		}
 	},
 	"tasks": {
+		"types": {
+			"epic": "Epic",
+			"story": "Story",
+			"task": "Task",
+			"subtask": "Subtask",
+			"bug": "Bug"
+		},
 		"status": {
 			"label": "Status",
 			"to-do": "To Do",
@@ -1671,6 +1678,7 @@
 				"story": "Story",
 				"task": "Task",
 				"subtask": "Subtask",
+				"bug": "Bug",
 				"delete": "Delete {{type}}"
 			}
 		}

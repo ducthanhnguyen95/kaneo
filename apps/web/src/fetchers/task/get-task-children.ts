@@ -8,7 +8,7 @@ async function getTaskChildren(
 ): Promise<Task[]> {
   const response = await client.task.tasks[":projectId"].$get({
     param: { projectId },
-    query: { parentId, types: types ?? "story,task,subtask" },
+    query: { parentId, types: types ?? "story,task,subtask,bug" },
   });
 
   if (!response.ok) {

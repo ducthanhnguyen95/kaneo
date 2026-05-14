@@ -15,7 +15,7 @@ type TaskExternalLink = {
   metadata: Record<string, unknown> | null;
 };
 
-export type TaskType = "epic" | "story" | "task" | "subtask";
+export type TaskType = "epic" | "story" | "task" | "subtask" | "bug";
 
 export type TaskAncestor = {
   id: string;

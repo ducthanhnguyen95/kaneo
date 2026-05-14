@@ -31,7 +31,7 @@ async function createTask(
       startDate: startDate?.toISOString() || undefined,
       dueDate: dueDate?.toISOString() || undefined,
       priority,
-      type: type as "epic" | "story" | "task" | "subtask" | undefined,
+      type: type as "epic" | "story" | "task" | "subtask" | "bug" | undefined,
       parentId: parentId ?? undefined,
     },
     param: { projectId },

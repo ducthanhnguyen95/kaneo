@@ -1,6 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence } from "framer-motion";
-import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import {
+  Bug,
+  CheckSquare,
+  ChevronDown,
+  ChevronRight,
+  Plus,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -48,6 +54,7 @@ export default function TaskSubtasks({
   const [isOpen, setIsOpen] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
   const [newTitle, setNewTitle] = useState("");
+  const [addingType, setAddingType] = useState<"task" | "bug">("task");
   const [deleteTaskId, setDeleteTaskId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [focusedIndex, setFocusedIndex] = useState(-1);
@@ -55,7 +62,11 @@ export default function TaskSubtasks({
   const isSubmittingRef = useRef(false);
 
   const childTypesParam =
-    taskType === "epic" ? "story" : taskType === "story" ? "task" : "subtask";
+    taskType === "epic"
+      ? "story"
+      : taskType === "story"
+        ? "task,bug"
+        : "subtask";
 
   const { data: children = [], isLoading } = useGetTaskChildren(
     projectId,
@@ -81,8 +92,11 @@ export default function TaskSubtasks({
         ? t("tasks:epics.types.task")
         : t("tasks:subtasks.title");
 
-  const childType: "story" | "task" | "subtask" =
+  const baseChildType: "story" | "task" | "subtask" =
     taskType === "epic" ? "story" : taskType === "story" ? "task" : "subtask";
+  const childType: "story" | "task" | "subtask" | "bug" =
+    baseChildType === "task" ? addingType : baseChildType;
+  const canSelectType = baseChildType === "task";
 
   const toggleSelection = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -218,6 +232,7 @@ export default function TaskSubtasks({
       });
       setNewTitle("");
       setIsAdding(false);
+      setAddingType("task");
     } catch {
       toast.error(t("tasks:subtasks.createError"));
     } finally {
@@ -332,6 +347,26 @@ export default function TaskSubtasks({
 
           {isAdding && (
             <div className="flex items-center gap-2 mt-2">
+              {canSelectType && (
+                <button
+                  type="button"
+                  title={
+                    addingType === "task"
+                      ? t("tasks:types.task")
+                      : t("tasks:types.bug")
+                  }
+                  className="shrink-0 flex items-center justify-center w-6 h-6 rounded border border-border hover:bg-accent/50 transition-colors"
+                  onClick={() =>
+                    setAddingType((t) => (t === "task" ? "bug" : "task"))
+                  }
+                >
+                  {addingType === "bug" ? (
+                    <Bug className="w-3 h-3 text-red-500" />
+                  ) : (
+                    <CheckSquare className="w-3 h-3 text-blue-500" />
+                  )}
+                </button>
+              )}
               <Input
                 size="sm"
                 placeholder={t("tasks:subtasks.inputPlaceholder")}
@@ -348,6 +383,7 @@ export default function TaskSubtasks({
                   if (e.key === "Escape") {
                     setIsAdding(false);
                     setNewTitle("");
+                    setAddingType("task");
                   }
                 }}
                 autoFocus
@@ -365,6 +401,7 @@ export default function TaskSubtasks({
                 onClick={() => {
                   setIsAdding(false);
                   setNewTitle("");
+                  setAddingType("task");
                 }}
               >
                 {t("common:actions.cancel")}

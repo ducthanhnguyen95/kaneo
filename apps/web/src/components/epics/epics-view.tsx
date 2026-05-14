@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronRight, Plus, Trash2 } from "lucide-react";
+import { Bug, CheckSquare, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -89,6 +89,7 @@ function EpicTableRow({
   const [expanded, setExpanded] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
   const [newTitle, setNewTitle] = useState("");
+  const [addingType, setAddingType] = useState<"task" | "bug">("task");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const addInputRef = useRef<HTMLInputElement>(null);
   const isSubmittingRef = useRef(false);
@@ -109,9 +110,11 @@ function EpicTableRow({
   }, [isAdding]);
 
   const hasChildren = node.children.length > 0;
-  const childType =
+  const baseChildType =
     node.type === "epic" ? "story" : node.type === "story" ? "task" : "subtask";
-  const canAddChild = node.type !== "subtask";
+  const childType = baseChildType === "task" ? addingType : baseChildType;
+  const canSelectType = baseChildType === "task";
+  const canAddChild = node.type !== "subtask" && node.type !== "bug";
 
   const handleAdd = async () => {
     if (!newTitle.trim() || isSubmittingRef.current) return;
@@ -129,6 +132,7 @@ function EpicTableRow({
       queryClient.invalidateQueries({ queryKey: ["epics", projectId] });
       setNewTitle("");
       setIsAdding(false);
+      setAddingType("task");
     } catch {
       toast.error(t("tasks:subtasks.createError"));
     } finally {
@@ -181,7 +185,7 @@ function EpicTableRow({
               />
             </button>
             <TaskTypeBadge
-              type={node.type as "epic" | "story" | "task" | "subtask"}
+              type={node.type as "epic" | "story" | "task" | "subtask" | "bug"}
             />
           </div>
         </td>
@@ -292,6 +296,26 @@ function EpicTableRow({
               className="flex items-center gap-2"
               style={{ paddingLeft: `${(depth + 1) * 20}px` }}
             >
+              {canSelectType && (
+                <button
+                  type="button"
+                  title={
+                    addingType === "task"
+                      ? t("tasks:types.task")
+                      : t("tasks:types.bug")
+                  }
+                  className="shrink-0 flex items-center justify-center w-6 h-6 rounded border border-border hover:bg-accent/50 transition-colors"
+                  onClick={() =>
+                    setAddingType((v) => (v === "task" ? "bug" : "task"))
+                  }
+                >
+                  {addingType === "bug" ? (
+                    <Bug className="w-3 h-3 text-red-500" />
+                  ) : (
+                    <CheckSquare className="w-3 h-3 text-blue-500" />
+                  )}
+                </button>
+              )}
               <input
                 ref={addInputRef}
                 className="flex-1 text-sm bg-background border border-border rounded px-2 py-1 outline-none focus:ring-1 focus:ring-ring"
@@ -309,6 +333,7 @@ function EpicTableRow({
                   if (e.key === "Escape") {
                     setIsAdding(false);
                     setNewTitle("");
+                    setAddingType("task");
                   }
                 }}
               />
@@ -325,6 +350,7 @@ function EpicTableRow({
                 onClick={() => {
                   setIsAdding(false);
                   setNewTitle("");
+                  setAddingType("task");
                 }}
               >
                 {t("common:actions.cancel")}

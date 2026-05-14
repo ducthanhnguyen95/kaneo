@@ -1,4 +1,4 @@
-import { Bookmark, CheckSquare, Copy, Zap } from "lucide-react";
+import { Bookmark, Bug, CheckSquare, Copy, Zap } from "lucide-react";
 import type { TaskType } from "@/types/task";
 
 const TYPE_CONFIG: Record<
@@ -28,6 +28,12 @@ const TYPE_CONFIG: Record<
     icon: <Copy className="w-3 h-3" />,
     className:
       "bg-blue-100 text-blue-600 border-blue-200 dark:bg-blue-950 dark:text-blue-400 dark:border-blue-800",
+  },
+  bug: {
+    label: "Bug",
+    icon: <Bug className="w-3 h-3" />,
+    className:
+      "bg-red-100 text-red-600 border-red-200 dark:bg-red-950 dark:text-red-400 dark:border-red-800",
   },
 };
 

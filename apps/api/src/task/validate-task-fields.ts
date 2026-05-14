@@ -3,7 +3,13 @@ import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import { columnTable, taskTable } from "../database/schema";
 
-export const VALID_TASK_TYPES = ["epic", "story", "task", "subtask"] as const;
+export const VALID_TASK_TYPES = [
+  "epic",
+  "story",
+  "task",
+  "subtask",
+  "bug",
+] as const;
 
 export type TaskType = (typeof VALID_TASK_TYPES)[number];
 
@@ -97,13 +103,20 @@ export async function assertValidTaskHierarchy(
     });
   }
 
+  if (type === "bug" && parent.type !== "story" && parent.type !== "epic") {
+    throw new HTTPException(400, {
+      message: `Bug must be under a Story or Epic (found parent type: "${parent.type}").`,
+    });
+  }
+
   if (
     type === "subtask" &&
     parent.type !== "task" &&
-    parent.type !== "subtask"
+    parent.type !== "subtask" &&
+    parent.type !== "bug"
   ) {
     throw new HTTPException(400, {
-      message: `Subtask must be under a Task or another Subtask (found parent type: "${parent.type}").`,
+      message: `Subtask must be under a Task, Bug, or another Subtask (found parent type: "${parent.type}").`,
     });
   }
 }

@@ -1,8 +1,10 @@
 import { useLocation } from "@tanstack/react-router";
 import { produce } from "immer";
 import {
+  Bug,
   CalendarIcon,
   Check,
+  CheckSquare,
   Plus,
   Search,
   Tag,
@@ -177,6 +179,7 @@ function CreateTaskModal({
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [taskType, setTaskType] = useState<"task" | "bug">("task");
   const [priority, setPriority] = useState<Priority>("no-priority");
   const [assigneeId, setAssigneeId] = useState("");
   const [startDate, setStartDate] = useState<Date | undefined>(undefined);
@@ -230,6 +233,7 @@ function CreateTaskModal({
 
     setTitle("");
     setDescription("");
+    setTaskType("task");
     setPriority("no-priority");
     setAssigneeId("");
     setStartDate(undefined);
@@ -395,6 +399,7 @@ function CreateTaskModal({
               startDate: startDate ? startDate.toISOString() : undefined,
               dueDate: dueDate ? dueDate.toISOString() : undefined,
               status: taskStatus,
+              type: taskType,
             }),
           );
 
@@ -422,6 +427,7 @@ function CreateTaskModal({
       if (createMore) {
         setTitle("");
         setDescription("");
+        setTaskType("task");
         setPriority("no-priority");
         setAssigneeId("");
         setStartDate(undefined);
@@ -658,6 +664,30 @@ function CreateTaskModal({
                 <div className="w-1.5 h-1.5 bg-foreground rounded-full" />
                 {statusLabel}
               </div>
+
+              <button
+                type="button"
+                className={cn(
+                  "flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors border border-border hover:bg-accent/50",
+                  taskType === "bug"
+                    ? "bg-red-50 text-red-600 border-red-200 dark:bg-red-950 dark:text-red-400 dark:border-red-800"
+                    : "bg-accent/30 text-foreground",
+                )}
+                onClick={() =>
+                  setTaskType((t) => (t === "task" ? "bug" : "task"))
+                }
+              >
+                {taskType === "bug" ? (
+                  <Bug className="w-3.5 h-3.5" />
+                ) : (
+                  <CheckSquare className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {taskType === "bug"
+                    ? t("tasks:types.bug")
+                    : t("tasks:types.task")}
+                </span>
+              </button>
 
               <Popover>
                 <PopoverTrigger asChild>

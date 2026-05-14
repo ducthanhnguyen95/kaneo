@@ -112,7 +112,9 @@ export default function TaskDetailsContent({
           workspaceId={workspaceId}
         />
       </div>
-      {(task?.type === "task" || task?.type === "subtask") && (
+      {(task?.type === "task" ||
+        task?.type === "subtask" ||
+        task?.type === "bug") && (
         <div className="mt-2">
           <TaskTimeTracking taskId={taskId} />
         </div>
