@@ -1,6 +1,6 @@
 # Entity Relationship Diagram — Kaneo
 
-Tài liệu mô tả mô hình dữ liệu PostgreSQL của Kaneo, được định nghĩa bằng [Drizzle ORM](https://orm.drizzle.team/). Mục tiêu của tài liệu là giúc bạn nhanh chóng nắm được:
+Tài liệu mô tả mô hình dữ liệu PostgreSQL của Kaneo, được định nghĩa bằng [Drizzle ORM](https://orm.drizzle.team/). Mục tiêu của tài liệu là giúp bạn nhanh chóng nắm được:
 
 - Có những bảng nào, vai trò nghiệp vụ của từng bảng.
 - Quan hệ và ràng buộc (FK, unique, cascade) giữa các bảng.
