@@ -230,6 +230,9 @@ export default function TaskSubtasks({
       queryClient.invalidateQueries({
         queryKey: ["task-children", projectId, taskId, childTypesParam],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["epics", projectId],
+      });
       setNewTitle("");
       setIsAdding(false);
       setAddingType("task");
@@ -246,6 +249,9 @@ export default function TaskSubtasks({
       await deleteTask(deleteTaskId);
       queryClient.invalidateQueries({
         queryKey: ["task-children", projectId, taskId, childTypesParam],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["epics", projectId],
       });
       setSelectedIds((prev) => {
         const next = new Set(prev);
