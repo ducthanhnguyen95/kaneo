@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { projectTable, taskTable } from "../../database/schema";
+import { projectTable } from "../../database/schema";
 
 type EpicTreeNode = {
   id: string;

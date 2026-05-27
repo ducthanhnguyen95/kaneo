@@ -100,6 +100,7 @@ function EpicTableRow({
     try {
       await deleteTask(node.id);
       queryClient.invalidateQueries({ queryKey: ["epics", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
     } catch {
       toast.error(t("tasks:subtasks.deleteError"));
     }
@@ -152,7 +153,6 @@ function EpicTableRow({
       >
         {/* Checkbox */}
         <td className="w-8 px-3 py-2">
-          {/* biome-ignore lint/a11y/useKeyWithClickEvents: checkbox stops row click propagation */}
           <input
             type="checkbox"
             className="rounded border-border accent-primary"
