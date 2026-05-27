@@ -5,7 +5,7 @@ function useGetTeams({ workspaceId }: { workspaceId?: string }) {
   return useQuery({
     queryKey: ["teams", workspaceId],
     enabled: !!workspaceId,
-    queryFn: () => getTeams({ workspaceId: workspaceId! }),
+    queryFn: () => getTeams({ workspaceId: workspaceId as string }),
   });
 }
 
