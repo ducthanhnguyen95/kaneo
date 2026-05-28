@@ -152,7 +152,6 @@ function EpicTableRow({
       >
         {/* Checkbox */}
         <td className="w-8 px-3 py-2">
-          {/* biome-ignore lint/a11y/useKeyWithClickEvents: checkbox stops row click propagation */}
           <input
             type="checkbox"
             className="rounded border-border accent-primary"

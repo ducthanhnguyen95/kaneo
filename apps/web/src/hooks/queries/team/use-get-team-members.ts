@@ -12,7 +12,10 @@ function useGetTeamMembers({
     queryKey: ["team-members", teamId],
     enabled: !!teamId && !!workspaceId,
     queryFn: () =>
-      getTeamMembers({ teamId: teamId!, workspaceId: workspaceId! }),
+      getTeamMembers({
+        teamId: teamId as string,
+        workspaceId: workspaceId as string,
+      }),
   });
 }
 

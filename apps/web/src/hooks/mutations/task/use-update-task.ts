@@ -15,6 +15,9 @@ export function useUpdateTask() {
         queryKey: ["tasks", variables.projectId],
       });
       queryClient.invalidateQueries({
+        queryKey: ["epics", variables.projectId],
+      });
+      queryClient.invalidateQueries({
         queryKey: ["notifications"],
       });
       queryClient.invalidateQueries({

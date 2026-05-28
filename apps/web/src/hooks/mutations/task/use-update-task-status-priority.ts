@@ -15,6 +15,9 @@ export function useUpdateTaskPriority() {
         queryKey: ["tasks", variables.projectId],
       });
       queryClient.invalidateQueries({
+        queryKey: ["epics", variables.projectId],
+      });
+      queryClient.invalidateQueries({
         queryKey: ["notifications"],
       });
       queryClient.invalidateQueries({
