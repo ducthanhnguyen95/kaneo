@@ -29,6 +29,7 @@ import { useDeleteTask } from "@/hooks/mutations/task/use-delete-task";
 import useGetProject from "@/hooks/queries/project/use-get-project";
 import useGetTask from "@/hooks/queries/task/use-get-task";
 import { toast } from "@/lib/toast";
+import queryClient from "@/query-client";
 import TaskDetailsContent from "./task-details-content";
 import TaskPropertiesSidebar from "./task-properties-sidebar";
 
@@ -75,12 +76,13 @@ export default function TaskDetailsSheet({
     if (!currentTaskId) return;
     try {
       await deleteTask(currentTaskId);
+      queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
       onClose();
       onDeleted?.();
     } catch {
       toast.error(t("tasks:subtasks.deleteError"));
     }
-  }, [currentTaskId, deleteTask, onClose, onDeleted, t]);
+  }, [currentTaskId, deleteTask, onClose, onDeleted, projectId, t]);
 
   const handleOpenFullPage = useCallback(() => {
     if (!currentTaskId) return;

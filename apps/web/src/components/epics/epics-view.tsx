@@ -100,6 +100,7 @@ function EpicTableRow({
     try {
       await deleteTask(node.id);
       queryClient.invalidateQueries({ queryKey: ["epics", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
     } catch {
       toast.error(t("tasks:subtasks.deleteError"));
     }
