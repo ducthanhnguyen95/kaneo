@@ -5,6 +5,8 @@ import {
   CalendarIcon,
   Check,
   CheckSquare,
+  FlaskConical,
+  GitPullRequest,
   Plus,
   Search,
   Tag,
@@ -60,6 +62,15 @@ type CreateTaskModalProps = {
 };
 
 type Priority = "no-priority" | "low" | "medium" | "high" | "urgent";
+
+type WorkItemType = "task" | "bug" | "change_request" | "uat_bug";
+
+const WORK_ITEM_TYPES = [
+  { value: "task", icon: CheckSquare, color: "text-blue-500" },
+  { value: "bug", icon: Bug, color: "text-red-500" },
+  { value: "change_request", icon: GitPullRequest, color: "text-amber-500" },
+  { value: "uat_bug", icon: FlaskConical, color: "text-orange-500" },
+] as const;
 
 type LabelColor =
   | "gray"
@@ -179,7 +190,7 @@ function CreateTaskModal({
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [taskType, setTaskType] = useState<"task" | "bug">("task");
+  const [taskType, setTaskType] = useState<WorkItemType>("task");
   const [priority, setPriority] = useState<Priority>("no-priority");
   const [assigneeId, setAssigneeId] = useState("");
   const [startDate, setStartDate] = useState<Date | undefined>(undefined);
@@ -665,29 +676,47 @@ function CreateTaskModal({
                 {statusLabel}
               </div>
 
-              <button
-                type="button"
-                className={cn(
-                  "flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors border border-border hover:bg-accent/50",
-                  taskType === "bug"
-                    ? "bg-red-50 text-red-600 border-red-200 dark:bg-red-950 dark:text-red-400 dark:border-red-800"
-                    : "bg-accent/30 text-foreground",
-                )}
-                onClick={() =>
-                  setTaskType((t) => (t === "task" ? "bug" : "task"))
-                }
-              >
-                {taskType === "bug" ? (
-                  <Bug className="w-3.5 h-3.5" />
-                ) : (
-                  <CheckSquare className="w-3.5 h-3.5" />
-                )}
-                <span>
-                  {taskType === "bug"
-                    ? t("tasks:types.bug")
-                    : t("tasks:types.task")}
-                </span>
-              </button>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors border border-border hover:bg-accent/50 bg-accent/30 text-foreground"
+                  >
+                    {(() => {
+                      const config =
+                        WORK_ITEM_TYPES.find(
+                          (type) => type.value === taskType,
+                        ) ?? WORK_ITEM_TYPES[0];
+                      return (
+                        <config.icon
+                          className={cn("w-3.5 h-3.5", config.color)}
+                        />
+                      );
+                    })()}
+                    <span>{t(`tasks:types.${taskType}`)}</span>
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent className="w-48 p-1" align="start">
+                  <div className="space-y-1">
+                    {WORK_ITEM_TYPES.map((type) => (
+                      <button
+                        key={type.value}
+                        type="button"
+                        className="w-full flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-accent/50 text-left transition-colors h-8 rounded"
+                        onClick={() => setTaskType(type.value)}
+                      >
+                        <type.icon className={cn("w-3.5 h-3.5", type.color)} />
+                        <span className="text-sm">
+                          {t(`tasks:types.${type.value}`)}
+                        </span>
+                        {taskType === type.value && (
+                          <Check className="ml-auto h-4 w-4" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
 
               <Popover>
                 <PopoverTrigger asChild>

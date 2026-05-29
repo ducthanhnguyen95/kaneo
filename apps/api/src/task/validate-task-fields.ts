@@ -9,6 +9,8 @@ export const VALID_TASK_TYPES = [
   "task",
   "subtask",
   "bug",
+  "change_request",
+  "uat_bug",
 ] as const;
 
 export type TaskType = (typeof VALID_TASK_TYPES)[number];
@@ -110,13 +112,31 @@ export async function assertValidTaskHierarchy(
   }
 
   if (
+    type === "change_request" &&
+    parent.type !== "story" &&
+    parent.type !== "epic"
+  ) {
+    throw new HTTPException(400, {
+      message: `Change Request must be under a Story or Epic (found parent type: "${parent.type}").`,
+    });
+  }
+
+  if (type === "uat_bug" && parent.type !== "story" && parent.type !== "epic") {
+    throw new HTTPException(400, {
+      message: `UAT Bug must be under a Story or Epic (found parent type: "${parent.type}").`,
+    });
+  }
+
+  if (
     type === "subtask" &&
     parent.type !== "task" &&
     parent.type !== "subtask" &&
-    parent.type !== "bug"
+    parent.type !== "bug" &&
+    parent.type !== "change_request" &&
+    parent.type !== "uat_bug"
   ) {
     throw new HTTPException(400, {
-      message: `Subtask must be under a Task, Bug, or another Subtask (found parent type: "${parent.type}").`,
+      message: `Subtask must be under a Task, Bug, Change Request, UAT Bug, or another Subtask (found parent type: "${parent.type}").`,
     });
   }
 }
