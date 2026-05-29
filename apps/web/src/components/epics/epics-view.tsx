@@ -1,5 +1,14 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Bug, CheckSquare, ChevronRight, Plus, Trash2 } from "lucide-react";
+import {
+  Bug,
+  Check,
+  CheckSquare,
+  ChevronRight,
+  FlaskConical,
+  GitPullRequest,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -14,6 +23,11 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import CircularProgress from "@/components/ui/circular-progress";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import useCreateTask from "@/hooks/mutations/task/use-create-task";
 import { useDeleteTask } from "@/hooks/mutations/task/use-delete-task";
 import { useGetEpics } from "@/hooks/queries/task/use-get-epics";
@@ -22,7 +36,17 @@ import { getPriorityIcon } from "@/lib/priority";
 import { toast } from "@/lib/toast";
 import queryClient from "@/query-client";
 import useProjectStore from "@/store/project";
+import type { TaskType } from "@/types/task";
 import TaskTypeBadge from "../task/task-type-badge";
+
+type WorkItemType = "task" | "bug" | "change_request" | "uat_bug";
+
+const WORK_ITEM_TYPES = [
+  { value: "task", icon: CheckSquare, color: "text-blue-500" },
+  { value: "bug", icon: Bug, color: "text-red-500" },
+  { value: "change_request", icon: GitPullRequest, color: "text-amber-500" },
+  { value: "uat_bug", icon: FlaskConical, color: "text-orange-500" },
+] as const;
 
 type EpicNode = {
   id: string;
@@ -89,7 +113,7 @@ function EpicTableRow({
   const [expanded, setExpanded] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
   const [newTitle, setNewTitle] = useState("");
-  const [addingType, setAddingType] = useState<"task" | "bug">("task");
+  const [addingType, setAddingType] = useState<WorkItemType>("task");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const addInputRef = useRef<HTMLInputElement>(null);
   const isSubmittingRef = useRef(false);
@@ -115,7 +139,14 @@ function EpicTableRow({
     node.type === "epic" ? "story" : node.type === "story" ? "task" : "subtask";
   const childType = baseChildType === "task" ? addingType : baseChildType;
   const canSelectType = baseChildType === "task";
-  const canAddChild = node.type !== "subtask" && node.type !== "bug";
+  const canAddChild =
+    node.type !== "subtask" &&
+    node.type !== "bug" &&
+    node.type !== "change_request" &&
+    node.type !== "uat_bug";
+  const selectedTypeConfig =
+    WORK_ITEM_TYPES.find((type) => type.value === addingType) ??
+    WORK_ITEM_TYPES[0];
 
   const handleAdd = async () => {
     if (!newTitle.trim() || isSubmittingRef.current) return;
@@ -184,9 +215,7 @@ function EpicTableRow({
                 )}
               />
             </button>
-            <TaskTypeBadge
-              type={node.type as "epic" | "story" | "task" | "subtask" | "bug"}
-            />
+            <TaskTypeBadge type={node.type as TaskType} />
           </div>
         </td>
 
@@ -297,24 +326,43 @@ function EpicTableRow({
               style={{ paddingLeft: `${(depth + 1) * 20}px` }}
             >
               {canSelectType && (
-                <button
-                  type="button"
-                  title={
-                    addingType === "task"
-                      ? t("tasks:types.task")
-                      : t("tasks:types.bug")
-                  }
-                  className="shrink-0 flex items-center justify-center w-6 h-6 rounded border border-border hover:bg-accent/50 transition-colors"
-                  onClick={() =>
-                    setAddingType((v) => (v === "task" ? "bug" : "task"))
-                  }
-                >
-                  {addingType === "bug" ? (
-                    <Bug className="w-3 h-3 text-red-500" />
-                  ) : (
-                    <CheckSquare className="w-3 h-3 text-blue-500" />
-                  )}
-                </button>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      title={t(`tasks:types.${addingType}`)}
+                      className="shrink-0 flex items-center justify-center w-6 h-6 rounded border border-border hover:bg-accent/50 transition-colors"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <selectedTypeConfig.icon
+                        className={`w-3 h-3 ${selectedTypeConfig.color}`}
+                      />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-48 p-1" align="start">
+                    <div className="space-y-1">
+                      {WORK_ITEM_TYPES.map((type) => (
+                        <button
+                          key={type.value}
+                          type="button"
+                          className="w-full flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-accent/50 text-left transition-colors h-8 rounded"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setAddingType(type.value);
+                          }}
+                        >
+                          <type.icon className={`w-3.5 h-3.5 ${type.color}`} />
+                          <span className="text-sm">
+                            {t(`tasks:types.${type.value}`)}
+                          </span>
+                          {addingType === type.value && (
+                            <Check className="ml-auto h-4 w-4" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </PopoverContent>
+                </Popover>
               )}
               <input
                 ref={addInputRef}

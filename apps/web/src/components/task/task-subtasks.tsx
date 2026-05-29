@@ -2,9 +2,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence } from "framer-motion";
 import {
   Bug,
+  Check,
   CheckSquare,
   ChevronDown,
   ChevronRight,
+  FlaskConical,
+  GitPullRequest,
   Plus,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -26,6 +29,11 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import useCreateTask from "@/hooks/mutations/task/use-create-task";
 import { useDeleteTask } from "@/hooks/mutations/task/use-delete-task";
 import { useGetTaskChildren } from "@/hooks/queries/task/use-get-task-children";
@@ -35,6 +43,15 @@ import { toast } from "@/lib/toast";
 import queryClient from "@/query-client";
 import type Task from "@/types/task";
 import SubtaskRow from "./subtask-row";
+
+type WorkItemType = "task" | "bug" | "change_request" | "uat_bug";
+
+const WORK_ITEM_TYPES = [
+  { value: "task", icon: CheckSquare, color: "text-blue-500" },
+  { value: "bug", icon: Bug, color: "text-red-500" },
+  { value: "change_request", icon: GitPullRequest, color: "text-amber-500" },
+  { value: "uat_bug", icon: FlaskConical, color: "text-orange-500" },
+] as const;
 
 type TaskSubtasksProps = {
   taskId: string;
@@ -54,7 +71,7 @@ export default function TaskSubtasks({
   const [isOpen, setIsOpen] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
   const [newTitle, setNewTitle] = useState("");
-  const [addingType, setAddingType] = useState<"task" | "bug">("task");
+  const [addingType, setAddingType] = useState<WorkItemType>("task");
   const [deleteTaskId, setDeleteTaskId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [focusedIndex, setFocusedIndex] = useState(-1);
@@ -65,7 +82,7 @@ export default function TaskSubtasks({
     taskType === "epic"
       ? "story"
       : taskType === "story"
-        ? "task,bug"
+        ? "task,bug,change_request,uat_bug"
         : "subtask";
 
   const { data: children = [], isLoading } = useGetTaskChildren(
@@ -94,9 +111,12 @@ export default function TaskSubtasks({
 
   const baseChildType: "story" | "task" | "subtask" =
     taskType === "epic" ? "story" : taskType === "story" ? "task" : "subtask";
-  const childType: "story" | "task" | "subtask" | "bug" =
+  const childType: "story" | "subtask" | WorkItemType =
     baseChildType === "task" ? addingType : baseChildType;
   const canSelectType = baseChildType === "task";
+  const selectedTypeConfig =
+    WORK_ITEM_TYPES.find((type) => type.value === addingType) ??
+    WORK_ITEM_TYPES[0];
 
   const toggleSelection = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -354,24 +374,39 @@ export default function TaskSubtasks({
           {isAdding && (
             <div className="flex items-center gap-2 mt-2">
               {canSelectType && (
-                <button
-                  type="button"
-                  title={
-                    addingType === "task"
-                      ? t("tasks:types.task")
-                      : t("tasks:types.bug")
-                  }
-                  className="shrink-0 flex items-center justify-center w-6 h-6 rounded border border-border hover:bg-accent/50 transition-colors"
-                  onClick={() =>
-                    setAddingType((t) => (t === "task" ? "bug" : "task"))
-                  }
-                >
-                  {addingType === "bug" ? (
-                    <Bug className="w-3 h-3 text-red-500" />
-                  ) : (
-                    <CheckSquare className="w-3 h-3 text-blue-500" />
-                  )}
-                </button>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      title={t(`tasks:types.${addingType}`)}
+                      className="shrink-0 flex items-center justify-center w-6 h-6 rounded border border-border hover:bg-accent/50 transition-colors"
+                    >
+                      <selectedTypeConfig.icon
+                        className={`w-3 h-3 ${selectedTypeConfig.color}`}
+                      />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-48 p-1" align="start">
+                    <div className="space-y-1">
+                      {WORK_ITEM_TYPES.map((type) => (
+                        <button
+                          key={type.value}
+                          type="button"
+                          className="w-full flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-accent/50 text-left transition-colors h-8 rounded"
+                          onClick={() => setAddingType(type.value)}
+                        >
+                          <type.icon className={`w-3.5 h-3.5 ${type.color}`} />
+                          <span className="text-sm">
+                            {t(`tasks:types.${type.value}`)}
+                          </span>
+                          {addingType === type.value && (
+                            <Check className="ml-auto h-4 w-4" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </PopoverContent>
+                </Popover>
               )}
               <Input
                 size="sm"

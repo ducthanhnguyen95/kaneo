@@ -1,4 +1,12 @@
-import { Bookmark, Bug, CheckSquare, Copy, Zap } from "lucide-react";
+import {
+  Bookmark,
+  Bug,
+  CheckSquare,
+  Copy,
+  FlaskConical,
+  GitPullRequest,
+  Zap,
+} from "lucide-react";
 import type { TaskType } from "@/types/task";
 
 const TYPE_CONFIG: Record<
@@ -34,6 +42,18 @@ const TYPE_CONFIG: Record<
     icon: <Bug className="w-3 h-3" />,
     className:
       "bg-red-100 text-red-600 border-red-200 dark:bg-red-950 dark:text-red-400 dark:border-red-800",
+  },
+  change_request: {
+    label: "Change Request",
+    icon: <GitPullRequest className="w-3 h-3" />,
+    className:
+      "bg-amber-100 text-amber-600 border-amber-200 dark:bg-amber-950 dark:text-amber-400 dark:border-amber-800",
+  },
+  uat_bug: {
+    label: "UAT Bug",
+    icon: <FlaskConical className="w-3 h-3" />,
+    className:
+      "bg-orange-100 text-orange-600 border-orange-200 dark:bg-orange-950 dark:text-orange-400 dark:border-orange-800",
   },
 };
 

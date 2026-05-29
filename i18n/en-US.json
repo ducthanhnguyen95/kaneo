@@ -1267,7 +1267,9 @@
 			"story": "Story",
 			"task": "Task",
 			"subtask": "Subtask",
-			"bug": "Bug"
+			"bug": "Bug",
+			"change_request": "Change Request",
+			"uat_bug": "UAT Bug"
 		},
 		"status": {
 			"label": "Status",
@@ -1679,6 +1681,8 @@
 				"task": "Task",
 				"subtask": "Subtask",
 				"bug": "Bug",
+				"change_request": "Change Request",
+				"uat_bug": "UAT Bug",
 				"delete": "Delete {{type}}"
 			}
 		}
