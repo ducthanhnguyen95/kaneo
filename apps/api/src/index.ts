@@ -43,6 +43,7 @@ import { getPublicProject } from "./project/controllers/get-public-project";
 import { initializeScheduler, shutdownScheduler } from "./scheduler";
 import search from "./search";
 import slackIntegration from "./slack-integration";
+import sprint from "./sprint";
 import { getPrivateObject } from "./storage/s3";
 import task from "./task";
 import taskRelation from "./task-relation";
@@ -497,6 +498,7 @@ export function createApp() {
     telegramIntegration,
   );
   const taskRelationApi = api.route("/task-relation", taskRelation);
+  const sprintApi = api.route("/sprint", sprint);
   const externalLinkApi = api.route("/external-link", externalLink);
   const workflowRuleApi = api.route("/workflow-rule", workflowRule);
   const invitationApi = api.route("/invitation", invitation);
@@ -587,6 +589,7 @@ export function createApp() {
     publicProjectApi,
     searchApi,
     slackIntegrationApi,
+    sprintApi,
     taskApi,
     taskRelationApi,
     teamApi,
@@ -692,6 +695,7 @@ const {
   publicProjectApi,
   searchApi,
   slackIntegrationApi,
+  sprintApi,
   taskApi,
   taskRelationApi,
   teamApi,
@@ -728,6 +732,7 @@ export type AppType =
   | typeof discordIntegrationApi
   | typeof slackIntegrationApi
   | typeof telegramIntegrationApi
+  | typeof sprintApi
   | typeof taskRelationApi
   | typeof teamApi
   | typeof externalLinkApi

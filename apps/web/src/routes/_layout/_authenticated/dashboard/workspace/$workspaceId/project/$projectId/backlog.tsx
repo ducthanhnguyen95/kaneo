@@ -9,6 +9,8 @@ import ProjectLayout from "@/components/common/project-layout";
 import SortControl from "@/components/common/sort-control";
 import PageTitle from "@/components/page-title";
 import CreateTaskModal from "@/components/shared/modals/create-task-modal";
+import SprintBlock from "@/components/sprint/sprint-block";
+import SprintEditDialog from "@/components/sprint/sprint-edit-dialog";
 import TaskDetailsSheet from "@/components/task/task-details-sheet";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -24,8 +26,10 @@ import {
 } from "@/components/ui/menu";
 import labelColors from "@/constants/label-colors";
 import { shortcuts } from "@/constants/shortcuts";
+import useCreateSprint from "@/hooks/mutations/sprint/use-create-sprint";
 import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
 import useGetLabelsByWorkspace from "@/hooks/queries/label/use-get-labels-by-workspace";
+import { useGetSprints } from "@/hooks/queries/sprint/use-get-sprints";
 import { useGetTasks } from "@/hooks/queries/task/use-get-tasks";
 import { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
 import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
@@ -37,6 +41,7 @@ import { sortTasks } from "@/lib/sort-tasks";
 import { toast } from "@/lib/toast";
 import useProjectStore from "@/store/project";
 import { useUserPreferencesStore } from "@/store/user-preferences";
+import type Sprint from "@/types/sprint";
 import type Task from "@/types/task";
 
 type BacklogSearchParams = {
@@ -61,6 +66,24 @@ function RouteComponent() {
   const { project, setProject } = useProjectStore();
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const { mutate: updateTask } = useUpdateTask();
+
+  const { data: sprints = [] } = useGetSprints(projectId);
+  const sprintList = sprints as unknown as Sprint[];
+  const { mutateAsync: createSprint, isPending: isCreatingSprint } =
+    useCreateSprint();
+  const [editingSprint, setEditingSprint] = useState<Sprint | null>(null);
+
+  const handleCreateSprint = async () => {
+    try {
+      await createSprint({ projectId });
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t("tasks:sprint.errors.generic"),
+      );
+    }
+  };
   const [sort, setSort] = useState<SortConfig>({
     field: "position",
     direction: "asc",
@@ -383,6 +406,17 @@ function RouteComponent() {
                   {t("tasks:backlog.moveAll")}
                 </Button>
 
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={handleCreateSprint}
+                  disabled={isCreatingSprint}
+                  className="h-6 px-2 text-xs"
+                >
+                  <Plus className="h-3 w-3 mr-1" />
+                  {t("tasks:sprint.actions.create")}
+                </Button>
+
                 {filters.priority && (
                   <Button
                     variant="secondary"
@@ -684,6 +718,19 @@ function RouteComponent() {
           </div>
         </div>
 
+        {sprintList.length > 0 && (
+          <div className="shrink-0 max-h-[40%] overflow-y-auto border-b border-border/80 bg-card px-3 py-3 md:px-4 flex flex-col gap-2">
+            {sprintList.map((sprint) => (
+              <SprintBlock
+                key={sprint.id}
+                sprint={sprint}
+                onEdit={setEditingSprint}
+                onCreateIssue={() => setIsTaskModalOpen(true)}
+              />
+            ))}
+          </div>
+        )}
+
         <div className="flex-1 overflow-hidden bg-card h-full">
           {sortedProject ? (
             <BacklogListView
@@ -708,6 +755,13 @@ function RouteComponent() {
           projectId={projectId}
           onClose={() => setIsTaskModalOpen(false)}
           status="planned"
+        />
+
+        <SprintEditDialog
+          open={editingSprint !== null}
+          onClose={() => setEditingSprint(null)}
+          projectId={projectId}
+          sprint={editingSprint}
         />
 
         <TaskDetailsSheet

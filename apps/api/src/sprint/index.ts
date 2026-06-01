@@ -1,0 +1,97 @@
+import { Hono } from "hono";
+import { describeRoute, resolver, validator } from "hono-openapi";
+import * as v from "valibot";
+import { sprintSchema } from "../schemas";
+import { workspaceAccess } from "../utils/workspace-access-middleware";
+import createSprintCtrl from "./controllers/create-sprint";
+import getSprintsCtrl from "./controllers/get-sprints";
+import updateSprintCtrl from "./controllers/update-sprint";
+
+const sprint = new Hono<{
+  Variables: {
+    userId: string;
+    workspaceId: string;
+  };
+}>()
+  .get(
+    "/:projectId",
+    describeRoute({
+      operationId: "listSprints",
+      tags: ["Sprints"],
+      description: "Get all sprints for a project",
+      responses: {
+        200: {
+          description: "List of sprints ordered by status then newest-first",
+          content: {
+            "application/json": { schema: resolver(v.array(sprintSchema)) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ projectId: v.string() })),
+    workspaceAccess.fromProject("projectId"),
+    async (c) => {
+      const { projectId } = c.req.valid("param");
+      const sprints = await getSprintsCtrl(projectId);
+      return c.json(sprints);
+    },
+  )
+  .post(
+    "/:projectId",
+    describeRoute({
+      operationId: "createSprint",
+      tags: ["Sprints"],
+      description:
+        "Instantly create a planned sprint with an auto-generated name",
+      responses: {
+        200: {
+          description: "Sprint created successfully",
+          content: {
+            "application/json": { schema: resolver(sprintSchema) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ projectId: v.string() })),
+    workspaceAccess.fromProject("projectId"),
+    async (c) => {
+      const { projectId } = c.req.valid("param");
+      const created = await createSprintCtrl(projectId);
+      return c.json(created);
+    },
+  )
+  .put(
+    "/:id",
+    describeRoute({
+      operationId: "updateSprint",
+      tags: ["Sprints"],
+      description: "Update a sprint's name, goal, and dates",
+      responses: {
+        200: {
+          description: "Sprint updated successfully",
+          content: {
+            "application/json": { schema: resolver(sprintSchema) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    validator(
+      "json",
+      v.object({
+        name: v.optional(v.string()),
+        goal: v.optional(v.nullable(v.string())),
+        startDate: v.optional(v.nullable(v.string())),
+        endDate: v.optional(v.nullable(v.string())),
+      }),
+    ),
+    workspaceAccess.fromSprint("id"),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const data = c.req.valid("json");
+      const updated = await updateSprintCtrl(id, data);
+      return c.json(updated);
+    },
+  );
+
+export default sprint;
