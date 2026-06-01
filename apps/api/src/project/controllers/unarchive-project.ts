@@ -22,7 +22,17 @@ async function unarchiveProject(id: string, workspaceId: string) {
     .update(projectTable)
     .set({ archivedAt: null })
     .where(eq(projectTable.id, id))
-    .returning();
+    .returning({
+      id: projectTable.id,
+      workspaceId: projectTable.workspaceId,
+      slug: projectTable.slug,
+      icon: projectTable.icon,
+      name: projectTable.name,
+      description: projectTable.description,
+      createdAt: projectTable.createdAt,
+      isPublic: projectTable.isPublic,
+      archivedAt: projectTable.archivedAt,
+    });
 
   if (!unarchivedProject) {
     throw new HTTPException(500, {

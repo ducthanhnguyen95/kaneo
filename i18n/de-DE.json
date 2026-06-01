@@ -1511,6 +1511,48 @@
 				"noDueDate": "Kein Fälligkeitsdatum"
 			}
 		},
+		"sprint": {
+			"editTitle": "Edit sprint",
+			"actions": {
+				"create": "Create Sprint",
+				"edit": "Edit sprint",
+				"save": "Save",
+				"cancel": "Cancel"
+			},
+			"fields": {
+				"name": "Sprint name",
+				"duration": "Duration",
+				"startDate": "Start date",
+				"endDate": "End date",
+				"goal": "Sprint goal",
+				"goalPlaceholder": "What is the goal of this sprint?"
+			},
+			"duration": {
+				"weeks_one": "{{count}} week",
+				"weeks_other": "{{count}} weeks",
+				"custom": "Custom"
+			},
+			"status": {
+				"planned": "Plan",
+				"active": "Active",
+				"completed": "Completed"
+			},
+			"block": {
+				"issueCount_one": "{{count}} issue",
+				"issueCount_other": "{{count}} issues",
+				"emptyIssues": "Plan your sprint — drag issues from backlog or create new ones",
+				"createIssue": "Create issue",
+				"goalPrefix": "Goal: {{goal}}"
+			},
+			"errors": {
+				"nameRequired": "Sprint name cannot be empty",
+				"endBeforeStart": "End date must be on or after the start date",
+				"generic": "Something went wrong. Please try again."
+			},
+			"toast": {
+				"updated": "Sprint updated"
+			}
+		},
 		"sort": {
 			"label": "Sortieren",
 			"by": "Sortieren nach",

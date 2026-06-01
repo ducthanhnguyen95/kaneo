@@ -10,6 +10,9 @@ async function getProjects(workspaceId: string, includeArchived = false) {
           eq(projectTable.workspaceId, workspaceId),
           isNull(projectTable.archivedAt),
         ),
+    columns: {
+      sprintSeq: false,
+    },
     with: {
       tasks: true,
     },

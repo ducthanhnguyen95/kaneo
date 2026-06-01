@@ -21,6 +21,18 @@ export const projectSchema = v.object({
   archivedAt: v.nullable(v.date()),
 });
 
+export const sprintSchema = v.object({
+  id: v.string(),
+  projectId: v.string(),
+  name: v.string(),
+  goal: v.nullable(v.string()),
+  status: v.picklist(["planned", "active", "completed"] as const),
+  startDate: v.nullable(v.date()),
+  endDate: v.nullable(v.date()),
+  createdAt: v.date(),
+  updatedAt: v.date(),
+});
+
 export const taskSchema = v.object({
   id: v.string(),
   projectId: v.string(),

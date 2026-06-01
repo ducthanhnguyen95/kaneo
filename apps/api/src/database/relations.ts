@@ -14,6 +14,7 @@ import {
   notificationTable,
   projectTable,
   sessionTable,
+  sprintTable,
   taskRelationTable,
   taskReminderSentTable,
   taskTable,
@@ -103,12 +104,20 @@ export const projectTableRelations = relations(
     tasks: many(taskTable),
     assets: many(assetTable),
     columns: many(columnTable),
+    sprints: many(sprintTable),
     workflowRules: many(workflowRuleTable),
     githubIntegration: many(githubIntegrationTable),
     integrations: many(integrationTable),
     notificationWorkspaceProjects: many(userNotificationWorkspaceProjectTable),
   }),
 );
+
+export const sprintTableRelations = relations(sprintTable, ({ one }) => ({
+  project: one(projectTable, {
+    fields: [sprintTable.projectId],
+    references: [projectTable.id],
+  }),
+}));
 
 export const columnTableRelations = relations(columnTable, ({ one, many }) => ({
   project: one(projectTable, {
