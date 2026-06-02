@@ -203,6 +203,12 @@ function RouteComponent() {
           queryClient.invalidateQueries({
             queryKey: ["projects", workspace?.id, project.id],
           }),
+          queryClient.invalidateQueries({
+            queryKey: ["tasks", project.id],
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ["epics", project.id],
+          }),
         ]);
         toast.success(t("settings:projectGeneral.toastUpdated"));
       } catch (error) {
