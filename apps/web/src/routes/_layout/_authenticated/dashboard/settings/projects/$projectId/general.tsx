@@ -43,6 +43,7 @@ import useGetProject from "@/hooks/queries/project/use-get-project";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
+import useProjectStore from "@/store/project";
 
 export const Route = createFileRoute(
   "/_layout/_authenticated/dashboard/settings/projects/$projectId/general",
@@ -189,6 +190,48 @@ function RouteComponent() {
         projectForm.reset(normalizedData, { keepDirty: false });
         lastSavedRef.current = normalizedData;
         queuedSaveRef.current = null;
+
+        const storeProject = useProjectStore.getState().project;
+        if (storeProject && storeProject.id === project.id) {
+          useProjectStore.getState().setProject({
+            ...storeProject,
+            name: nameChanged ? normalizedData.name : storeProject.name,
+            slug: slugChanged ? normalizedData.slug : storeProject.slug,
+            description: descriptionChanged
+              ? normalizedData.description
+              : storeProject.description,
+            icon: iconChanged ? normalizedData.icon : storeProject.icon,
+          });
+        }
+
+        queryClient.setQueryData(["tasks", project.id], (oldData: any) => {
+          if (!oldData) return oldData;
+          return {
+            ...oldData,
+            name: nameChanged ? normalizedData.name : oldData.name,
+            slug: slugChanged ? normalizedData.slug : oldData.slug,
+            description: descriptionChanged
+              ? normalizedData.description
+              : oldData.description,
+            icon: iconChanged ? normalizedData.icon : oldData.icon,
+          };
+        });
+
+        queryClient.setQueryData(
+          ["projects", workspace?.id, project.id],
+          (oldData: any) => {
+            if (!oldData) return oldData;
+            return {
+              ...oldData,
+              name: nameChanged ? normalizedData.name : oldData.name,
+              slug: slugChanged ? normalizedData.slug : oldData.slug,
+              description: descriptionChanged
+                ? normalizedData.description
+                : oldData.description,
+              icon: iconChanged ? normalizedData.icon : oldData.icon,
+            };
+          },
+        );
 
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["projects"] }),
