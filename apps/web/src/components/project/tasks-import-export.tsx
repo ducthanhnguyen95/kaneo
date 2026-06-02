@@ -14,10 +14,9 @@ import useExportTasks from "@/hooks/mutations/task/use-export-tasks";
 import useImportTasks from "@/hooks/mutations/task/use-import-tasks";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
-import type { ProjectWithTasks } from "@/types/project";
 
 type TasksImportExportProps = {
-  project: ProjectWithTasks;
+  project: { id: string; slug: string };
 };
 
 export function TasksImportExport({ project }: TasksImportExportProps) {
