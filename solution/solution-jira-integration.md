@@ -10,7 +10,7 @@
 ---
 
 ## MỤC LỤC
-1. [PR/FAQ](#1-prfaq-amazon-style)
+1. [PR/FAQ](#1-prfaq)
 2. [Bối cảnh & phát biểu vấn đề](#2-bối-cảnh--phát-biểu-vấn-đề)
 3. [Mục tiêu & Không-mục-tiêu (Goals / Non-goals)](#3-mục-tiêu--không-mục-tiêu)
 4. [Thuật ngữ (Glossary)](#4-thuật-ngữ)
