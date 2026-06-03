@@ -4,7 +4,7 @@
 > Phương án đã chốt: **Outbox + Worker chạy trong VPN công ty**
 > Phạm vi sync: status, assignee, title, description, priority, comment (full field)
 > Issue origin: **tạo mới HOẶC link issue có sẵn**
-> Thiếu token user: **fallback service account của project**
+> Thiếu token user: **không fallback** — coi là đồng bộ thất bại, **dead-letter + Slack**
 > Phạm vi phân cấp (hierarchy): **MVP = Flat (A) → Leaf/Selective (B) → Full tree (C)** — xem [§8](#8-chiến-lược-đồng-bộ-phân-cấp-epic--story--task--sub-task)
 
 ---
@@ -45,7 +45,7 @@ Từ hôm nay, mỗi project trong Kaneo có thể bật **"Sync to Jira"**. Khi
 **Một chiều, Kaneo → Jira.** Thay đổi bên Jira KHÔNG kéo ngược về Kaneo (ngoài phạm vi).
 
 **Q: Có cần mọi user cấu hình token Jira không?**
-Khuyến khích, để Jira ghi đúng người. Nếu user chưa cấu hình, hệ thống **fallback sang service account của project** (Jira sẽ hiển thị tên tài khoản service account đó).
+**Có** — mỗi user thực hiện thay đổi trên Kaneo (hoặc được ghi là `actor` trên outbox) phải đã cấu hình token Jira cá nhân hợp lệ, để Jira ghi đúng người trên activity log. Nếu user **chưa cấu hình** hoặc token **không hợp lệ**, lần đồng bộ đó **thất bại** (không dùng credential mặc định của project): item chuyển **dead-letter** và **bắn cảnh báo Slack** kèm hướng dẫn user kết nối lại Jira.
 
 **Q: Cây Epic → Story → Task → Sub-task của Kaneo có được giữ nguyên trên Jira không?**
 **Theo từng giai đoạn.** MVP (chiến lược **A — Flat**) chỉ tạo issue phẳng, chưa giữ quan hệ cha–con. Sau đó nâng dần lên **B — Leaf/Selective** (chỉ sync loại được chọn) và **C — Full tree** (giữ đúng loại + quan hệ cha–con). Chi tiết ở [§8](#8-chiến-lược-đồng-bộ-phân-cấp-epic--story--task--sub-task).
@@ -98,7 +98,7 @@ Tách phần gọi Jira thành **Outbox (bảng queue trong DB) + Worker run bac
 - G2. Đồng bộ **một chiều Kaneo → Jira** cho 6 nhóm thay đổi: **status, assignee, title, description, priority, comment**.
 - G3. Hỗ trợ **tạo issue mới** trên Jira khi task tạo mới, **và** link task với issue Jira **có sẵn**.
 - G4. Mỗi user cấu hình **token Jira cá nhân**; đồng bộ thực hiện dưới danh nghĩa đúng user đó.
-- G5. **Fallback service account** khi user chưa có token.
+- G5. **Bắt buộc token cá nhân** cho mỗi lần đồng bộ; thiếu/không hợp lệ → **thất bại có ghi nhận** (dead-letter + Slack), **không** fallback sang credential mặc định của project.
 - G6. Hoạt động khi Jira **chỉ truy cập qua VPN**.
 - G7. Mọi thất bại được **ghi log + cảnh báo Slack**, có **retry** tự động cho lỗi tạm thời.
 - G8. **Không làm chậm** thao tác người dùng trên Kaneo (đồng bộ bất đồng bộ).
@@ -127,7 +127,7 @@ Tách phần gọi Jira thành **Outbox (bảng queue trong DB) + Worker run bac
 | **ADF** | Atlassian Document Format — định dạng JSON cho mô tả/bình luận ở Jira Cloud API v3. |
 | **accountId** | Định danh user trên Jira Cloud (dùng để gán assignee). |
 | **Dead-letter** | Bản ghi outbox đã hết lượt retry / lỗi vĩnh viễn, chờ xử lý thủ công. |
-| **Service account** | Tài khoản Jira chung của project, dùng khi user chưa có token cá nhân. |
+| **Credential thiếu** | User chưa cấu hình token Jira hoặc token hết hạn/không hợp lệ — Worker **không** gọi Jira, đánh dấu dead-letter và cảnh báo Slack. |
 | **Hierarchy** | Cây phân cấp công việc: Kaneo (`type` + `parentId`) ↔ Jira (Epic/Story/Task/Sub-task + parent/Epic Link). |
 | **Leaf (lá)** | Node không có con trong cây (vd Sub-task, hoặc Task không có sub-task). |
 | **Flat / Leaf / Tree** | Ba chiến lược đồng bộ phân cấp — xem [§8](#8-chiến-lược-đồng-bộ-phân-cấp-epic--story--task--sub-task). |
@@ -194,8 +194,6 @@ flowchart LR
 | `hierarchyStrategy` | string | `"flat"` (A, MVP) \| `"leaf"` (B) \| `"tree"` (C) — chiến lược phân cấp, xem [§8](#8-chiến-lược-đồng-bộ-phân-cấp-epic--story--task--sub-task) |
 | `issueTypeMapping` | object | Map `task.type` Kaneo → tên issue type Jira (dùng ở B/C). VD `{ "epic": "Epic", "story": "Story", "task": "Task", "subtask": "Sub-task" }` |
 | `syncedTaskTypes` | string[] | Danh sách `task.type` được phép sync (dùng ở B để chọn lọc, VD `["task","subtask"]`) |
-| `serviceAccount` | object | `{ email, apiTokenEncrypted }` — token đã mã hoá cho fallback |
-| `fallbackToServiceAccount` | boolean | Cho phép fallback khi user không có token |
 
 > Các khoá `hierarchyStrategy`, `issueTypeMapping`, `syncedTaskTypes` **chỉ là dữ liệu cấu hình bên trong `config` (JSON)** — KHÔNG thêm cột/bảng mới. MVP có thể bỏ trống (mặc định `"flat"`).
 
@@ -231,7 +229,6 @@ flowchart LR
 | `max_attempts` | integer | Ngưỡng chuyển dead-letter (vd 6) |
 | `next_retry_at` | timestamp | Thời điểm được phép thử lại (backoff) |
 | `last_error` | text | Thông điệp lỗi gần nhất |
-| `used_fallback` | boolean | Đã dùng service account thay token user? (audit yêu cầu #3) |
 | `locked_by` / `locked_at` | text / timestamp | Cho phép nhiều Worker chạy song song an toàn |
 | `created_at` / `updated_at` | timestamp | Chuẩn Kaneo |
 
@@ -461,7 +458,7 @@ sequenceDiagram
   loop Worker poll
     W->>DB: Lấy 1 nhóm pending theo task (FIFO, khoá per-task)
     W->>DB: đánh dấu processing (lock)
-    W->>J: Tìm external_link → GET transitions → POST transition (token user/fallback)
+    W->>J: Tìm external_link → GET transitions → POST transition (token user)
     alt Thành công
       J-->>W: 204
       W->>DB: status=done
@@ -474,18 +471,20 @@ sequenceDiagram
   end
 ```
 
-### 9.4. Chọn token theo user + fallback (yêu cầu #3 & #5-fallback)
+### 9.4. Chọn token theo user (yêu cầu #3 — không fallback)
 
 ```mermaid
 flowchart TD
-  A["Outbox item có actor_user_id"] --> B{"User có credential hợp lệ?"}
-  B -- "Có" --> C["Dùng token user<br/>used_fallback=false"]
-  B -- "Không" --> D{"Project cho phép fallback + có service account?"}
-  D -- "Có" --> E["Dùng service account<br/>used_fallback=true"]
-  D -- "Không" --> F["status=dead<br/>Slack: thiếu credential"]
-  C --> G["Gọi Jira"]
-  E --> G
+  A["Outbox item có actor_user_id"] --> B{"actor_user_id có giá trị?"}
+  B -- "Không" --> F["status=dead<br/>Slack: thiếu actor"]
+  B -- "Có" --> C{"User có jira_user_credential<br/>is_valid=true cho site?"}
+  C -- "Có" --> D["Giải mã token user → gọi Jira"]
+  C -- "Không" --> F["status=dead<br/>Slack: thiếu credential Jira"]
+  D --> G["Jira OK → done"]
+  F --> H["Không gọi Jira"]
 ```
+
+> **Không fallback**: Worker **không** dùng credential mặc định của project hay bất kỳ tài khoản Jira chung nào thay cho user. Thiếu/không hợp lệ credential được xử lý như **lỗi vĩnh viễn** (chuyển `dead` ngay, không retry backoff) và bắn Slack — cùng nhóm xử lý với các dead-letter khác ([§11.3](#113-retry--backoff), [§13.2](#132-cảnh-báo)).
 
 ### 9.5. Vòng đời một outbox item
 
@@ -564,7 +563,7 @@ flowchart TD
 ### 11.3. Retry & backoff
 - Phân loại lỗi:
   - **Tạm thời**: timeout, mất VPN, `429 Too Many Requests`, `5xx` → retry với **exponential backoff** (vd 1m, 5m, 15m, 1h...), tối đa `max_attempts`.
-  - **Vĩnh viễn**: `404` (issue đã xoá), `403` (hết quyền), `400` (transition không hợp lệ từ trạng thái hiện tại) → chuyển **dead** ngay, không retry vô ích.
+  - **Vĩnh viễn**: `404` (issue đã xoá), `403` (hết quyền), `400` (transition không hợp lệ từ trạng thái hiện tại), **thiếu `actor_user_id`**, **thiếu/không hợp lệ token Jira của user** (`is_valid=false` hoặc không có bản ghi credential) → chuyển **dead** ngay, không retry vô ích, **Slack** nếu là lỗi credential/actor.
 - `429` nên tôn trọng header `Retry-After` của Jira.
 
 ### 11.4. Idempotency
@@ -583,11 +582,10 @@ Outbox ghi cùng transaction nghiệp vụ ⇒ không mất sự kiện. Worker 
 |---|---|
 | Lưu token | **Mã hoá AES-256-GCM** (tái dùng cơ chế `enc:v1:` sẵn có); khoá lấy từ biến môi trường, dùng chung API & Worker. |
 | Lộ token ra client | **Không**. API chỉ trả trạng thái "đã kết nối / chưa", tên hiển thị, **không** trả token gốc. |
-| Phân quyền cấu hình project | Chỉ Admin/owner project được bật sync & nhập service account. |
+| Phân quyền cấu hình project | Chỉ Admin/owner project được bật sync & cấu hình mapping (site, project key, status/priority...). **Không** lưu token Jira dùng chung để thay thế user khi đồng bộ. |
 | Phân quyền token cá nhân | User chỉ quản lý token của chính mình. |
-| Quyền truy cập Jira | Tôn trọng quyền của account: nếu token user không đủ quyền với issue → thao tác fail → dead-letter (không leo thang quyền). |
-| Service account | Token mã hoá trong `integration.config`; nêu rõ rủi ro "Jira hiển thị tên bot" để team chấp nhận đánh đổi. |
-| Audit | `used_fallback`, `actor_user_id`, `last_error` trong outbox phục vụ truy vết. |
+| Quyền truy cập Jira | Tôn trọng quyền của account: nếu token user không đủ quyền với issue → thao tác fail → dead-letter (không leo thang quyền, không dùng credential khác). |
+| Audit | `actor_user_id`, `last_error` trong outbox phục vụ truy vết; Slack ghi rõ user thiếu credential khi áp dụng. |
 | Phạm vi mạng | Chỉ Worker chạm Jira; API không cần ra ngoài VPN. |
 | Dữ liệu trong cảnh báo Slack | Chỉ chứa định danh tối thiểu (task, issue key, loại lỗi) — **không** kèm token/nội dung nhạy cảm. |
 
@@ -598,12 +596,11 @@ Outbox ghi cùng transaction nghiệp vụ ⇒ không mất sự kiện. Worker 
 ### 13.1. Metrics nên có
 - Số outbox theo trạng thái (`pending/processing/done/dead/waiting_parent`).
 - Độ trễ đồng bộ (thời gian từ `created_at` → `done`).
-- Tỷ lệ lỗi theo loại (429 / 5xx / 404 / 403).
-- Số lần dùng fallback (`used_fallback=true`).
+- Tỷ lệ lỗi theo loại (429 / 5xx / 404 / 403 / `missing_credential`).
 - "Tuổi" của item pending lâu nhất (phát hiện Worker chết / VPN rớt).
 
 ### 13.2. Cảnh báo
-- **Slack (yêu cầu #5)**: bắn khi một item chuyển `dead`, kèm: project, task, issue key, operation, lý do, link tới task Kaneo.
+- **Slack (yêu cầu #5)**: bắn khi một item chuyển `dead`, kèm: project, task, issue key, operation, lý do, link tới task Kaneo. Với lỗi **thiếu credential**: thêm `actor_user_id` / tên user Kaneo và gợi ý "Cấu hình Jira trong Account Settings".
 - Cảnh báo vận hành (khác kênh): khi `pending` tồn đọng vượt ngưỡng thời gian (nghi Worker/VPN sự cố), khi tỷ lệ `dead` tăng đột biến.
 
 ### 13.3. Công cụ vận hành
@@ -617,23 +614,22 @@ Outbox ghi cùng transaction nghiệp vụ ⇒ không mất sự kiện. Worker 
 | # | Tình huống | Hành vi hệ thống |
 |---|---|---|
 | E1 | Issue Jira đã bị xoá khi user đổi status | Gọi 404 → `dead` + Slack |
-| E2 | User chưa có token, project có service account | Dùng service account, `used_fallback=true` |
-| E3 | User chưa có token, project KHÔNG bật fallback | `dead` + Slack "thiếu credential" |
-| E4 | Token user hết hạn / 401 | Đánh dấu `is_valid=false`, item retry → nếu vẫn lỗi → `dead` + nhắc user cấu hình lại |
-| E5 | Transition không hợp lệ từ trạng thái hiện tại của issue | `400` → `dead` + Slack (gợi ý kiểm tra `statusMapping`/workflow Jira) |
-| E6 | Project Jira tắt field priority | Bỏ qua mềm operation priority (đánh dấu done + ghi chú), không coi là lỗi |
-| E7 | Assignee chưa map accountId | Gán null / bỏ qua assign + cảnh báo nhẹ (không dead) |
-| E8 | Mất VPN / Worker chết | Item ở `pending`, tự xử lý lại khi phục hồi; cảnh báo nếu tồn đọng lâu |
-| E9 | Jira rate limit 429 | Backoff theo `Retry-After`, không dead |
-| E10 | Task chưa link issue mà chỉ đổi field | Nếu `createIssueOnTaskCreated` bật → ưu tiên tạo issue trước; nếu không → bỏ qua field sync + ghi chú |
-| E11 | Nhiều thay đổi nhanh trên cùng field | Coalesce theo `dedupe_key`, đẩy giá trị mới nhất |
-| E12 | Nhiều Worker chạy song song | Khoá per-task (`locked_by/locked_at`) tránh xử lý trùng |
-| E13 | Task bị xoá ở Kaneo sau khi đã enqueue | Worker kiểm tra task tồn tại trước khi gọi; nếu mất → huỷ item (done/cancel) |
-| E14 | Sync bị tắt giữa chừng (is_active=false) | Worker bỏ qua/huỷ item thuộc integration đã tắt |
-| E15 | (B/C) Project Jira thiếu issue type trong `issueTypeMapping` (vd không có Sub-task) | `create_issue` lỗi → `dead` + Slack (gợi ý sửa `issueTypeMapping` hoặc bật loại trên Jira) |
-| E16 | (B/C) Node con cần parent nhưng parent chưa/không tạo được | `waiting_parent`; nếu parent `dead` → con cũng `dead` + Slack (tránh treo) |
-| E17 | (B) Task được sync nhưng parent (story/epic) không nằm trong `syncedTaskTypes` | Tạo issue **không** parent (leaf rời) + ghi chú; không coi là lỗi |
-| E18 | Đổi `hierarchyStrategy` sau khi đã sync | Issue cũ giữ nguyên; chiến lược mới chỉ áp dụng cho task/issue tạo từ thời điểm đổi |
+| E2 | User chưa có token / `is_valid=false` / không có `actor_user_id` | **Không gọi Jira** → `dead` ngay + Slack "thiếu credential Jira" (hoặc "thiếu actor"); không fallback credential project |
+| E3 | Token user hết hạn / 401 khi gọi Jira | Đánh dấu `is_valid=false`, item **dead** + Slack nhắc user cấu hình lại token (401 sau khi đã có credential = lỗi vĩnh viễn cho item đó) |
+| E4 | Transition không hợp lệ từ trạng thái hiện tại của issue | `400` → `dead` + Slack (gợi ý kiểm tra `statusMapping`/workflow Jira) |
+| E5 | Project Jira tắt field priority | Bỏ qua mềm operation priority (đánh dấu done + ghi chú), không coi là lỗi |
+| E6 | Assignee chưa map accountId | Gán null / bỏ qua assign + cảnh báo nhẹ (không dead) |
+| E7 | Mất VPN / Worker chết | Item ở `pending`, tự xử lý lại khi phục hồi; cảnh báo nếu tồn đọng lâu |
+| E8 | Jira rate limit 429 | Backoff theo `Retry-After`, không dead |
+| E9 | Task chưa link issue mà chỉ đổi field | Nếu `createIssueOnTaskCreated` bật → ưu tiên tạo issue trước; nếu không → bỏ qua field sync + ghi chú |
+| E10 | Nhiều thay đổi nhanh trên cùng field | Coalesce theo `dedupe_key`, đẩy giá trị mới nhất |
+| E11 | Nhiều Worker chạy song song | Khoá per-task (`locked_by/locked_at`) tránh xử lý trùng |
+| E12 | Task bị xoá ở Kaneo sau khi đã enqueue | Worker kiểm tra task tồn tại trước khi gọi; nếu mất → huỷ item (done/cancel) |
+| E13 | Sync bị tắt giữa chừng (is_active=false) | Worker bỏ qua/huỷ item thuộc integration đã tắt |
+| E14 | (B/C) Project Jira thiếu issue type trong `issueTypeMapping` (vd không có Sub-task) | `create_issue` lỗi → `dead` + Slack (gợi ý sửa `issueTypeMapping` hoặc bật loại trên Jira) |
+| E15 | (B/C) Node con cần parent nhưng parent chưa/không tạo được | `waiting_parent`; nếu parent `dead` → con cũng `dead` + Slack (tránh treo) |
+| E16 | (B) Task được sync nhưng parent (story/epic) không nằm trong `syncedTaskTypes` | Tạo issue **không** parent (leaf rời) + ghi chú; không coi là lỗi |
+| E17 | Đổi `hierarchyStrategy` sau khi đã sync | Issue cũ giữ nguyên; chiến lược mới chỉ áp dụng cho task/issue tạo từ thời điểm đổi |
 
 ---
 
@@ -645,6 +641,7 @@ Outbox ghi cùng transaction nghiệp vụ ⇒ không mất sự kiện. Worker 
 | **B. Outbox + Worker trong VPN** | Tách ghi/gọi, Worker đặt trong VPN | Bền vững, retry/dead-letter sẵn, thứ tự per-task, phạm vi mạng hẹp | Thêm 1 tiến trình + 1 bảng | **CHỌN** |
 | **C. Egress proxy nội bộ** | API set proxy ra Jira | Ít sửa code | Vẫn phải tự xây retry/dead-letter; không giải quyết ordering đa instance | Loại |
 | **D. Message broker (Redis/SQS) + Worker** | Hàng đợi qua broker | Scale tốt nhất | Thêm hạ tầng broker; phức tạp hơn B mà lợi ích chưa cần | Để dành nâng cấp |
+| **E. Service account fallback** | Khi user thiếu token → dùng token chung của project | Vẫn đồng bộ được khi user chưa setup | Jira hiển thị sai người; che giấu thiếu credential; trái yêu cầu audit | **Loại** |
 
 > **Tại sao chọn B**: B đạt đủ độ bền và đúng đắn (ordering, retry, dead-letter) **mà không thêm hạ tầng mới** — chỉ cần 1 bảng (đã có DB) và 1 tiến trình Worker. D chỉ đáng làm khi thông lượng rất lớn.
 
@@ -673,9 +670,9 @@ Outbox ghi cùng transaction nghiệp vụ ⇒ không mất sự kiện. Worker 
 | **P6 — B. Leaf/Selective** | `hierarchyStrategy="leaf"` | `syncedTaskTypes` lọc loại; `issueTypeMapping` map loại; UI cấu hình | Chỉ sync loại được chọn (vd task/sub-task), đúng issue type |
 | **P7 — C. Full tree** | `hierarchyStrategy="tree"` | Map mọi loại; set parent/Epic Link; trạng thái `waiting_parent` + ordering parent-first | Giữ đầy đủ cây Epic → Story → Task → Sub-task trên Jira |
 
-> Nguyên tắc nâng cấp: **không phá dữ liệu cũ**. Khi chuyển A→B→C, issue đã tạo giữ nguyên; chiến lược mới chỉ áp dụng cho task/issue **tạo mới** từ thời điểm đổi (xem E18).
+> Nguyên tắc nâng cấp: **không phá dữ liệu cũ**. Khi chuyển A→B→C, issue đã tạo giữ nguyên; chiến lược mới chỉ áp dụng cho task/issue **tạo mới** từ thời điểm đổi (xem E17).
 
-**Tiêu chí nghiệm thu tổng quát**: bật sync 1 project pilot → đổi status/assignee/title/description/priority/comment trên Kaneo → kiểm chứng phản chiếu đúng trên Jira **dưới đúng tên người thao tác**; chủ động xoá 1 issue Jira rồi đổi status → xác nhận có cảnh báo Slack và item vào dead-letter. Với P6/P7: tạo cây Epic→Story→Task→Sub-task → kiểm chứng số issue, loại issue và quan hệ cha–con đúng theo chiến lược đã chọn.
+**Tiêu chí nghiệm thu tổng quát**: bật sync 1 project pilot → đổi status/assignee/title/description/priority/comment trên Kaneo → kiểm chứng phản chiếu đúng trên Jira **dưới đúng tên người thao tác** (user đã cấu hình token); user **chưa** cấu hình token thực hiện thay đổi → xác nhận **không** gọi Jira, item **dead-letter** + Slack; chủ động xoá 1 issue Jira rồi đổi status → xác nhận có cảnh báo Slack và item vào dead-letter. Với P6/P7: tạo cây Epic→Story→Task→Sub-task → kiểm chứng số issue, loại issue và quan hệ cha–con đúng theo chiến lược đã chọn.
 
 ---
 
@@ -723,4 +720,4 @@ curl --request GET \
 
 ---
 
-> **Tóm tắt**: Thêm một *plugin Jira* dùng lại khung integration sẵn có; mọi thay đổi task được ghi vào *Outbox* trong DB và một *Worker đặt trong VPN* sẽ đẩy sang Jira dưới *đúng danh nghĩa người dùng* (mã hoá token), có *retry* và *cảnh báo Slack* khi thất bại — đồng bộ một chiều, bất đồng bộ, không làm chậm Kaneo, không bắt toàn hệ thống vào VPN, và **đồng bộ phân cấp theo lộ trình Flat → Leaf → Full tree**.
+> **Tóm tắt**: Thêm một *plugin Jira* dùng lại khung integration sẵn có; mọi thay đổi task được ghi vào *Outbox* trong DB và một *Worker đặt trong VPN* sẽ đẩy sang Jira dưới *đúng danh nghĩa người dùng* (token cá nhân bắt buộc — **không fallback** credential project), có *retry* và *cảnh báo Slack* khi thất bại (kể cả thiếu token user) — đồng bộ một chiều, bất đồng bộ, không làm chậm Kaneo, không bắt toàn hệ thống vào VPN, và **đồng bộ phân cấp theo lộ trình Flat → Leaf → Full tree**.
