@@ -239,6 +239,13 @@
 			"when": 1780296879971,
 			"tag": "0033_calm_leopardon",
 			"breakpoints": true
+		},
+		{
+			"idx": 34,
+			"version": "7",
+			"when": 1780976107468,
+			"tag": "0034_lyrical_klaw",
+			"breakpoints": true
 		}
 	]
 }

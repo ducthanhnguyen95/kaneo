@@ -10,6 +10,8 @@ import {
   githubIntegrationTable,
   integrationTable,
   invitationTable,
+  jiraSyncOutboxTable,
+  jiraUserCredentialTable,
   labelTable,
   notificationTable,
   projectTable,
@@ -343,6 +345,35 @@ export const integrationTableRelations = relations(
       references: [projectTable.id],
     }),
     externalLinks: many(externalLinkTable),
+    jiraSyncOutbox: many(jiraSyncOutboxTable),
+  }),
+);
+
+export const jiraUserCredentialTableRelations = relations(
+  jiraUserCredentialTable,
+  ({ one }) => ({
+    user: one(userTable, {
+      fields: [jiraUserCredentialTable.userId],
+      references: [userTable.id],
+    }),
+  }),
+);
+
+export const jiraSyncOutboxTableRelations = relations(
+  jiraSyncOutboxTable,
+  ({ one }) => ({
+    integration: one(integrationTable, {
+      fields: [jiraSyncOutboxTable.integrationId],
+      references: [integrationTable.id],
+    }),
+    task: one(taskTable, {
+      fields: [jiraSyncOutboxTable.taskId],
+      references: [taskTable.id],
+    }),
+    actor: one(userTable, {
+      fields: [jiraSyncOutboxTable.actorUserId],
+      references: [userTable.id],
+    }),
   }),
 );
 

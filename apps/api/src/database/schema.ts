@@ -762,6 +762,88 @@ export const externalLinkTable = pgTable(
   ],
 );
 
+export const jiraUserCredentialTable = pgTable(
+  "jira_user_credential",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    siteUrl: text("site_url").notNull(),
+    jiraEmail: text("jira_email").notNull(),
+    apiTokenEncrypted: text("api_token_encrypted").notNull(),
+    jiraAccountId: text("jira_account_id"),
+    isValid: boolean("is_valid").default(false).notNull(),
+    lastValidatedAt: timestamp("last_validated_at", { mode: "date" }),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("jira_user_credential_userId_idx").on(table.userId),
+    unique("jira_user_credential_user_site_unique").on(
+      table.userId,
+      table.siteUrl,
+    ),
+  ],
+);
+
+export const jiraSyncOutboxTable = pgTable(
+  "jira_sync_outbox",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    integrationId: text("integration_id")
+      .notNull()
+      .references(() => integrationTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    taskId: text("task_id")
+      .notNull()
+      .references(() => taskTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    actorUserId: text("actor_user_id").references(() => userTable.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    operation: text("operation").notNull(),
+    payload: jsonb("payload").notNull().default({}),
+    dedupeKey: text("dedupe_key"),
+    status: text("status").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(6),
+    nextRetryAt: timestamp("next_retry_at", { mode: "date" }),
+    lastError: text("last_error"),
+    lockedBy: text("locked_by"),
+    lockedAt: timestamp("locked_at", { mode: "date" }),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("jira_sync_outbox_status_nextRetryAt_idx").on(
+      table.status,
+      table.nextRetryAt,
+    ),
+    index("jira_sync_outbox_taskId_idx").on(table.taskId),
+    index("jira_sync_outbox_integrationId_idx").on(table.integrationId),
+    index("jira_sync_outbox_dedupeKey_idx").on(table.dedupeKey),
+  ],
+);
+
 export const commentTable = pgTable(
   "comment",
   {
