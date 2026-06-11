@@ -3,6 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { taskTable, userTable } from "../../database/schema";
 import { publishEvent } from "../../events";
+import { sendToTaskBot } from "../../utils/task-bot-client";
 
 async function updateTaskAssignee({
   id,
@@ -71,6 +72,10 @@ async function updateTaskAssignee({
     newAssigneeId: userId,
     title: updatedTask.title,
     type: "assignee_changed",
+  });
+
+  sendToTaskBot("task.created", updatedTask).catch((err) => {
+    console.error("Lỗi khi gửi thông báo tới task-bot:", err);
   });
 
   return updatedTask;

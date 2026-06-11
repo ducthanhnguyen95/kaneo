@@ -3,6 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { columnTable, taskTable, userTable } from "../../database/schema";
 import { publishEvent } from "../../events";
+import { sendToTaskBot } from "../../utils/task-bot-client";
 import {
   assertValidTaskHierarchy,
   assertValidTaskStatus,
@@ -123,6 +124,10 @@ async function createTask({
     currentUserId: currentUserId,
     type: "created",
     content: null,
+  });
+
+  sendToTaskBot("task.created", createdTask).catch((err) => {
+    console.error("Lỗi khi gửi thông báo tới task-bot:", err);
   });
 
   return {

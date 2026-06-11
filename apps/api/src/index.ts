@@ -29,6 +29,7 @@ import giteaIntegration, { handleGiteaWebhookRoute } from "./gitea-integration";
 import githubIntegration, {
   handleGithubWebhookRoute,
 } from "./github-integration";
+import integration from "./integration";
 import invitation from "./invitation";
 import label from "./label";
 import mcpRoutes, { mcpWellKnownRoutes } from "./mcp";
@@ -466,6 +467,7 @@ export function createApp() {
 
   const oauthApi = api.route("/oauth", oauth);
 
+  const integrationApi = api.route("/integration", integration);
   const projectApi = api.route("/project", project);
   const taskApi = api.route("/task", task);
   const columnApi = api.route("/column", column);
