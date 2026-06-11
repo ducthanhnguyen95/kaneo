@@ -55,7 +55,7 @@ jobs:
       - name: Build and push image
         uses: docker/build-push-action@v7
         with:
-          context: ./apps/slack-integration
+          context: .
           file: ./apps/slack-integration/Dockerfile
           platforms: linux/amd64
           push: true
