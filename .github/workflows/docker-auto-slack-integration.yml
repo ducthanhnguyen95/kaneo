@@ -3,8 +3,7 @@ name: Auto build & push Slack Integration image
 on:
   push:
     branches:
-      - prd
-      - dev
+      - main
     paths:
       - "apps/slack-integration/**"
       - "pnpm-lock.yaml"
@@ -50,8 +49,7 @@ jobs:
         with:
           images: ${{ env.IMAGE }}
           tags: |
-            type=raw,value=prod-latest,enable=${{ github.ref_name == 'prd' }}
-            type=raw,value=dev-latest,enable=${{ github.ref_name == 'dev' }}
+            type=raw,value=latest,enable=${{ github.ref_name == 'main' }}
             type=sha,format=short,prefix=${{ github.ref_name }}-
 
       - name: Build and push image
