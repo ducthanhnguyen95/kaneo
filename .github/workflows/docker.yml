@@ -26,10 +26,16 @@ jobs:
         include:
           - dockerfile: ./Dockerfile.kaneo
             image: ghcr.io/${{ github.repository_owner }}/kaneo
+            context: .
           - dockerfile: ./apps/web/Dockerfile
             image: ghcr.io/${{ github.repository_owner }}/web
+            context: .
           - dockerfile: ./apps/api/Dockerfile
             image: ghcr.io/${{ github.repository_owner }}/api
+            context: .
+          - dockerfile: ./apps/slack-integration/Dockerfile
+            image: ghcr.io/${{ github.repository_owner }}/slack-integration
+            context: ./apps/slack-integration
     permissions:
       contents: read
       packages: write
@@ -63,7 +69,7 @@ jobs:
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
-          context: .
+          context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: true

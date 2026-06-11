@@ -37,5 +37,14 @@ services:
 #    ports:
 #      - "6379:6379"
 
+  slack-integration:
+    image: ghcr.io/rulethesea/slack-integration:latest
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   postgres_data:

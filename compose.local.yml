@@ -45,5 +45,18 @@ services:
       - api
     restart: unless-stopped
 
+  slack-integration:
+    build:
+      context: .
+      dockerfile: apps/slack-integration/Dockerfile
+    ports:
+      - "3001:3000"
+    env_file:
+      - .env.local
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   postgres_data:
