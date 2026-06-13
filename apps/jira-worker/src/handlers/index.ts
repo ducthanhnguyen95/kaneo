@@ -1,4 +1,5 @@
-import type { OutboxItem } from "../db/schema";
+import type { OutboxItem } from "../types";
+import { validateCredential } from "./validate-credential";
 
 /**
  * Result of handling a single outbox item.
@@ -6,9 +7,8 @@ import type { OutboxItem } from "../db/schema";
  * - `retry`: transient failure, schedule another attempt (backoff).
  * - `dead`: permanent failure, move to dead-letter.
  *
- * P0 handlers are no-ops that always return `done`. Real Jira calls and
- * error classification arrive in EPIC 1/2 (WORKER-VAL, WORKER-CREATE,
- * WORKER-TRANSITION, WORKER-RETRY).
+ * Sync handlers (create_issue, transition, ...) remain no-ops until EPIC 2.
+ * `validate_credential` is implemented in EPIC 1 (WORKER-VAL).
  */
 export type HandlerResult =
   | { status: "done" }
@@ -25,7 +25,7 @@ const noop: OperationHandler = async () => ({ status: "done" });
  * worker loop.
  */
 export const handlers: Record<string, OperationHandler> = {
-  validate_credential: noop,
+  validate_credential: validateCredential,
   create_issue: noop,
   transition: noop,
   update_field: noop,

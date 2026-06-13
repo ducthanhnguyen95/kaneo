@@ -31,6 +31,8 @@ import githubIntegration, {
 } from "./github-integration";
 import integration from "./integration";
 import invitation from "./invitation";
+import jira from "./jira";
+import jiraSync from "./jira/sync";
 import label from "./label";
 import mcpRoutes, { mcpWellKnownRoutes } from "./mcp";
 import { migrateColumns } from "./migrations/column-migration";
@@ -184,6 +186,10 @@ export function createApp() {
     const result = await getInvitationDetails(id);
     return c.json(result);
   });
+
+  // Internal worker API: mounted before the user-session auth middleware; it
+  // guards itself with a service token (see apps/api/src/jira/sync.ts).
+  api.route("/jira/sync", jiraSync);
 
   api.get(
     "/auth/get-session",
@@ -495,6 +501,7 @@ export function createApp() {
     discordIntegration,
   );
   const slackIntegrationApi = api.route("/slack-integration", slackIntegration);
+  const jiraApi = api.route("/jira", jira);
   const telegramIntegrationApi = api.route(
     "/telegram-integration",
     telegramIntegration,
@@ -584,6 +591,7 @@ export function createApp() {
     giteaIntegrationApi,
     invitationApi,
     invitationPublicApi,
+    jiraApi,
     labelApi,
     notificationApi,
     notificationPreferencesApi,
@@ -690,6 +698,7 @@ const {
   giteaIntegrationApi,
   invitationApi,
   invitationPublicApi,
+  jiraApi,
   labelApi,
   notificationApi,
   notificationPreferencesApi,
@@ -733,6 +742,7 @@ export type AppType =
   | typeof genericWebhookIntegrationApi
   | typeof discordIntegrationApi
   | typeof slackIntegrationApi
+  | typeof jiraApi
   | typeof telegramIntegrationApi
   | typeof sprintApi
   | typeof taskRelationApi

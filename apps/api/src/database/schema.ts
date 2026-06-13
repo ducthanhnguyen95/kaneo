@@ -778,8 +778,12 @@ export const jiraUserCredentialTable = pgTable(
     jiraEmail: text("jira_email").notNull(),
     apiTokenEncrypted: text("api_token_encrypted").notNull(),
     jiraAccountId: text("jira_account_id"),
+    // Jira account display name resolved from GET /myself, shown in the UI
+    // ("Connected as <displayName>"). Populated by the worker on validation.
+    displayName: text("display_name"),
     isValid: boolean("is_valid").default(false).notNull(),
     lastValidatedAt: timestamp("last_validated_at", { mode: "date" }),
+    lastError: text("last_error"),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date" })
       .defaultNow()
@@ -801,18 +805,19 @@ export const jiraSyncOutboxTable = pgTable(
     id: text("id")
       .$defaultFn(() => createId())
       .primaryKey(),
-    integrationId: text("integration_id")
-      .notNull()
-      .references(() => integrationTable.id, {
+    // Nullable: credential-scoped operations (e.g. validate_credential) are
+    // not tied to a project integration or a specific task.
+    integrationId: text("integration_id").references(
+      () => integrationTable.id,
+      {
         onDelete: "cascade",
         onUpdate: "cascade",
-      }),
-    taskId: text("task_id")
-      .notNull()
-      .references(() => taskTable.id, {
-        onDelete: "cascade",
-        onUpdate: "cascade",
-      }),
+      },
+    ),
+    taskId: text("task_id").references(() => taskTable.id, {
+      onDelete: "cascade",
+      onUpdate: "cascade",
+    }),
     actorUserId: text("actor_user_id").references(() => userTable.id, {
       onDelete: "set null",
       onUpdate: "cascade",

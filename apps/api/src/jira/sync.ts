@@ -1,0 +1,223 @@
+import { timingSafeEqual } from "node:crypto";
+import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { describeRoute, resolver, validator } from "hono-openapi";
+import * as v from "valibot";
+import {
+  claimNextOutboxItem,
+  completeOutboxItem,
+  deadLetterOutboxItem,
+  getSyncCredential,
+  recordCredentialValidation,
+  retryOutboxItem,
+} from "./sync-service";
+
+/**
+ * Internal API consumed by the Jira sync worker. The worker no longer talks to
+ * PostgreSQL directly; it reaches the outbox + credentials through these
+ * endpoints, authenticated with a shared service token (see solution §5/§10).
+ *
+ * These routes are mounted BEFORE the user-session auth middleware and use
+ * their own service-token guard instead.
+ */
+
+function safeEqual(provided: string, expected: string): boolean {
+  const providedBuffer = Buffer.from(provided);
+  const expectedBuffer = Buffer.from(expected);
+  if (providedBuffer.length !== expectedBuffer.length) {
+    return false;
+  }
+  return timingSafeEqual(providedBuffer, expectedBuffer);
+}
+
+function extractToken(authorization: string | undefined): string | null {
+  if (!authorization) {
+    return null;
+  }
+  const bearer = authorization.match(/^Bearer\s+(\S+)$/i);
+  return bearer ? bearer[1] : null;
+}
+
+const jiraSync = new Hono();
+
+jiraSync.use("*", async (c, next) => {
+  const expected = process.env.JIRA_WORKER_SERVICE_TOKEN?.trim();
+  if (!expected) {
+    throw new HTTPException(503, {
+      message: "JIRA_WORKER_SERVICE_TOKEN is not configured",
+    });
+  }
+
+  const provided =
+    extractToken(c.req.header("Authorization")) ??
+    c.req.header("x-jira-worker-token") ??
+    null;
+
+  if (!provided || !safeEqual(provided, expected)) {
+    throw new HTTPException(401, { message: "Invalid worker service token" });
+  }
+
+  await next();
+});
+
+const claimBodySchema = v.object({
+  workerId: v.pipe(v.string(), v.minLength(1)),
+});
+const errorBodySchema = v.object({
+  error: v.pipe(v.string(), v.minLength(1)),
+  retryDelayMs: v.optional(v.pipe(v.number(), v.minValue(0))),
+});
+const validationResultSchema = v.object({
+  isValid: v.boolean(),
+  jiraAccountId: v.optional(v.nullable(v.string())),
+  displayName: v.optional(v.nullable(v.string())),
+  lastError: v.optional(v.nullable(v.string())),
+});
+const idParamSchema = v.object({ id: v.pipe(v.string(), v.minLength(1)) });
+
+const app = jiraSync
+  .post(
+    "/claim",
+    describeRoute({
+      operationId: "claimJiraOutboxItem",
+      tags: ["Jira Sync"],
+      description: "Atomically claim the next due outbox item for the worker",
+      security: [],
+      responses: {
+        200: {
+          description: "The claimed item, or null when the queue is empty",
+          content: {
+            "application/json": {
+              schema: resolver(v.object({ item: v.nullable(v.any()) })),
+            },
+          },
+        },
+      },
+    }),
+    validator("json", claimBodySchema),
+    async (c) => {
+      const { workerId } = c.req.valid("json");
+      const item = await claimNextOutboxItem(workerId);
+      return c.json({ item: item ?? null });
+    },
+  )
+  .post(
+    "/items/:id/complete",
+    describeRoute({
+      operationId: "completeJiraOutboxItem",
+      tags: ["Jira Sync"],
+      description: "Mark an outbox item as done",
+      security: [],
+      responses: {
+        200: { description: "Item marked done" },
+        404: { description: "Item not found" },
+      },
+    }),
+    validator("param", idParamSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const ok = await completeOutboxItem(id);
+      if (!ok) {
+        throw new HTTPException(404, { message: "Outbox item not found" });
+      }
+      return c.json({ status: "done" });
+    },
+  )
+  .post(
+    "/items/:id/retry",
+    describeRoute({
+      operationId: "retryJiraOutboxItem",
+      tags: ["Jira Sync"],
+      description:
+        "Schedule a retry, or dead-letter the item once attempts are exhausted",
+      security: [],
+      responses: {
+        200: { description: "Item rescheduled or dead-lettered" },
+        404: { description: "Item not found" },
+      },
+    }),
+    validator("param", idParamSchema),
+    validator("json", errorBodySchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { error, retryDelayMs } = c.req.valid("json");
+      const status = await retryOutboxItem(id, error, retryDelayMs);
+      if (status === "not_found") {
+        throw new HTTPException(404, { message: "Outbox item not found" });
+      }
+      return c.json({ status });
+    },
+  )
+  .post(
+    "/items/:id/dead",
+    describeRoute({
+      operationId: "deadLetterJiraOutboxItem",
+      tags: ["Jira Sync"],
+      description: "Move an outbox item to the dead-letter state immediately",
+      security: [],
+      responses: {
+        200: { description: "Item dead-lettered" },
+        404: { description: "Item not found" },
+      },
+    }),
+    validator("param", idParamSchema),
+    validator("json", errorBodySchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { error } = c.req.valid("json");
+      const ok = await deadLetterOutboxItem(id, error);
+      if (!ok) {
+        throw new HTTPException(404, { message: "Outbox item not found" });
+      }
+      return c.json({ status: "dead" });
+    },
+  )
+  .get(
+    "/credentials/:id",
+    describeRoute({
+      operationId: "getJiraSyncCredential",
+      tags: ["Jira Sync"],
+      description:
+        "Resolve a user's Jira credential (token decrypted server-side)",
+      security: [],
+      responses: {
+        200: { description: "The resolved credential" },
+        404: { description: "Credential not found" },
+      },
+    }),
+    validator("param", idParamSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const credential = await getSyncCredential(id);
+      if (!credential) {
+        throw new HTTPException(404, { message: "Credential not found" });
+      }
+      return c.json(credential);
+    },
+  )
+  .post(
+    "/credentials/:id/validation-result",
+    describeRoute({
+      operationId: "recordJiraCredentialValidation",
+      tags: ["Jira Sync"],
+      description: "Record the result of a worker credential validation",
+      security: [],
+      responses: {
+        200: { description: "Validation result stored" },
+        404: { description: "Credential not found" },
+      },
+    }),
+    validator("param", idParamSchema),
+    validator("json", validationResultSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const result = c.req.valid("json");
+      const ok = await recordCredentialValidation(id, result);
+      if (!ok) {
+        throw new HTTPException(404, { message: "Credential not found" });
+      }
+      return c.json({ success: true });
+    },
+  );
+
+export default app;

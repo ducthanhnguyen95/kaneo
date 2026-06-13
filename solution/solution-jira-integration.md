@@ -1,7 +1,8 @@
 # SOLUTION DESIGN — TÍCH HỢP ĐỒNG BỘ KANEO → JIRA (MỘT CHIỀU)
 
-> Phiên bản: 1.0 — Trạng thái: **DRAFT / In Review**
+> Phiên bản: 1.1 — Trạng thái: **DRAFT / In Review**
 > Phương án đã chốt: **Outbox + Worker chạy trong VPN công ty**
+> Cập nhật v1.1: Worker **DB-less** — tiêu thụ outbox + resolve credential qua API nội bộ `/jira/sync` (service token), không truy cập PostgreSQL trực tiếp. Xem [§5.3](#53-api-nội-bộ-cho-worker-jirasync) & [§10](#10-topology-triển-khai--vpn).
 > Phạm vi sync: status, assignee, title, description, priority, comment (full field)
 > Issue origin: **tạo mới HOẶC link issue có sẵn**
 > Thiếu token user: **không fallback** — coi là đồng bộ thất bại, **dead-letter + Slack**
@@ -142,11 +143,11 @@ Tách phần gọi Jira thành **Outbox (bảng queue trong DB) + Worker run bac
 flowchart LR
   subgraph Outside["Ngoài VPN (hoặc bất kỳ đâu)"]
     User["Người dùng Kaneo"]
-    API["Kaneo API + Plugin Jira"]
+    API["Kaneo API + Plugin Jira<br/>+ Sync API (/jira/sync)"]
     DB[("PostgreSQL<br/>incl. bảng Outbox")]
   end
   subgraph VPN["Trong VPN công ty"]
-    Worker["Jira Sync Worker"]
+    Worker["Jira Sync Worker<br/>(DB-less)"]
     Jira[("Jira Cloud REST API<br/>ossworks.atlassian.net")]
   end
   Slack[("Slack channel<br/>cảnh báo")]
@@ -154,18 +155,37 @@ flowchart LR
   User -->|"đổi task"| API
   API -->|"publish domain event"| API
   API -->|"ghi ý định đồng bộ"| DB
-  Worker -->|"poll pending"| DB
+  Worker -->|"poll/claim qua HTTP (service token)"| API
+  API -->|"đọc/cập nhật outbox + credential"| DB
   Worker -->|"gọi API bằng token user"| Jira
-  Worker -->|"done / retry / dead"| DB
+  Worker -->|"complete / retry / dead qua HTTP"| API
   Worker -->|"cảnh báo khi dead-letter"| Slack
 ```
+
+> **Cập nhật v1.1 — Worker không truy cập DB trực tiếp.** Worker **không** kết nối PostgreSQL nữa; thay vào đó nó gọi nhóm API nội bộ `/jira/sync` của Kaneo (xác thực bằng **service token** dùng chung qua env `JIRA_WORKER_SERVICE_TOKEN`). Kaneo decrypt token Jira phía server rồi trả cho Worker, nên **khoá mã hoá (`NOTIFICATION_SECRET_ENCRYPTION_KEY`) chỉ còn nằm ở API**. Điều này quan trọng vì **nửa GHI (Transactional Outbox) không đổi** — API vẫn ghi outbox cùng transaction nghiệp vụ; chỉ **nửa ĐỌC (consume)** chuyển từ "truy vấn DB" sang "gọi HTTP". Lợi ích: Worker trong VPN chỉ cần HTTPS tới Kaneo API (không cần mở route Postgres, xem [§10](#10-topology-triển-khai--vpn) và câu hỏi mở Q1). Đánh đổi: token Jira đi qua HTTP nội bộ → bắt buộc TLS + service token.
 
 ### 5.2. Nguyên tắc thiết kế
 - **Tái sử dụng tối đa**: dùng lại plugin registry, bảng `integration`, bảng `external_link`, util mã hoá secret. Phần thực sự mới: token theo user, bảng outbox, Worker, và logic đặc thù Jira.
 - **Tách ghi và gọi (CQRS-lite)**: API chỉ *ghi ý định* (Outbox) trong cùng transaction với thay đổi nghiệp vụ; Worker *thực thi* việc gọi Jira. Đây là **Transactional Outbox** — mẫu phổ biến ở các hệ phân tán (đảm bảo "đã nhận thay đổi thì sớm muộn cũng đồng bộ").
+- **Worker DB-less, đi qua API**: nửa tiêu thụ outbox (claim/complete/retry/dead) và resolve credential thực hiện qua API `/jira/sync` thay vì truy cập PostgreSQL. Logic claim nguyên tử (`FOR UPDATE SKIP LOCKED` + khoá per-task) và quyết định retry/dead-khi-hết-attempts nằm **trong API**, nên nhiều Worker vẫn không xử lý trùng.
 - **Một chiều, không webhook Jira**: plugin Jira không cần `handleWebhook`.
 - **Bất đồng bộ, idempotent, có thứ tự per-task**.
 - **Phân cấp tiến hoá dần**: bắt đầu Flat (đơn giản, ít rủi ro), nâng dần lên Leaf rồi Full tree mà không phá vỡ dữ liệu đã đồng bộ.
+
+### 5.3. API nội bộ cho Worker (`/jira/sync`)
+
+Nhóm endpoint mounted **trước** middleware auth của user, tự bảo vệ bằng service token (`Authorization: Bearer <JIRA_WORKER_SERVICE_TOKEN>` hoặc header `x-jira-worker-token`):
+
+| Method & path | Vai trò | Thay cho thao tác DB cũ |
+|---|---|---|
+| `POST /jira/sync/claim` | Claim item kế tiếp (`{ workerId }`) | `claimNext()` (SKIP LOCKED + khoá per-task) |
+| `POST /jira/sync/items/:id/complete` | Đánh dấu `done` | `markDone()` |
+| `POST /jira/sync/items/:id/retry` | Lên lịch retry hoặc dead khi hết attempts (`{ error, retryDelayMs? }`) | `scheduleRetryOrDead()` |
+| `POST /jira/sync/items/:id/dead` | Dead-letter ngay (`{ error }`) | `markDead()` |
+| `GET /jira/sync/credentials/:id` | Resolve credential (token đã giải mã server-side) | đọc `jira_user_credential` |
+| `POST /jira/sync/credentials/:id/validation-result` | Ghi kết quả validate (`{ isValid, jiraAccountId?, displayName?, lastError? }`) | cập nhật `jira_user_credential` |
+
+Code: API ở `apps/api/src/jira/sync.ts` + `sync-service.ts`; client Worker ở `apps/jira-worker/src/lib/api-client.ts`.
 
 ---
 
@@ -529,24 +549,29 @@ flowchart TD
 | Thành phần | Vị trí | Kết nối cần có |
 |---|---|---|
 | Kaneo API | EC2 | Tới PostgreSQL |
-| PostgreSQL (gồm outbox) | EC2 | API và Worker đều truy cập được |
-| **Jira Sync Worker** | **Trong VPN** | Tới PostgreSQL **và** tới `*.atlassian.net` |
+| PostgreSQL (gồm outbox) | EC2 | **Chỉ API** truy cập (Worker không còn cần) |
+| **Jira Sync Worker** | **Trong VPN** | Tới **Kaneo API qua HTTPS** (`/api/jira/sync`) **và** tới `*.atlassian.net` |
 | Slack | Internet/Webhook | Worker gọi được (hoặc qua proxy) |
 
 ### 10.2. Đặc điểm Worker
-- Tiến trình độc lập (process/container riêng), **không phục vụ HTTP** — chỉ poll outbox theo chu kỳ ngắn (vd vài giây) hoặc dùng cơ chế notify của Postgres.
-- **Stateless**: trạng thái nằm ở outbox; có thể chạy 1..N instance. Khoá per-task (`locked_by/locked_at`) đảm bảo không hai worker xử lý trùng một task.
-- Cấu hình qua biến môi trường: chuỗi kết nối DB, khoá mã hoá secret (dùng chung với API), URL Slack cảnh báo.
+- Tiến trình độc lập (process/container riêng), **không phục vụ HTTP** — chỉ poll outbox **qua API `/jira/sync`** theo chu kỳ ngắn (mặc định 2s, env `JIRA_WORKER_POLL_INTERVAL_MS`).
+- **DB-less**: Worker không kết nối PostgreSQL, không giữ schema/migration, không cần driver `pg`/`drizzle`.
+- **Stateless**: trạng thái nằm ở outbox (do API quản lý); có thể chạy 1..N instance. Logic claim nguyên tử + khoá per-task chạy trong API nên không hai worker xử lý trùng một task.
+- Cấu hình qua biến môi trường: `JIRA_WORKER_API_URL` (base URL gồm `/api`), `JIRA_WORKER_SERVICE_TOKEN` (xác thực với API), `JIRA_WORKER_ID`, `JIRA_WORKER_POLL_INTERVAL_MS`, URL Slack cảnh báo. **Không còn** cần `DATABASE_URL` hay khoá mã hoá secret.
 
 ### 10.3. Điều kiện tiên quyết hạ tầng
-- Worker trong VPN **phải truy cập được PostgreSQL** (nếu DB nằm ngoài VPN → cần mở route/peering).
+- Worker trong VPN **phải truy cập được Kaneo API qua HTTPS** (cổng 443/HTTP nội bộ) — **không cần** route tới PostgreSQL nữa (đơn giản hoá firewall, gỡ câu hỏi mở Q1).
 - Worker truy cập được `*.atlassian.net` qua VPN.
+- Hướng kết nối đều là **outbound từ VPN** (Worker → API, Worker → Jira); **không** cần mở inbound vào VPN.
+- API và Worker chia sẻ cùng `JIRA_WORKER_SERVICE_TOKEN`. Kết nối Worker→API nên bật TLS (token Jira giải mã đi qua kênh này).
 - Có cơ chế giám sát/khởi động lại Worker (systemd/k8s/supervisor).
 
 ### 10.4. Vì sao không đặt cả API trong VPN / không dùng proxy
 - Đặt cả API trong VPN: mở rộng bề mặt mạng không cần thiết và ràng buộc toàn bộ traffic Kaneo.
 - Proxy egress: vẫn phải tự xây retry/dead-letter; không giải quyết thứ tự per-task khi nhiều instance.
 - (Chi tiết so sánh ở [§15](#15-phương-án-thay-thế-đã-cân-nhắc).)
+
+> **Lưu ý bảo mật (v1.1):** vì Worker resolve token Jira qua `GET /jira/sync/credentials/:id` (token đã giải mã), kênh Worker→API **phải dùng TLS** và service token phải được bảo vệ như secret. Bù lại, **khoá mã hoá không còn rời khỏi API** và Postgres không bị phơi ra VPN — xem [§12](#12-bảo-mật--quyền-riêng-tư).
 
 ---
 
@@ -565,6 +590,7 @@ flowchart TD
   - **Tạm thời**: timeout, mất VPN, `429 Too Many Requests`, `5xx` → retry với **exponential backoff** (vd 1m, 5m, 15m, 1h...), tối đa `max_attempts`.
   - **Vĩnh viễn**: `404` (issue đã xoá), `403` (hết quyền), `400` (transition không hợp lệ từ trạng thái hiện tại), **thiếu `actor_user_id`**, **thiếu/không hợp lệ token Jira của user** (`is_valid=false` hoặc không có bản ghi credential) → chuyển **dead** ngay, không retry vô ích, **Slack** nếu là lỗi credential/actor.
 - `429` nên tôn trọng header `Retry-After` của Jira.
+- **(v1.1)** Quyết định "retry vs dead khi hết `max_attempts`" và việc tăng `attempts`/đặt `next_retry_at` nằm **trong API** (`POST /jira/sync/items/:id/retry`); Worker chỉ báo lỗi + delay gợi ý. Phân loại tạm thời/vĩnh viễn (trả `retry`/`dead`) vẫn ở handler Worker.
 
 ### 11.4. Idempotency
 - `create_issue`: kiểm tra `external_link` tồn tại trước khi tạo (chống tạo trùng nếu retry sau khi đã tạo nhưng chưa kịp ghi link). Cân nhắc thêm khoá idempotency tạm.
@@ -580,8 +606,9 @@ Outbox ghi cùng transaction nghiệp vụ ⇒ không mất sự kiện. Worker 
 
 | Hạng mục | Thiết kế |
 |---|---|
-| Lưu token | **Mã hoá AES-256-GCM** (tái dùng cơ chế `enc:v1:` sẵn có); khoá lấy từ biến môi trường, dùng chung API & Worker. |
-| Lộ token ra client | **Không**. API chỉ trả trạng thái "đã kết nối / chưa", tên hiển thị, **không** trả token gốc. |
+| Lưu token | **Mã hoá AES-256-GCM** (tái dùng cơ chế `enc:v1:` sẵn có); khoá (`NOTIFICATION_SECRET_ENCRYPTION_KEY`) **chỉ nằm ở API** (v1.1). API decrypt và trả token cho Worker qua `/jira/sync/credentials/:id`. |
+| Lộ token ra client | **Không**. API credential trả cho UI chỉ có trạng thái "đã kết nối / chưa" + tên hiển thị, **không** trả token gốc. Token giải mã chỉ đi tới Worker qua API nội bộ (`/jira/sync`, service token + TLS bắt buộc). |
+| Worker ↔ API | Worker xác thực bằng `JIRA_WORKER_SERVICE_TOKEN` (so sánh hằng-thời-gian phía API). Worker **không** truy cập PostgreSQL, **không** giữ khoá mã hoá. |
 | Phân quyền cấu hình project | Chỉ Admin/owner project được bật sync & cấu hình mapping (site, project key, status/priority...). **Không** lưu token Jira dùng chung để thay thế user khi đồng bộ. |
 | Phân quyền token cá nhân | User chỉ quản lý token của chính mình. |
 | Quyền truy cập Jira | Tôn trọng quyền của account: nếu token user không đủ quyền với issue → thao tác fail → dead-letter (không leo thang quyền, không dùng credential khác). |
