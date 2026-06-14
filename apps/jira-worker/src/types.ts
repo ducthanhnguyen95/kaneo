@@ -59,3 +59,16 @@ export type OutboxItemContext = {
   issueLink: IssueLink | null;
   credential: SyncCredential | null;
 };
+
+export type LookupType = "projects" | "issue_types";
+
+/**
+ * An interactive lookup claimed from the API's lookup queue. The worker calls
+ * Jira on the user's behalf and reports the result back (async pull model).
+ */
+export type LookupRequest = {
+  id: string;
+  type: LookupType;
+  projectKey: string | null;
+  credentialId: string;
+};

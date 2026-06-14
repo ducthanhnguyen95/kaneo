@@ -10,6 +10,7 @@ import {
   githubIntegrationTable,
   integrationTable,
   invitationTable,
+  jiraLookupRequestTable,
   jiraSyncOutboxTable,
   jiraUserCredentialTable,
   labelTable,
@@ -351,10 +352,25 @@ export const integrationTableRelations = relations(
 
 export const jiraUserCredentialTableRelations = relations(
   jiraUserCredentialTable,
-  ({ one }) => ({
+  ({ one, many }) => ({
     user: one(userTable, {
       fields: [jiraUserCredentialTable.userId],
       references: [userTable.id],
+    }),
+    lookupRequests: many(jiraLookupRequestTable),
+  }),
+);
+
+export const jiraLookupRequestTableRelations = relations(
+  jiraLookupRequestTable,
+  ({ one }) => ({
+    user: one(userTable, {
+      fields: [jiraLookupRequestTable.userId],
+      references: [userTable.id],
+    }),
+    credential: one(jiraUserCredentialTable, {
+      fields: [jiraLookupRequestTable.credentialId],
+      references: [jiraUserCredentialTable.id],
     }),
   }),
 );

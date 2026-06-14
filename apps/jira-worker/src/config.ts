@@ -37,9 +37,6 @@ export const workerConfig = {
   // WORKER-RETRY backoff bounds (exponential, capped).
   retryBaseDelayMs: readInt("JIRA_WORKER_RETRY_BASE_MS", 5000),
   retryMaxDelayMs: readInt("JIRA_WORKER_RETRY_MAX_MS", 300000),
-  // HTTP port for the synchronous lookup server (project / issue-type pickers)
-  // the Kaneo API calls. Keeps Jira access on the worker only.
-  httpPort: readInt("JIRA_WORKER_HTTP_PORT", 3001),
 };
 
 export type WorkerConfig = typeof workerConfig;

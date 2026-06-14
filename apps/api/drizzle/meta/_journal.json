@@ -260,6 +260,13 @@
 			"when": 1780990397000,
 			"tag": "0036_loose_metal_master",
 			"breakpoints": true
+		},
+		{
+			"idx": 37,
+			"version": "7",
+			"when": 1781429203370,
+			"tag": "0037_amused_squirrel_girl",
+			"breakpoints": true
 		}
 	]
 }

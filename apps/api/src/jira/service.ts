@@ -1,7 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, lt } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../database";
 import {
+  jiraLookupRequestTable,
   jiraSyncOutboxTable,
   jiraUserCredentialTable,
 } from "../database/schema";
@@ -105,6 +106,11 @@ export async function saveJiraCredential(
         .where(eq(jiraUserCredentialTable.id, existing.id))
         .returning({ id: jiraUserCredentialTable.id });
 
+      if (!updated) {
+        throw new HTTPException(500, {
+          message: "Failed to update Jira credential",
+        });
+      }
       credentialId = updated.id;
     } else {
       const [created] = await tx
@@ -118,6 +124,11 @@ export async function saveJiraCredential(
         })
         .returning({ id: jiraUserCredentialTable.id });
 
+      if (!created) {
+        throw new HTTPException(500, {
+          message: "Failed to create Jira credential",
+        });
+      }
       credentialId = created.id;
     }
 
@@ -150,6 +161,19 @@ export type JiraIssueTypeSummary = {
   subtask: boolean;
 };
 
+export type JiraLookupType = "projects" | "issue_types";
+
+export type JiraLookupResult = {
+  status: "pending" | "processing" | "done" | "error";
+  result: unknown;
+  error: string | null;
+};
+
+// Lookups are user-facing and ephemeral; prune rows older than this so the
+// queue never accumulates (no scheduler needed — we prune opportunistically on
+// each new request).
+const LOOKUP_TTL_MS = 10 * 60 * 1000;
+
 /**
  * Resolve the id of the calling user's Jira credential (no token needed here).
  * The worker fetches and decrypts the token itself when it performs the lookup.
@@ -177,94 +201,69 @@ async function resolveCredentialId(
   return credential.id;
 }
 
-function getWorkerLookupBaseUrl(): string {
-  return (
-    process.env.JIRA_WORKER_LOOKUP_URL?.trim() || "http://localhost:3001"
-  ).replace(/\/+$/, "");
-}
-
 /**
- * Delegate an interactive Jira lookup to the worker. Keeping Jira access on the
- * worker (inside the VPN) means the API never makes outbound Jira calls — it
- * only talks to the worker over the shared service token, and the worker
- * resolves the decrypted credential + calls Jira on the user's behalf.
+ * Enqueue an interactive Jira lookup for the worker to process (async pull).
+ * The API never calls Jira itself; it records the request and returns its id so
+ * the browser can poll for the result. Keeping Jira access on the worker means
+ * Kaneo can run in the cloud while the worker sits behind NAT (no inbound
+ * connection from the API to the worker is required).
  */
-async function callWorkerLookup<T>(
-  path: string,
-  body: Record<string, unknown>,
-): Promise<T> {
-  const token = process.env.JIRA_WORKER_SERVICE_TOKEN?.trim();
-  if (!token) {
-    throw new HTTPException(503, {
-      message: "JIRA_WORKER_SERVICE_TOKEN is not configured",
-    });
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(`${getWorkerLookupBaseUrl()}${path}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(body),
-    });
-  } catch (error) {
-    throw new HTTPException(502, {
-      message: `Could not reach the Jira worker: ${error instanceof Error ? error.message : String(error)}`,
-    });
-  }
-
-  const text = await response.text();
-  let data: unknown = null;
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = null;
-    }
-  }
-
-  if (!response.ok) {
-    const message =
-      (data as { message?: string } | null)?.message ??
-      `Jira worker lookup failed (HTTP ${response.status})`;
-    // Surface worker-side client errors (e.g. bad credentials) as-is.
-    const status = response.status >= 400 && response.status < 500 ? 400 : 502;
-    throw new HTTPException(status, { message });
-  }
-
-  return data as T;
-}
-
-/**
- * List the Jira projects the user can browse. The worker performs the paginated
- * project search (the non-paginated "get all projects" is deprecated) and Jira
- * returns only projects the user has Browse permission on.
- */
-export async function listJiraProjects(
+export async function createJiraLookup(
   userId: string,
-  siteUrl?: string,
-): Promise<JiraProjectSummary[]> {
-  const credentialId = await resolveCredentialId(userId, siteUrl);
-  return callWorkerLookup<JiraProjectSummary[]>("/lookup/projects", {
-    credentialId,
-  });
+  input: { type: JiraLookupType; projectKey?: string; siteUrl?: string },
+): Promise<{ id: string }> {
+  const credentialId = await resolveCredentialId(userId, input.siteUrl);
+
+  // Opportunistic TTL prune so the queue stays small.
+  await db
+    .delete(jiraLookupRequestTable)
+    .where(
+      lt(
+        jiraLookupRequestTable.createdAt,
+        new Date(Date.now() - LOOKUP_TTL_MS),
+      ),
+    );
+
+  const [created] = await db
+    .insert(jiraLookupRequestTable)
+    .values({
+      userId,
+      credentialId,
+      type: input.type,
+      projectKey: input.projectKey ?? null,
+    })
+    .returning({ id: jiraLookupRequestTable.id });
+
+  if (!created) {
+    throw new HTTPException(500, { message: "Failed to enqueue Jira lookup" });
+  }
+
+  return { id: created.id };
 }
 
 /**
- * List the issue types available in a Jira project, so the UI can offer a
- * "default issue type" picker instead of free text.
+ * Read the current state of a lookup, scoped to the requesting user so one user
+ * cannot read another user's results. The browser polls this until the status
+ * is no longer pending/processing.
  */
-export async function listJiraIssueTypes(
+export async function getJiraLookup(
   userId: string,
-  projectKey: string,
-  siteUrl?: string,
-): Promise<JiraIssueTypeSummary[]> {
-  const credentialId = await resolveCredentialId(userId, siteUrl);
-  return callWorkerLookup<JiraIssueTypeSummary[]>("/lookup/issue-types", {
-    credentialId,
-    projectKey,
+  id: string,
+): Promise<JiraLookupResult> {
+  const lookup = await db.query.jiraLookupRequestTable.findFirst({
+    where: and(
+      eq(jiraLookupRequestTable.id, id),
+      eq(jiraLookupRequestTable.userId, userId),
+    ),
   });
+
+  if (!lookup) {
+    throw new HTTPException(404, { message: "Lookup not found" });
+  }
+
+  return {
+    status: lookup.status as JiraLookupResult["status"],
+    result: lookup.result ?? null,
+    error: lookup.error,
+  };
 }
