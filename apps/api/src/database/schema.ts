@@ -849,6 +849,59 @@ export const jiraSyncOutboxTable = pgTable(
   ],
 );
 
+/**
+ * Ephemeral request/reply queue for interactive Jira lookups (project and
+ * issue-type pickers). The API enqueues a request; the worker (which is the
+ * only component allowed to reach Jira) claims it, calls Jira, and writes the
+ * result back. The browser polls the result. This avoids any inbound
+ * API → worker connection, which matters when the worker runs behind NAT.
+ *
+ * Rows are short-lived and pruned by TTL; they are not part of the durable
+ * sync outbox.
+ */
+export const jiraLookupRequestTable = pgTable(
+  "jira_lookup_request",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    credentialId: text("credential_id")
+      .notNull()
+      .references(() => jiraUserCredentialTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    // "projects" | "issue_types"
+    type: text("type").notNull(),
+    // Only set for issue_types lookups.
+    projectKey: text("project_key"),
+    // "pending" | "done" | "error"
+    status: text("status").notNull().default("pending"),
+    result: jsonb("result"),
+    error: text("error"),
+    lockedBy: text("locked_by"),
+    lockedAt: timestamp("locked_at", { mode: "date" }),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("jira_lookup_request_status_createdAt_idx").on(
+      table.status,
+      table.createdAt,
+    ),
+    index("jira_lookup_request_userId_idx").on(table.userId),
+  ],
+);
+
 export const commentTable = pgTable(
   "comment",
   {

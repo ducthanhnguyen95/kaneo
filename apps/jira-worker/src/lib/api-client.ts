@@ -2,6 +2,7 @@ import { workerConfig } from "../config";
 import type {
   CredentialValidationResult,
   IssueLink,
+  LookupRequest,
   OutboxItem,
   OutboxItemContext,
   SyncCredential,
@@ -141,5 +142,22 @@ export const kaneoApi = {
       `/jira/sync/credentials/${id}/validation-result`,
       result,
     );
+  },
+
+  async claimNextLookup(workerId: string): Promise<LookupRequest | null> {
+    const { data } = await request<{ lookup: LookupRequest | null }>(
+      "POST",
+      "/jira/sync/lookups/claim",
+      { workerId },
+    );
+    return data?.lookup ?? null;
+  },
+
+  async completeLookup(id: string, result: unknown): Promise<void> {
+    await request("POST", `/jira/sync/lookups/${id}/complete`, { result });
+  },
+
+  async failLookup(id: string, error: string): Promise<void> {
+    await request("POST", `/jira/sync/lookups/${id}/fail`, { error });
   },
 };

@@ -4,9 +4,12 @@ import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import {
+  claimNextLookupRequest,
   claimNextOutboxItem,
+  completeLookupRequest,
   completeOutboxItem,
   deadLetterOutboxItem,
+  failLookupRequest,
   getOutboxItemContext,
   getSyncCredential,
   recordCredentialValidation,
@@ -37,7 +40,7 @@ function extractToken(authorization: string | undefined): string | null {
     return null;
   }
   const bearer = authorization.match(/^Bearer\s+(\S+)$/i);
-  return bearer ? bearer[1] : null;
+  return bearer?.[1] ?? null;
 }
 
 const jiraSync = new Hono();
@@ -79,6 +82,12 @@ const issueLinkSchema = v.object({
   externalId: v.pipe(v.string(), v.minLength(1)),
   url: v.pipe(v.string(), v.minLength(1)),
   title: v.optional(v.nullable(v.string())),
+});
+const lookupResultSchema = v.object({
+  result: v.any(),
+});
+const lookupErrorSchema = v.object({
+  error: v.pipe(v.string(), v.minLength(1)),
 });
 const idParamSchema = v.object({ id: v.pipe(v.string(), v.minLength(1)) });
 
@@ -277,6 +286,79 @@ const app = jiraSync
         });
       }
       return c.json({ success: true });
+    },
+  )
+  .post(
+    "/lookups/claim",
+    describeRoute({
+      operationId: "claimJiraLookupRequest",
+      tags: ["Jira Sync"],
+      description: "Atomically claim the next pending interactive lookup",
+      security: [],
+      responses: {
+        200: {
+          description: "The claimed lookup, or null when the queue is empty",
+          content: {
+            "application/json": {
+              schema: resolver(v.object({ lookup: v.nullable(v.any()) })),
+            },
+          },
+        },
+      },
+    }),
+    validator("json", claimBodySchema),
+    async (c) => {
+      const { workerId } = c.req.valid("json");
+      const lookup = await claimNextLookupRequest(workerId);
+      return c.json({ lookup: lookup ?? null });
+    },
+  )
+  .post(
+    "/lookups/:id/complete",
+    describeRoute({
+      operationId: "completeJiraLookupRequest",
+      tags: ["Jira Sync"],
+      description: "Store the result of a completed interactive lookup",
+      security: [],
+      responses: {
+        200: { description: "Lookup result stored" },
+        404: { description: "Lookup not found" },
+      },
+    }),
+    validator("param", idParamSchema),
+    validator("json", lookupResultSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { result } = c.req.valid("json");
+      const ok = await completeLookupRequest(id, result);
+      if (!ok) {
+        throw new HTTPException(404, { message: "Lookup not found" });
+      }
+      return c.json({ status: "done" });
+    },
+  )
+  .post(
+    "/lookups/:id/fail",
+    describeRoute({
+      operationId: "failJiraLookupRequest",
+      tags: ["Jira Sync"],
+      description: "Mark an interactive lookup as failed",
+      security: [],
+      responses: {
+        200: { description: "Lookup marked failed" },
+        404: { description: "Lookup not found" },
+      },
+    }),
+    validator("param", idParamSchema),
+    validator("json", lookupErrorSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { error } = c.req.valid("json");
+      const ok = await failLookupRequest(id, error);
+      if (!ok) {
+        throw new HTTPException(404, { message: "Lookup not found" });
+      }
+      return c.json({ status: "error" });
     },
   );
 

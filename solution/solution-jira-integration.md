@@ -1,8 +1,9 @@
 # SOLUTION DESIGN — TÍCH HỢP ĐỒNG BỘ KANEO → JIRA (MỘT CHIỀU)
 
-> Phiên bản: 1.1 — Trạng thái: **DRAFT / In Review**
+> Phiên bản: 1.2 — Trạng thái: **DRAFT / In Review**
 > Phương án đã chốt: **Outbox + Worker chạy trong VPN công ty**
 > Cập nhật v1.1: Worker **DB-less** — tiêu thụ outbox + resolve credential qua API nội bộ `/jira/sync` (service token), không truy cập PostgreSQL trực tiếp. Xem [§5.3](#53-api-nội-bộ-cho-worker-jirasync) & [§10](#10-topology-triển-khai--vpn).
+> Cập nhật v1.2: Lookup tương tác (dropdown chọn project/issue type) dùng **async pull** qua bảng `jira_lookup_request` — bỏ chiều inbound API → Worker, Worker chạy được sau NAT. Xem [§5.4](#54-lookup-tương-tác-dropdown-chọn-project--issue-type--async-pull) & [§6.6](#66-bảng-mới-4--jira_lookup_request-lookup-tương-tác).
 > Phạm vi sync: status, assignee, title, description, priority, comment (full field)
 > Issue origin: **tạo mới HOẶC link issue có sẵn**
 > Thiếu token user: **không fallback** — coi là đồng bộ thất bại, **dead-letter + Slack**
@@ -152,15 +153,17 @@ flowchart LR
   end
   Slack[("Slack channel<br/>cảnh báo")]
 
-  User -->|"đổi task"| API
+  User -->|"đổi task / chọn project (dropdown)"| API
   API -->|"publish domain event"| API
-  API -->|"ghi ý định đồng bộ"| DB
-  Worker -->|"poll/claim qua HTTP (service token)"| API
-  API -->|"đọc/cập nhật outbox + credential"| DB
+  API -->|"ghi ý định đồng bộ + yêu cầu lookup"| DB
+  Worker -->|"poll/claim outbox + lookup qua HTTP (service token)"| API
+  API -->|"đọc/cập nhật outbox + lookup + credential"| DB
   Worker -->|"gọi API bằng token user"| Jira
-  Worker -->|"complete / retry / dead qua HTTP"| API
+  Worker -->|"complete / retry / dead / kết quả lookup qua HTTP"| API
   Worker -->|"cảnh báo khi dead-letter"| Slack
 ```
+
+> **Không có chiều inbound API → Worker.** Mọi tương tác Worker↔API đều do Worker chủ động (pull): tiêu thụ outbox **và** lookup tương tác (dropdown project/issue type) đều đi qua cùng vòng lặp poll. Nhờ vậy Worker có thể chạy sau NAT (chỉ cần outbound HTTPS), kể cả khi Kaneo nằm trên cloud — xem [§5.4](#54-lookup-tương-tác-dropdown-chọn-project--issue-type--async-pull).
 
 > **Cập nhật v1.1 — Worker không truy cập DB trực tiếp.** Worker **không** kết nối PostgreSQL nữa; thay vào đó nó gọi nhóm API nội bộ `/jira/sync` của Kaneo (xác thực bằng **service token** dùng chung qua env `JIRA_WORKER_SERVICE_TOKEN`). Kaneo decrypt token Jira phía server rồi trả cho Worker, nên **khoá mã hoá (`NOTIFICATION_SECRET_ENCRYPTION_KEY`) chỉ còn nằm ở API**. Điều này quan trọng vì **nửa GHI (Transactional Outbox) không đổi** — API vẫn ghi outbox cùng transaction nghiệp vụ; chỉ **nửa ĐỌC (consume)** chuyển từ "truy vấn DB" sang "gọi HTTP". Lợi ích: Worker trong VPN chỉ cần HTTPS tới Kaneo API (không cần mở route Postgres, xem [§10](#10-topology-triển-khai--vpn) và câu hỏi mở Q1). Đánh đổi: token Jira đi qua HTTP nội bộ → bắt buộc TLS + service token.
 
@@ -184,8 +187,46 @@ Nhóm endpoint mounted **trước** middleware auth của user, tự bảo vệ 
 | `POST /jira/sync/items/:id/dead` | Dead-letter ngay (`{ error }`) | `markDead()` |
 | `GET /jira/sync/credentials/:id` | Resolve credential (token đã giải mã server-side) | đọc `jira_user_credential` |
 | `POST /jira/sync/credentials/:id/validation-result` | Ghi kết quả validate (`{ isValid, jiraAccountId?, displayName?, lastError? }`) | cập nhật `jira_user_credential` |
+| `GET /jira/sync/items/:id/context` | Resolve config + external_link + credential của actor cho 1 item | đọc `integration` + `external_link` + `jira_user_credential` |
+| `POST /jira/sync/items/:id/issue-link` | Ghi `external_link` của issue Jira vừa tạo (idempotent) | ghi `external_link` |
+| `POST /jira/sync/lookups/claim` | Claim 1 yêu cầu lookup tương tác (`{ workerId }`) | claim `jira_lookup_request` (SKIP LOCKED) |
+| `POST /jira/sync/lookups/:id/complete` | Ghi kết quả lookup (`{ result }`) | cập nhật `jira_lookup_request` |
+| `POST /jira/sync/lookups/:id/fail` | Đánh dấu lookup lỗi (`{ error }`) | cập nhật `jira_lookup_request` |
 
 Code: API ở `apps/api/src/jira/sync.ts` + `sync-service.ts`; client Worker ở `apps/jira-worker/src/lib/api-client.ts`.
+
+### 5.4. Lookup tương tác (dropdown chọn project / issue type) — async pull
+
+Khi cấu hình integration cho project, UI cần liệt kê **project** và **issue type** từ Jira để người dùng chọn thay vì gõ tay. Vì **chỉ Worker** mới chạm được Jira (trong VPN) và **API không gọi ngược Worker** (Worker có thể nằm sau NAT), lookup dùng **mô hình request–reply bất đồng bộ qua DB (async pull)**, tái sử dụng đúng cơ chế pull của outbox:
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant API as Kaneo API
+  participant DB as PostgreSQL
+  participant W as Worker (VPN)
+  participant J as Jira
+
+  B->>API: POST /jira/lookups { type, projectKey?, siteUrl? }
+  API->>DB: INSERT jira_lookup_request (status=pending)
+  API-->>B: { id }
+  W->>API: POST /jira/sync/lookups/claim (poll, cùng vòng lặp outbox)
+  API->>DB: claim pending → processing (SKIP LOCKED)
+  API-->>W: { lookup }
+  W->>J: GET /project/search hoặc /project/{key}?expand=issueTypes
+  W->>API: POST /jira/sync/lookups/:id/complete { result }
+  API->>DB: status=done, result=...
+  loop tới khi done/error/timeout
+    B->>API: GET /jira/lookups/:id
+    API-->>B: { status, result, error }
+  end
+```
+
+- **Endpoint công khai** (sau auth user, ở `apps/api/src/jira/index.ts`): `POST /jira/lookups` (enqueue, trả `{ id }`) và `GET /jira/lookups/:id` (poll, **scope theo `userId`** nên user không đọc được kết quả của user khác).
+- **Bảng `jira_lookup_request`** ([§6.6](#66-bảng-mới-4--jira_lookup_request-lookup-tương-tác)): hàng đợi tạm, **TTL prune ~10 phút** (dọn cơ hội mỗi lần tạo request, không cần scheduler).
+- **Worker** poll lookup ngay trong vòng lặp chính (sau khi không còn outbox item), resolve credential qua `GET /jira/sync/credentials/:id` rồi gọi Jira; xử lý ở `apps/jira-worker/src/handlers/lookup.ts`.
+- **Web** (`apps/web/src/fetchers/jira/run-jira-lookup.ts`) tạo request rồi poll mỗi ~1.2s, timeout 30s; nếu lỗi/timeout, UI **fallback** về ô nhập tay project key / issue type.
+- **Vì sao không API → Worker trực tiếp?** Phương án cũ (API gọi HTTP server của Worker) yêu cầu kết nối inbound vào Worker — bất khả thi khi Kaneo ở cloud còn Worker chạy local sau NAT. Async pull bỏ hẳn chiều inbound đó: Worker chỉ cần outbound HTTPS tới API.
 
 ---
 
@@ -270,8 +311,31 @@ erDiagram
   integration ||--o{ jira_sync_outbox : "thuộc project"
   user ||--o{ jira_user_credential : "token + accountId"
   user ||--o{ jira_sync_outbox : "actor (người thao tác)"
+  user ||--o{ jira_lookup_request : "yêu cầu lookup"
+  jira_user_credential ||--o{ jira_lookup_request : "credential dùng để gọi Jira"
   task ||--o{ task : "parentId (cây phân cấp)"
 ```
+
+### 6.6. Bảng MỚI #4 — `jira_lookup_request` (lookup tương tác)
+
+Hàng đợi tạm cho dropdown chọn project / issue type ([§5.4](#54-lookup-tương-tác-dropdown-chọn-project--issue-type--async-pull)). **Ngắn hạn, không phải dữ liệu bền** — bị prune theo TTL.
+
+| Cột | Kiểu | Mô tả |
+|---|---|---|
+| `id` | text (PK, CUID2) | Định danh request, trả về cho browser để poll |
+| `user_id` | text → `user` (cascade) | Người yêu cầu; `GET /jira/lookups/:id` scope theo cột này |
+| `credential_id` | text → `jira_user_credential` (cascade) | Credential Worker dùng để gọi Jira |
+| `type` | text | `projects` \| `issue_types` |
+| `project_key` | text (nullable) | Chỉ set cho `issue_types` |
+| `status` | text | `pending` \| `processing` \| `done` \| `error` |
+| `result` | jsonb (nullable) | Kết quả Worker ghi về (mảng project / issue type) |
+| `error` | text (nullable) | Thông điệp lỗi nếu `status=error` |
+| `locked_by` / `locked_at` | text / timestamp | Claim an toàn nhiều Worker (SKIP LOCKED) |
+| `created_at` / `updated_at` | timestamp | Chuẩn Kaneo; `created_at` dùng cho TTL prune |
+
+**Index**: `(status, created_at)` để Worker claim nhanh theo FIFO; `(user_id)` để truy vấn theo người dùng.
+
+> Khác với `jira_sync_outbox` (bền, có retry/dead-letter), bảng này là **request–reply tạm**: không retry, hết hạn thì prune. Migration: `apps/api/drizzle/0037_amused_squirrel_girl.sql`.
 
 ---
 

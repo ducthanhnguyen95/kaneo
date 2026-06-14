@@ -1,13 +1,10 @@
-import type { Server } from "node:http";
 import { workerConfig } from "./config";
 import { routeOperation } from "./handlers";
+import { processLookup } from "./handlers/lookup";
 import { kaneoApi } from "./lib/api-client";
-import { startLookupServer, stopLookupServer } from "./lib/lookup-server";
 import { computeBackoffMs } from "./lib/retry";
 import { sendDeadLetterAlert } from "./lib/slack-alert";
 import type { OutboxItem } from "./types";
-
-let lookupServer: Server | null = null;
 
 async function deadLetter(
   item: OutboxItem,
@@ -77,20 +74,27 @@ export async function startWorker(): Promise<void> {
     `[jira-worker] started id=${workerConfig.workerId} api=${workerConfig.kaneoApiBaseUrl} poll=${workerConfig.pollIntervalMs}ms`,
   );
 
-  // Serve synchronous Jira lookups (project / issue-type pickers) for the API.
-  lookupServer = startLookupServer();
-
   while (!stopping) {
     try {
       const item = await kaneoApi.claimNext(workerConfig.workerId);
-      if (!item) {
-        await sleep(workerConfig.pollIntervalMs);
+      if (item) {
+        activeItem = processItem(item);
+        await activeItem;
+        activeItem = null;
         continue;
       }
 
-      activeItem = processItem(item);
-      await activeItem;
-      activeItem = null;
+      // Interactive lookups (project / issue-type pickers) ride the same pull
+      // loop, so the worker never needs an inbound connection from the API.
+      const lookup = await kaneoApi.claimNextLookup(workerConfig.workerId);
+      if (lookup) {
+        activeItem = processLookup(lookup);
+        await activeItem;
+        activeItem = null;
+        continue;
+      }
+
+      await sleep(workerConfig.pollIntervalMs);
     } catch (error) {
       console.error("[jira-worker] poll loop error:", error);
       await sleep(workerConfig.pollIntervalMs);
@@ -102,10 +106,6 @@ export async function startWorker(): Promise<void> {
 
 export async function stopWorker(): Promise<void> {
   stopping = true;
-  if (lookupServer) {
-    await stopLookupServer(lookupServer);
-    lookupServer = null;
-  }
   if (activeItem) {
     await activeItem.catch(() => undefined);
   }

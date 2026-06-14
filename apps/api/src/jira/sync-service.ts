@@ -3,6 +3,7 @@ import db from "../database";
 import {
   externalLinkTable,
   integrationTable,
+  jiraLookupRequestTable,
   jiraSyncOutboxTable,
   jiraUserCredentialTable,
 } from "../database/schema";
@@ -395,4 +396,115 @@ export async function recordIssueLink(
   });
 
   return true;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Interactive Jira lookups (project / issue-type pickers)                    */
+/*                                                                            */
+/* These are processed via the same pull model as the outbox: the worker      */
+/* claims a pending lookup, calls Jira, and writes the result back. The       */
+/* browser polls the result. This keeps all Jira access on the worker and     */
+/* avoids any inbound API → worker connection (worker can sit behind NAT).    */
+/* -------------------------------------------------------------------------- */
+
+const LOOKUP_STATUS = {
+  pending: "pending",
+  processing: "processing",
+  done: "done",
+  error: "error",
+} as const;
+
+export type LookupType = "projects" | "issue_types";
+
+/**
+ * What the worker needs to perform a lookup: the lookup id, what to fetch, and
+ * which credential to use (the worker fetches + decrypts the token via the
+ * existing `/jira/sync/credentials/:id` endpoint).
+ */
+export type LookupRequestDto = {
+  id: string;
+  type: LookupType;
+  projectKey: string | null;
+  credentialId: string;
+};
+
+export async function claimNextLookupRequest(
+  workerId: string,
+): Promise<LookupRequestDto | null> {
+  return db.transaction(async (tx) => {
+    const [candidate] = await tx
+      .select({ id: jiraLookupRequestTable.id })
+      .from(jiraLookupRequestTable)
+      .where(eq(jiraLookupRequestTable.status, LOOKUP_STATUS.pending))
+      .orderBy(asc(jiraLookupRequestTable.createdAt))
+      .limit(1)
+      .for("update", { skipLocked: true });
+
+    if (!candidate) {
+      return null;
+    }
+
+    const [claimed] = await tx
+      .update(jiraLookupRequestTable)
+      .set({
+        status: LOOKUP_STATUS.processing,
+        lockedBy: workerId,
+        lockedAt: new Date(),
+      })
+      .where(eq(jiraLookupRequestTable.id, candidate.id))
+      .returning({
+        id: jiraLookupRequestTable.id,
+        type: jiraLookupRequestTable.type,
+        projectKey: jiraLookupRequestTable.projectKey,
+        credentialId: jiraLookupRequestTable.credentialId,
+      });
+
+    if (!claimed) {
+      return null;
+    }
+
+    return {
+      id: claimed.id,
+      type: claimed.type as LookupType,
+      projectKey: claimed.projectKey,
+      credentialId: claimed.credentialId,
+    };
+  });
+}
+
+export async function completeLookupRequest(
+  id: string,
+  result: unknown,
+): Promise<boolean> {
+  const updated = await db
+    .update(jiraLookupRequestTable)
+    .set({
+      status: LOOKUP_STATUS.done,
+      result,
+      error: null,
+      lockedBy: null,
+      lockedAt: null,
+    })
+    .where(eq(jiraLookupRequestTable.id, id))
+    .returning({ id: jiraLookupRequestTable.id });
+
+  return updated.length > 0;
+}
+
+export async function failLookupRequest(
+  id: string,
+  error: string,
+): Promise<boolean> {
+  const updated = await db
+    .update(jiraLookupRequestTable)
+    .set({
+      status: LOOKUP_STATUS.error,
+      error,
+      lockedBy: null,
+      lockedAt: null,
+    })
+    .where(eq(jiraLookupRequestTable.id, id))
+    .returning({ id: jiraLookupRequestTable.id });
+
+  return updated.length > 0;
 }

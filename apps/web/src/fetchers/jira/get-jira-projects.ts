@@ -1,4 +1,4 @@
-import { getApiUrl } from "@/fetchers/get-api-url";
+import { runJiraLookup } from "@/fetchers/jira/run-jira-lookup";
 
 export type JiraProjectSummary = {
   id: string;
@@ -9,16 +9,7 @@ export type JiraProjectSummary = {
 async function getJiraProjects(
   siteUrl?: string,
 ): Promise<JiraProjectSummary[]> {
-  const query = siteUrl ? `?siteUrl=${encodeURIComponent(siteUrl)}` : "";
-  const response = await fetch(getApiUrl(`/jira/projects${query}`), {
-    credentials: "include",
-  });
-
-  if (!response.ok) {
-    throw new Error(await response.text());
-  }
-
-  return (await response.json()) as JiraProjectSummary[];
+  return runJiraLookup<JiraProjectSummary[]>({ type: "projects", siteUrl });
 }
 
 export default getJiraProjects;

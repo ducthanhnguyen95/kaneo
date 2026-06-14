@@ -2,10 +2,10 @@ import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import {
+  createJiraLookup,
   deleteJiraCredential,
   getJiraCredentialStatus,
-  listJiraIssueTypes,
-  listJiraProjects,
+  getJiraLookup,
   saveJiraCredential,
 } from "./service";
 
@@ -26,20 +26,16 @@ const saveCredentialSchema = v.object({
   apiToken: v.pipe(v.string(), v.minLength(1)),
 });
 
-const projectSummarySchema = v.object({
-  id: v.string(),
-  key: v.string(),
-  name: v.string(),
-});
-
-const issueTypeSummarySchema = v.object({
-  id: v.string(),
-  name: v.string(),
-  subtask: v.boolean(),
-});
-
-const siteUrlQuerySchema = v.object({
+const createLookupSchema = v.object({
+  type: v.picklist(["projects", "issue_types"]),
+  projectKey: v.optional(v.string()),
   siteUrl: v.optional(v.string()),
+});
+
+const lookupResultSchema = v.object({
+  status: v.picklist(["pending", "processing", "done", "error"]),
+  result: v.nullable(v.any()),
+  error: v.nullable(v.string()),
 });
 
 const jira = new Hono<{ Variables: { userId: string } }>()
@@ -109,55 +105,52 @@ const jira = new Hono<{ Variables: { userId: string } }>()
       return c.json({ success: true });
     },
   )
-  .get(
-    "/projects",
+  .post(
+    "/lookups",
     describeRoute({
-      operationId: "listJiraProjects",
+      operationId: "createJiraLookup",
       tags: ["Jira"],
       description:
-        "List Jira projects the connected user can browse (for project picker)",
+        "Enqueue an interactive Jira lookup (project / issue-type picker) for the worker to resolve; poll GET /lookups/:id for the result",
       responses: {
         200: {
-          description: "Jira projects",
+          description: "The enqueued lookup id",
           content: {
             "application/json": {
-              schema: resolver(v.array(projectSummarySchema)),
+              schema: resolver(v.object({ id: v.string() })),
             },
           },
         },
       },
     }),
-    validator("query", siteUrlQuerySchema),
+    validator("json", createLookupSchema),
     async (c) => {
       const userId = c.get("userId");
-      const { siteUrl } = c.req.valid("query");
-      return c.json(await listJiraProjects(userId, siteUrl));
+      const body = c.req.valid("json");
+      return c.json(await createJiraLookup(userId, body));
     },
   )
   .get(
-    "/projects/:projectKey/issue-types",
+    "/lookups/:id",
     describeRoute({
-      operationId: "listJiraIssueTypes",
+      operationId: "getJiraLookup",
       tags: ["Jira"],
-      description: "List issue types available in a Jira project",
+      description: "Poll the result of a previously enqueued Jira lookup",
       responses: {
         200: {
-          description: "Jira issue types",
+          description: "Current lookup state",
           content: {
-            "application/json": {
-              schema: resolver(v.array(issueTypeSummarySchema)),
-            },
+            "application/json": { schema: resolver(lookupResultSchema) },
           },
         },
+        404: { description: "Lookup not found" },
       },
     }),
-    validator("param", v.object({ projectKey: v.string() })),
-    validator("query", siteUrlQuerySchema),
+    validator("param", v.object({ id: v.string() })),
     async (c) => {
       const userId = c.get("userId");
-      const { projectKey } = c.req.valid("param");
-      const { siteUrl } = c.req.valid("query");
-      return c.json(await listJiraIssueTypes(userId, projectKey, siteUrl));
+      const { id } = c.req.valid("param");
+      return c.json(await getJiraLookup(userId, id));
     },
   );
 
