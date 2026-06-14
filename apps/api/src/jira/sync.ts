@@ -7,8 +7,10 @@ import {
   claimNextOutboxItem,
   completeOutboxItem,
   deadLetterOutboxItem,
+  getOutboxItemContext,
   getSyncCredential,
   recordCredentialValidation,
+  recordIssueLink,
   retryOutboxItem,
 } from "./sync-service";
 
@@ -72,6 +74,11 @@ const validationResultSchema = v.object({
   jiraAccountId: v.optional(v.nullable(v.string())),
   displayName: v.optional(v.nullable(v.string())),
   lastError: v.optional(v.nullable(v.string())),
+});
+const issueLinkSchema = v.object({
+  externalId: v.pipe(v.string(), v.minLength(1)),
+  url: v.pipe(v.string(), v.minLength(1)),
+  title: v.optional(v.nullable(v.string())),
 });
 const idParamSchema = v.object({ id: v.pipe(v.string(), v.minLength(1)) });
 
@@ -215,6 +222,59 @@ const app = jiraSync
       const ok = await recordCredentialValidation(id, result);
       if (!ok) {
         throw new HTTPException(404, { message: "Credential not found" });
+      }
+      return c.json({ success: true });
+    },
+  )
+  .get(
+    "/items/:id/context",
+    describeRoute({
+      operationId: "getJiraOutboxItemContext",
+      tags: ["Jira Sync"],
+      description:
+        "Resolve config + existing issue link + actor credential for an item",
+      security: [],
+      responses: {
+        200: { description: "Resolved item context" },
+        404: { description: "Item not found" },
+      },
+    }),
+    validator("param", idParamSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const context = await getOutboxItemContext(id);
+      if (!context) {
+        throw new HTTPException(404, { message: "Outbox item not found" });
+      }
+      return c.json(context);
+    },
+  )
+  .post(
+    "/items/:id/issue-link",
+    describeRoute({
+      operationId: "recordJiraIssueLink",
+      tags: ["Jira Sync"],
+      description: "Persist the Jira issue created for the item's task",
+      security: [],
+      responses: {
+        200: { description: "Issue link recorded" },
+        404: { description: "Item not found or not task-scoped" },
+      },
+    }),
+    validator("param", idParamSchema),
+    validator("json", issueLinkSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { externalId, url, title } = c.req.valid("json");
+      const ok = await recordIssueLink(id, {
+        externalId,
+        url,
+        title: title ?? null,
+      });
+      if (!ok) {
+        throw new HTTPException(404, {
+          message: "Outbox item not found or not task-scoped",
+        });
       }
       return c.json({ success: true });
     },

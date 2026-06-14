@@ -6,6 +6,7 @@ import {
   MessageCircle,
   Radio,
   Send,
+  SquareKanban,
   Webhook,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -15,6 +16,7 @@ import { DiscordIntegrationSettings } from "@/components/project/discord-integra
 import { GenericWebhookIntegrationSettings } from "@/components/project/generic-webhook-integration-settings";
 import { GiteaIntegrationSettings } from "@/components/project/gitea-integration-settings";
 import { GitHubIntegrationSettings } from "@/components/project/github-integration-settings";
+import { JiraIntegrationSettings } from "@/components/project/jira-integration-settings";
 import { SlackIntegrationSettings } from "@/components/project/slack-integration-settings";
 import { TelegramIntegrationSettings } from "@/components/project/telegram-integration-settings";
 import {
@@ -95,6 +97,14 @@ function RouteComponent() {
             title={t("settings:projectIntegrations.telegramSectionTitle")}
           >
             <TelegramIntegrationSettings projectId={projectId} />
+          </IntegrationSection>
+
+          <IntegrationSection
+            icon={<SquareKanban className="size-4" />}
+            subtitle="Sync task status to a Jira project (one-way)"
+            title="Jira"
+          >
+            <JiraIntegrationSettings projectId={projectId} />
           </IntegrationSection>
         </div>
       </div>

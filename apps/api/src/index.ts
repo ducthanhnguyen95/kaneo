@@ -33,6 +33,7 @@ import integration from "./integration";
 import invitation from "./invitation";
 import jira from "./jira";
 import jiraSync from "./jira/sync";
+import jiraIntegration from "./jira-integration";
 import label from "./label";
 import mcpRoutes, { mcpWellKnownRoutes } from "./mcp";
 import { migrateColumns } from "./migrations/column-migration";
@@ -502,6 +503,7 @@ export function createApp() {
   );
   const slackIntegrationApi = api.route("/slack-integration", slackIntegration);
   const jiraApi = api.route("/jira", jira);
+  const jiraIntegrationApi = api.route("/jira-integration", jiraIntegration);
   const telegramIntegrationApi = api.route(
     "/telegram-integration",
     telegramIntegration,
@@ -592,6 +594,7 @@ export function createApp() {
     invitationApi,
     invitationPublicApi,
     jiraApi,
+    jiraIntegrationApi,
     labelApi,
     notificationApi,
     notificationPreferencesApi,
@@ -699,6 +702,7 @@ const {
   invitationApi,
   invitationPublicApi,
   jiraApi,
+  jiraIntegrationApi,
   labelApi,
   notificationApi,
   notificationPreferencesApi,
@@ -743,6 +747,7 @@ export type AppType =
   | typeof discordIntegrationApi
   | typeof slackIntegrationApi
   | typeof jiraApi
+  | typeof jiraIntegrationApi
   | typeof telegramIntegrationApi
   | typeof sprintApi
   | typeof taskRelationApi

@@ -1,10 +1,21 @@
 import { and, asc, eq, isNull, lte, or, sql } from "drizzle-orm";
 import db from "../database";
 import {
+  externalLinkTable,
+  integrationTable,
   jiraSyncOutboxTable,
   jiraUserCredentialTable,
 } from "../database/schema";
 import { decryptSecret } from "../notification-preferences/secrets";
+import type { JiraConfig } from "../plugins/jira/config";
+
+// External links created for a Jira issue use this resource type so they can be
+// distinguished from GitHub/Gitea issue links on the same task.
+export const JIRA_ISSUE_RESOURCE_TYPE = "jira_issue";
+
+function normalizeSiteUrl(siteUrl: string): string {
+  return siteUrl.trim().replace(/\/+$/, "");
+}
 
 /**
  * Server-side counterparts of the operations the Jira worker used to perform
@@ -180,17 +191,9 @@ export type SyncCredential = {
   isValid: boolean;
 };
 
-export async function getSyncCredential(
-  id: string,
-): Promise<SyncCredential | null> {
-  const credential = await db.query.jiraUserCredentialTable.findFirst({
-    where: eq(jiraUserCredentialTable.id, id),
-  });
+type CredentialRow = typeof jiraUserCredentialTable.$inferSelect;
 
-  if (!credential) {
-    return null;
-  }
-
+function toSyncCredential(credential: CredentialRow): SyncCredential {
   let apiToken: string | null = null;
   try {
     apiToken = decryptSecret(credential.apiTokenEncrypted) ?? null;
@@ -207,6 +210,36 @@ export async function getSyncCredential(
     jiraAccountId: credential.jiraAccountId,
     isValid: credential.isValid,
   };
+}
+
+export async function getSyncCredential(
+  id: string,
+): Promise<SyncCredential | null> {
+  const credential = await db.query.jiraUserCredentialTable.findFirst({
+    where: eq(jiraUserCredentialTable.id, id),
+  });
+
+  return credential ? toSyncCredential(credential) : null;
+}
+
+/**
+ * Resolve the credential of the user who triggered a change (the "actor"),
+ * scoped to the project's Jira site. There is no fallback to another user's
+ * token (WORKER-TOKEN): if the actor has no valid credential for this site the
+ * sync operation must fail closed.
+ */
+export async function getSyncCredentialByActor(
+  userId: string,
+  siteUrl: string,
+): Promise<SyncCredential | null> {
+  const credential = await db.query.jiraUserCredentialTable.findFirst({
+    where: and(
+      eq(jiraUserCredentialTable.userId, userId),
+      eq(jiraUserCredentialTable.siteUrl, normalizeSiteUrl(siteUrl)),
+    ),
+  });
+
+  return credential ? toSyncCredential(credential) : null;
 }
 
 export async function recordCredentialValidation(
@@ -232,4 +265,134 @@ export async function recordCredentialValidation(
     .returning({ id: jiraUserCredentialTable.id });
 
   return updated.length > 0;
+}
+
+export type IssueLink = {
+  externalId: string;
+  url: string;
+  title: string | null;
+};
+
+/**
+ * Everything a worker needs to process a project-scoped sync operation
+ * (create_issue / transition), resolved server-side so the worker stays
+ * DB-less and never holds the encryption key:
+ * - `config`: the project's parsed Jira integration config (or null if the
+ *   integration was removed / is not a Jira integration).
+ * - `issueLink`: the existing Jira issue linked to this task, if any. Drives
+ *   create_issue idempotency and is the issue key used for transitions.
+ * - `credential`: the actor's decrypted Jira credential for this site, or null
+ *   when it is missing (→ dead-letter, no fallback).
+ */
+export type OutboxItemContext = {
+  config: JiraConfig | null;
+  issueLink: IssueLink | null;
+  credential: SyncCredential | null;
+};
+
+export async function getOutboxItemContext(
+  id: string,
+): Promise<OutboxItemContext | null> {
+  const item = await db.query.jiraSyncOutboxTable.findFirst({
+    where: eq(jiraSyncOutboxTable.id, id),
+  });
+
+  if (!item) {
+    return null;
+  }
+
+  let config: JiraConfig | null = null;
+  if (item.integrationId) {
+    const integration = await db.query.integrationTable.findFirst({
+      where: and(
+        eq(integrationTable.id, item.integrationId),
+        eq(integrationTable.type, "jira"),
+      ),
+    });
+    if (integration) {
+      try {
+        config = JSON.parse(integration.config) as JiraConfig;
+      } catch {
+        config = null;
+      }
+    }
+  }
+
+  let issueLink: IssueLink | null = null;
+  if (item.taskId && item.integrationId) {
+    const link = await db.query.externalLinkTable.findFirst({
+      where: and(
+        eq(externalLinkTable.taskId, item.taskId),
+        eq(externalLinkTable.integrationId, item.integrationId),
+        eq(externalLinkTable.resourceType, JIRA_ISSUE_RESOURCE_TYPE),
+      ),
+    });
+    if (link) {
+      issueLink = {
+        externalId: link.externalId,
+        url: link.url,
+        title: link.title,
+      };
+    }
+  }
+
+  let credential: SyncCredential | null = null;
+  if (item.actorUserId && config?.siteUrl) {
+    credential = await getSyncCredentialByActor(
+      item.actorUserId,
+      config.siteUrl,
+    );
+  }
+
+  return { config, issueLink, credential };
+}
+
+/**
+ * Persist the Jira issue that the worker created for a task. Idempotent: a
+ * retried create_issue (same external id) updates the existing link instead of
+ * inserting a duplicate, so issue creation never doubles up.
+ */
+export async function recordIssueLink(
+  itemId: string,
+  link: IssueLink,
+): Promise<boolean> {
+  const item = await db.query.jiraSyncOutboxTable.findFirst({
+    where: eq(jiraSyncOutboxTable.id, itemId),
+  });
+
+  if (!item?.taskId || !item.integrationId) {
+    return false;
+  }
+
+  const existing = await db.query.externalLinkTable.findFirst({
+    where: and(
+      eq(externalLinkTable.taskId, item.taskId),
+      eq(externalLinkTable.integrationId, item.integrationId),
+      eq(externalLinkTable.resourceType, JIRA_ISSUE_RESOURCE_TYPE),
+    ),
+  });
+
+  if (existing) {
+    await db
+      .update(externalLinkTable)
+      .set({
+        externalId: link.externalId,
+        url: link.url,
+        title: link.title,
+        updatedAt: new Date(),
+      })
+      .where(eq(externalLinkTable.id, existing.id));
+    return true;
+  }
+
+  await db.insert(externalLinkTable).values({
+    taskId: item.taskId,
+    integrationId: item.integrationId,
+    resourceType: JIRA_ISSUE_RESOURCE_TYPE,
+    externalId: link.externalId,
+    url: link.url,
+    title: link.title,
+  });
+
+  return true;
 }

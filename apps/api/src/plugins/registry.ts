@@ -32,6 +32,7 @@ export function initializeEventSubscriptions(): void {
   subscribeToEvent<{
     taskId: string;
     userId: string;
+    currentUserId: string;
     title: string;
     description: string;
     priority: string;
@@ -43,6 +44,7 @@ export function initializeEventSubscriptions(): void {
       taskId: data.taskId,
       projectId: data.projectId,
       userId: data.userId,
+      creatorUserId: data.currentUserId,
       title: data.title,
       description: data.description,
       priority: data.priority,

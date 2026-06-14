@@ -1,19 +1,23 @@
 import type { OutboxItem } from "../types";
+import { createIssueHandler } from "./create-issue";
+import { transitionHandler } from "./transition";
 import { validateCredential } from "./validate-credential";
 
 /**
  * Result of handling a single outbox item.
  * - `done`: operation succeeded, mark item done.
- * - `retry`: transient failure, schedule another attempt (backoff).
- * - `dead`: permanent failure, move to dead-letter.
+ * - `retry`: transient failure, schedule another attempt (backoff). An optional
+ *   `retryDelayMs` overrides the default backoff (e.g. honoring Retry-After).
+ * - `dead`: permanent failure, move to dead-letter. `issueKey` is included when
+ *   known so the Slack alert can reference it.
  *
- * Sync handlers (create_issue, transition, ...) remain no-ops until EPIC 2.
- * `validate_credential` is implemented in EPIC 1 (WORKER-VAL).
+ * EPIC 2 implements create_issue + transition. update_field/comment/assign/
+ * link_validate land in later epics.
  */
 export type HandlerResult =
   | { status: "done" }
-  | { status: "retry"; error: string }
-  | { status: "dead"; error: string };
+  | { status: "retry"; error: string; retryDelayMs?: number }
+  | { status: "dead"; error: string; issueKey?: string | null };
 
 export type OperationHandler = (item: OutboxItem) => Promise<HandlerResult>;
 
@@ -26,8 +30,8 @@ const noop: OperationHandler = async () => ({ status: "done" });
  */
 export const handlers: Record<string, OperationHandler> = {
   validate_credential: validateCredential,
-  create_issue: noop,
-  transition: noop,
+  create_issue: createIssueHandler,
+  transition: transitionHandler,
   update_field: noop,
   comment: noop,
   assign: noop,

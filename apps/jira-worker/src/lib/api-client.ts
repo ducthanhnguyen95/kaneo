@@ -1,7 +1,9 @@
 import { workerConfig } from "../config";
 import type {
   CredentialValidationResult,
+  IssueLink,
   OutboxItem,
+  OutboxItemContext,
   SyncCredential,
 } from "../types";
 
@@ -85,11 +87,19 @@ export const kaneoApi = {
     await request("POST", `/jira/sync/items/${id}/complete`, {});
   },
 
-  async retry(id: string, error: string, retryDelayMs: number): Promise<void> {
-    await request("POST", `/jira/sync/items/${id}/retry`, {
-      error,
-      retryDelayMs,
-    });
+  // Returns the resulting state: "pending" when rescheduled, or "dead" when the
+  // API dead-lettered it because max attempts were exhausted.
+  async retry(
+    id: string,
+    error: string,
+    retryDelayMs: number,
+  ): Promise<"pending" | "dead"> {
+    const { data } = await request<{ status: "pending" | "dead" }>(
+      "POST",
+      `/jira/sync/items/${id}/retry`,
+      { error, retryDelayMs },
+    );
+    return data?.status ?? "pending";
   },
 
   async dead(id: string, error: string): Promise<void> {
@@ -105,6 +115,21 @@ export const kaneoApi = {
       return null;
     }
     return data;
+  },
+
+  async getItemContext(id: string): Promise<OutboxItemContext | null> {
+    const { status, data } = await request<OutboxItemContext>(
+      "GET",
+      `/jira/sync/items/${id}/context`,
+    );
+    if (status === 404) {
+      return null;
+    }
+    return data;
+  },
+
+  async recordIssueLink(id: string, link: IssueLink): Promise<void> {
+    await request("POST", `/jira/sync/items/${id}/issue-link`, link);
   },
 
   async reportValidation(

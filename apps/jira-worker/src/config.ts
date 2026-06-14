@@ -27,6 +27,19 @@ export const workerConfig = {
     `jira-worker-${hostname()}-${process.pid}`,
   // P0 uses polling (see PRE-3 / Q7); LISTEN/NOTIFY is a later optimization.
   pollIntervalMs: readInt("JIRA_WORKER_POLL_INTERVAL_MS", 2000),
+  // ALERT-1: incoming webhook for dead-letter alerts. Empty = alerts disabled
+  // (the worker logs instead). Kept separate from business Slack notifications.
+  slackWebhookUrl: process.env.JIRA_WORKER_SLACK_WEBHOOK_URL?.trim() || "",
+  // Used to build a deep link back to the Kaneo task in alert messages.
+  clientBaseUrl: (
+    process.env.KANEO_CLIENT_URL?.trim() || "http://localhost:5173"
+  ).replace(/\/+$/, ""),
+  // WORKER-RETRY backoff bounds (exponential, capped).
+  retryBaseDelayMs: readInt("JIRA_WORKER_RETRY_BASE_MS", 5000),
+  retryMaxDelayMs: readInt("JIRA_WORKER_RETRY_MAX_MS", 300000),
+  // HTTP port for the synchronous lookup server (project / issue-type pickers)
+  // the Kaneo API calls. Keeps Jira access on the worker only.
+  httpPort: readInt("JIRA_WORKER_HTTP_PORT", 3001),
 };
 
 export type WorkerConfig = typeof workerConfig;

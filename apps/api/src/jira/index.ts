@@ -4,6 +4,8 @@ import * as v from "valibot";
 import {
   deleteJiraCredential,
   getJiraCredentialStatus,
+  listJiraIssueTypes,
+  listJiraProjects,
   saveJiraCredential,
 } from "./service";
 
@@ -22,6 +24,22 @@ const saveCredentialSchema = v.object({
   siteUrl: v.pipe(v.string(), v.url()),
   jiraEmail: v.pipe(v.string(), v.email()),
   apiToken: v.pipe(v.string(), v.minLength(1)),
+});
+
+const projectSummarySchema = v.object({
+  id: v.string(),
+  key: v.string(),
+  name: v.string(),
+});
+
+const issueTypeSummarySchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  subtask: v.boolean(),
+});
+
+const siteUrlQuerySchema = v.object({
+  siteUrl: v.optional(v.string()),
 });
 
 const jira = new Hono<{ Variables: { userId: string } }>()
@@ -89,6 +107,57 @@ const jira = new Hono<{ Variables: { userId: string } }>()
       const userId = c.get("userId");
       await deleteJiraCredential(userId);
       return c.json({ success: true });
+    },
+  )
+  .get(
+    "/projects",
+    describeRoute({
+      operationId: "listJiraProjects",
+      tags: ["Jira"],
+      description:
+        "List Jira projects the connected user can browse (for project picker)",
+      responses: {
+        200: {
+          description: "Jira projects",
+          content: {
+            "application/json": {
+              schema: resolver(v.array(projectSummarySchema)),
+            },
+          },
+        },
+      },
+    }),
+    validator("query", siteUrlQuerySchema),
+    async (c) => {
+      const userId = c.get("userId");
+      const { siteUrl } = c.req.valid("query");
+      return c.json(await listJiraProjects(userId, siteUrl));
+    },
+  )
+  .get(
+    "/projects/:projectKey/issue-types",
+    describeRoute({
+      operationId: "listJiraIssueTypes",
+      tags: ["Jira"],
+      description: "List issue types available in a Jira project",
+      responses: {
+        200: {
+          description: "Jira issue types",
+          content: {
+            "application/json": {
+              schema: resolver(v.array(issueTypeSummarySchema)),
+            },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ projectKey: v.string() })),
+    validator("query", siteUrlQuerySchema),
+    async (c) => {
+      const userId = c.get("userId");
+      const { projectKey } = c.req.valid("param");
+      const { siteUrl } = c.req.valid("query");
+      return c.json(await listJiraIssueTypes(userId, projectKey, siteUrl));
     },
   );
 

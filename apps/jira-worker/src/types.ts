@@ -33,3 +33,29 @@ export type CredentialValidationResult = {
   displayName?: string | null;
   lastError?: string | null;
 };
+
+export type JiraSyncConfig = {
+  siteUrl: string;
+  jiraProjectKey: string;
+  defaultIssueType: string;
+  createIssueOnTaskCreated?: boolean;
+  statusMapping?: Record<string, string>;
+  syncFields?: { status?: boolean };
+};
+
+export type IssueLink = {
+  externalId: string;
+  url: string;
+  title: string | null;
+};
+
+/**
+ * Resolved server-side context for a project-scoped sync operation: the
+ * project's Jira config, the existing issue link (if any), and the actor's
+ * decrypted credential (or null when missing → dead-letter).
+ */
+export type OutboxItemContext = {
+  config: JiraSyncConfig | null;
+  issueLink: IssueLink | null;
+  credential: SyncCredential | null;
+};

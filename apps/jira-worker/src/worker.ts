@@ -1,7 +1,24 @@
+import type { Server } from "node:http";
 import { workerConfig } from "./config";
 import { routeOperation } from "./handlers";
 import { kaneoApi } from "./lib/api-client";
+import { startLookupServer, stopLookupServer } from "./lib/lookup-server";
+import { computeBackoffMs } from "./lib/retry";
+import { sendDeadLetterAlert } from "./lib/slack-alert";
 import type { OutboxItem } from "./types";
+
+let lookupServer: Server | null = null;
+
+async function deadLetter(
+  item: OutboxItem,
+  error: string,
+  issueKey?: string | null,
+): Promise<void> {
+  // ALERT-1: surface the dead-letter to Slack before recording it, so an
+  // operator can act even if the API call below races a shutdown.
+  await sendDeadLetterAlert({ item, reason: error, issueKey });
+  await kaneoApi.dead(item.id, error);
+}
 
 let stopping = false;
 let activeItem: Promise<void> | null = null;
@@ -17,10 +34,7 @@ async function processItem(item: OutboxItem): Promise<void> {
 
   const handler = routeOperation(item.operation);
   if (!handler) {
-    await kaneoApi.dead(
-      item.id,
-      `No handler for operation "${item.operation}"`,
-    );
+    await deadLetter(item, `No handler for operation "${item.operation}"`);
     return;
   }
 
@@ -29,18 +43,26 @@ async function processItem(item: OutboxItem): Promise<void> {
     if (result.status === "done") {
       await kaneoApi.complete(item.id);
     } else if (result.status === "dead") {
-      await kaneoApi.dead(item.id, result.error);
+      await deadLetter(item, result.error, result.issueKey);
     } else {
       // Retry vs dead-letter-on-exhaustion is decided server-side; the worker
-      // just reports the failure and a suggested delay.
-      await kaneoApi.retry(item.id, result.error, workerConfig.pollIntervalMs);
+      // reports the failure plus a backoff (honoring Retry-After when set).
+      const delay = result.retryDelayMs ?? computeBackoffMs(item.attempts);
+      const outcome = await kaneoApi.retry(item.id, result.error, delay);
+      if (outcome === "dead") {
+        await sendDeadLetterAlert({ item, reason: result.error });
+      }
     }
   } catch (error) {
-    await kaneoApi.retry(
+    const message = error instanceof Error ? error.message : String(error);
+    const outcome = await kaneoApi.retry(
       item.id,
-      error instanceof Error ? error.message : String(error),
-      workerConfig.pollIntervalMs,
+      message,
+      computeBackoffMs(item.attempts),
     );
+    if (outcome === "dead") {
+      await sendDeadLetterAlert({ item, reason: message });
+    }
   }
 }
 
@@ -54,6 +76,9 @@ export async function startWorker(): Promise<void> {
   console.log(
     `[jira-worker] started id=${workerConfig.workerId} api=${workerConfig.kaneoApiBaseUrl} poll=${workerConfig.pollIntervalMs}ms`,
   );
+
+  // Serve synchronous Jira lookups (project / issue-type pickers) for the API.
+  lookupServer = startLookupServer();
 
   while (!stopping) {
     try {
@@ -77,6 +102,10 @@ export async function startWorker(): Promise<void> {
 
 export async function stopWorker(): Promise<void> {
   stopping = true;
+  if (lookupServer) {
+    await stopLookupServer(lookupServer);
+    lookupServer = null;
+  }
   if (activeItem) {
     await activeItem.catch(() => undefined);
   }
