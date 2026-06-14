@@ -36,15 +36,36 @@ async function request<T>(
   });
 
   const text = await response.text();
-  const data = text ? (JSON.parse(text) as T) : null;
+
+  // The API serves JSON on success, but Hono's HTTPException returns a plain
+  // text body (e.g. "JIRA_WORKER_SERVICE_TOKEN is not configured"). Parse
+  // defensively so a non-JSON error body surfaces the real status/message
+  // instead of throwing an opaque SyntaxError.
+  let data: T | null = null;
+  let parseError: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text) as T;
+    } catch (error) {
+      parseError = error;
+    }
+  }
 
   // 404 is a valid, expected outcome for some calls (e.g. credential deleted);
   // callers decide what to do. Any other non-2xx is a hard failure.
   if (!response.ok && response.status !== 404) {
     const message =
       (data as { message?: string } | null)?.message ??
-      `Kaneo API ${method} ${path} failed (HTTP ${response.status})`;
+      (text || `Kaneo API ${method} ${path} failed (HTTP ${response.status})`);
     throw new KaneoApiError(response.status, message);
+  }
+
+  // 2xx but the body was not valid JSON — that's a real (unexpected) problem.
+  if (parseError) {
+    throw new KaneoApiError(
+      response.status,
+      `Kaneo API ${method} ${path} returned a non-JSON body: ${text.slice(0, 120)}`,
+    );
   }
 
   return { status: response.status, data };

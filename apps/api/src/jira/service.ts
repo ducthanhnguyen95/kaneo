@@ -83,45 +83,50 @@ export async function saveJiraCredential(
     ),
   });
 
-  let credentialId: string;
+  // Transactional Outbox: persist the credential and enqueue its validation in
+  // a single transaction so we never end up with a saved credential that has no
+  // validate_credential item (which would leave the UI stuck "Validating...").
+  await db.transaction(async (tx) => {
+    let credentialId: string;
 
-  if (existing) {
-    const [updated] = await db
-      .update(jiraUserCredentialTable)
-      .set({
-        jiraEmail: input.jiraEmail,
-        apiTokenEncrypted: encrypted,
-        isValid: false,
-        jiraAccountId: null,
-        displayName: null,
-        lastError: null,
-        lastValidatedAt: null,
-        updatedAt: new Date(),
-      })
-      .where(eq(jiraUserCredentialTable.id, existing.id))
-      .returning({ id: jiraUserCredentialTable.id });
+    if (existing) {
+      const [updated] = await tx
+        .update(jiraUserCredentialTable)
+        .set({
+          jiraEmail: input.jiraEmail,
+          apiTokenEncrypted: encrypted,
+          isValid: false,
+          jiraAccountId: null,
+          displayName: null,
+          lastError: null,
+          lastValidatedAt: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(jiraUserCredentialTable.id, existing.id))
+        .returning({ id: jiraUserCredentialTable.id });
 
-    credentialId = updated.id;
-  } else {
-    const [created] = await db
-      .insert(jiraUserCredentialTable)
-      .values({
-        userId,
-        siteUrl,
-        jiraEmail: input.jiraEmail,
-        apiTokenEncrypted: encrypted,
-        isValid: false,
-      })
-      .returning({ id: jiraUserCredentialTable.id });
+      credentialId = updated.id;
+    } else {
+      const [created] = await tx
+        .insert(jiraUserCredentialTable)
+        .values({
+          userId,
+          siteUrl,
+          jiraEmail: input.jiraEmail,
+          apiTokenEncrypted: encrypted,
+          isValid: false,
+        })
+        .returning({ id: jiraUserCredentialTable.id });
 
-    credentialId = created.id;
-  }
+      credentialId = created.id;
+    }
 
-  await db.insert(jiraSyncOutboxTable).values({
-    actorUserId: userId,
-    operation: "validate_credential",
-    payload: { credentialId, siteUrl },
-    dedupeKey: `validate_credential:${credentialId}`,
+    await tx.insert(jiraSyncOutboxTable).values({
+      actorUserId: userId,
+      operation: "validate_credential",
+      payload: { credentialId, siteUrl },
+      dedupeKey: `validate_credential:${credentialId}`,
+    });
   });
 
   return getJiraCredentialStatus(userId);

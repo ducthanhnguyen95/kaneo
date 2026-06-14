@@ -10,7 +10,7 @@
 
 > **Cập nhật v1.1 (Worker DB-less):** Worker đã chuyển sang gọi API `/jira/sync` thay vì truy cập PostgreSQL trực tiếp. Hệ quả tới các gap dưới đây:
 > - **Gap #4 (worker depend `@kaneo/libs`)** và **gap #2 (shared crypto cho worker)** → **không còn áp dụng cho worker**: worker **không** decrypt token nữa (API decrypt và trả qua `GET /jira/sync/credentials/:id`), nên `apps/jira-worker/src/lib/secret.ts` đã **bị xoá** và worker không cần khoá mã hoá. Khoá `NOTIFICATION_SECRET_ENCRYPTION_KEY` chỉ còn ở API. (Việc gom API về `@kaneo/libs/crypto` vẫn là cải thiện tuỳ chọn phía API.)
-> - **Gap #1 (stale lock reclaim)** → trách nhiệm chuyển sang **API** (`claimNextOutboxItem` trong `apps/api/src/jira/sync-service.ts`), không còn ở worker. Vẫn **chưa implement** — cần reset item `processing` quá hạn về `pending` trong API trước khi deploy multi-instance.
+> - **Gap #1 (stale lock reclaim)** → trách nhiệm chuyển sang **API** (`claimNextOutboxItem` trong `apps/api/src/jira/sync-service.ts`), không còn ở worker. Vẫn **chưa implement** — cần reset item `processing` quá hạn về `pending` trong API trước khi deploy multi-instance. Chi tiết & DoD: [`jira-integration-todo-stale-lock-reclaim.md`](./jira-integration-todo-stale-lock-reclaim.md).
 > - **Gap #3 (test worker tự động)** → nay là test cho API `/jira/sync` (claim/retry/dead) + client worker.
 
 ---
