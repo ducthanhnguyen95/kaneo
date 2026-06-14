@@ -36,6 +36,9 @@ jobs:
           - dockerfile: ./apps/slack-integration/Dockerfile
             image: ghcr.io/${{ github.repository_owner }}/slack-integration
             context: .
+          - dockerfile: ./apps/jira-worker/Dockerfile
+            image: ghcr.io/${{ github.repository_owner }}/jira-worker
+            context: .
     permissions:
       contents: read
       packages: write

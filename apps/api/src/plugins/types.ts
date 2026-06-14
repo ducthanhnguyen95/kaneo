@@ -8,6 +8,10 @@ export type TaskCreatedEvent = {
   taskId: string;
   projectId: string;
   userId: string;
+  // The user who created the task (the actor). Unlike `userId` (the assignee,
+  // which is empty for unassigned tasks), this is always set. The Jira plugin
+  // uses it to attribute the synced issue to the creator's credentials.
+  creatorUserId?: string;
   title: string;
   description: string | null;
   priority: string | null;

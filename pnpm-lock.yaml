@@ -167,6 +167,31 @@ importers:
         specifier: ^4.1.5
         version: 4.1.5(@opentelemetry/api@1.9.0)(@types/node@25.4.0)(@vitest/coverage-v8@4.1.5)(jsdom@29.0.1(@noble/hashes@2.0.1))(msw@2.12.10(@types/node@25.4.0)(typescript@5.9.3))(vite@7.3.2(@types/node@25.4.0)(jiti@2.6.1)(lightningcss@1.31.1)(tsx@4.21.0))
 
+  apps/jira-worker:
+    dependencies:
+      dotenv-mono:
+        specifier: ^1.5.1
+        version: 1.5.1
+    devDependencies:
+      '@types/node':
+        specifier: ^25.3.5
+        version: 25.6.0
+      '@types/pg':
+        specifier: ^8.18.0
+        version: 8.18.0
+      esbuild:
+        specifier: 0.27.3
+        version: 0.27.3
+      pg:
+        specifier: ^8.20.0
+        version: 8.20.0
+      tsx:
+        specifier: ^4.21.0
+        version: 4.21.0
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
   apps/site:
     dependencies:
       '@base-ui/react':

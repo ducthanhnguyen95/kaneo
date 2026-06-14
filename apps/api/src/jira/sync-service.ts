@@ -1,0 +1,398 @@
+import { and, asc, eq, isNull, lte, or, sql } from "drizzle-orm";
+import db from "../database";
+import {
+  externalLinkTable,
+  integrationTable,
+  jiraSyncOutboxTable,
+  jiraUserCredentialTable,
+} from "../database/schema";
+import { decryptSecret } from "../notification-preferences/secrets";
+import type { JiraConfig } from "../plugins/jira/config";
+
+// External links created for a Jira issue use this resource type so they can be
+// distinguished from GitHub/Gitea issue links on the same task.
+export const JIRA_ISSUE_RESOURCE_TYPE = "jira_issue";
+
+function normalizeSiteUrl(siteUrl: string): string {
+  return siteUrl.trim().replace(/\/+$/, "");
+}
+
+/**
+ * Server-side counterparts of the operations the Jira worker used to perform
+ * directly against PostgreSQL. The worker now reaches these through the
+ * service-token protected `/jira/sync` API, so the DB (and the encryption key)
+ * never have to be exposed to the worker's network (see solution §5/§10).
+ */
+
+const OUTBOX_STATUS = {
+  pending: "pending",
+  processing: "processing",
+  done: "done",
+  dead: "dead",
+} as const;
+
+// Minimal retry placeholder (matches the EPIC 0 worker behaviour); full
+// transient/permanent classification + backoff lands in EPIC 2 (WORKER-RETRY).
+const DEFAULT_RETRY_DELAY_MS = 5000;
+
+export type OutboxItemDto = typeof jiraSyncOutboxTable.$inferSelect;
+
+/**
+ * Atomically claim the next due outbox item.
+ *
+ * Concurrency safety (DoD: "nhiều worker không xử lý trùng"):
+ * - `FOR UPDATE SKIP LOCKED` lets parallel workers grab different rows.
+ * - Flipping status to `processing` in the same transaction prevents the row
+ *   from being re-claimed after the row lock is released.
+ * - The `NOT EXISTS` guard enforces a per-task lock: we never claim a task
+ *   that already has an item being processed, preserving per-task ordering.
+ */
+export async function claimNextOutboxItem(
+  workerId: string,
+): Promise<OutboxItemDto | null> {
+  return db.transaction(async (tx) => {
+    const [candidate] = await tx
+      .select({ id: jiraSyncOutboxTable.id })
+      .from(jiraSyncOutboxTable)
+      .where(
+        and(
+          eq(jiraSyncOutboxTable.status, OUTBOX_STATUS.pending),
+          or(
+            isNull(jiraSyncOutboxTable.nextRetryAt),
+            lte(jiraSyncOutboxTable.nextRetryAt, new Date()),
+          ),
+          sql`not exists (
+            select 1 from jira_sync_outbox as locked_task
+            where locked_task.task_id = ${jiraSyncOutboxTable.taskId}
+            and locked_task.status = ${OUTBOX_STATUS.processing}
+          )`,
+        ),
+      )
+      .orderBy(asc(jiraSyncOutboxTable.createdAt))
+      .limit(1)
+      .for("update", { skipLocked: true });
+
+    if (!candidate) {
+      return null;
+    }
+
+    const [claimed] = await tx
+      .update(jiraSyncOutboxTable)
+      .set({
+        status: OUTBOX_STATUS.processing,
+        lockedBy: workerId,
+        lockedAt: new Date(),
+      })
+      .where(eq(jiraSyncOutboxTable.id, candidate.id))
+      .returning();
+
+    return claimed ?? null;
+  });
+}
+
+export async function completeOutboxItem(id: string): Promise<boolean> {
+  const updated = await db
+    .update(jiraSyncOutboxTable)
+    .set({
+      status: OUTBOX_STATUS.done,
+      lastError: null,
+      lockedBy: null,
+      lockedAt: null,
+    })
+    .where(eq(jiraSyncOutboxTable.id, id))
+    .returning({ id: jiraSyncOutboxTable.id });
+
+  return updated.length > 0;
+}
+
+export async function deadLetterOutboxItem(
+  id: string,
+  error: string,
+): Promise<boolean> {
+  const item = await db.query.jiraSyncOutboxTable.findFirst({
+    where: eq(jiraSyncOutboxTable.id, id),
+  });
+
+  if (!item) {
+    return false;
+  }
+
+  await db
+    .update(jiraSyncOutboxTable)
+    .set({
+      status: OUTBOX_STATUS.dead,
+      attempts: item.attempts + 1,
+      lastError: error,
+      lockedBy: null,
+      lockedAt: null,
+    })
+    .where(eq(jiraSyncOutboxTable.id, id));
+
+  return true;
+}
+
+/**
+ * Schedule a retry, or dead-letter the item once attempts are exhausted. This
+ * is the server-side home of the worker's former `scheduleRetryOrDead`.
+ */
+export async function retryOutboxItem(
+  id: string,
+  error: string,
+  retryDelayMs = DEFAULT_RETRY_DELAY_MS,
+): Promise<"pending" | "dead" | "not_found"> {
+  const item = await db.query.jiraSyncOutboxTable.findFirst({
+    where: eq(jiraSyncOutboxTable.id, id),
+  });
+
+  if (!item) {
+    return "not_found";
+  }
+
+  const attempts = item.attempts + 1;
+
+  if (attempts >= item.maxAttempts) {
+    await db
+      .update(jiraSyncOutboxTable)
+      .set({
+        status: OUTBOX_STATUS.dead,
+        attempts,
+        lastError: error,
+        lockedBy: null,
+        lockedAt: null,
+      })
+      .where(eq(jiraSyncOutboxTable.id, id));
+    return "dead";
+  }
+
+  await db
+    .update(jiraSyncOutboxTable)
+    .set({
+      status: OUTBOX_STATUS.pending,
+      attempts,
+      lastError: error,
+      nextRetryAt: new Date(Date.now() + retryDelayMs),
+      lockedBy: null,
+      lockedAt: null,
+    })
+    .where(eq(jiraSyncOutboxTable.id, id));
+
+  return "pending";
+}
+
+export type SyncCredential = {
+  id: string;
+  userId: string;
+  siteUrl: string;
+  jiraEmail: string;
+  // Decrypted on the server so the worker never needs the encryption key.
+  // `null` when the stored token cannot be decrypted.
+  apiToken: string | null;
+  jiraAccountId: string | null;
+  isValid: boolean;
+};
+
+type CredentialRow = typeof jiraUserCredentialTable.$inferSelect;
+
+function toSyncCredential(credential: CredentialRow): SyncCredential {
+  let apiToken: string | null = null;
+  try {
+    apiToken = decryptSecret(credential.apiTokenEncrypted) ?? null;
+  } catch {
+    apiToken = null;
+  }
+
+  return {
+    id: credential.id,
+    userId: credential.userId,
+    siteUrl: credential.siteUrl,
+    jiraEmail: credential.jiraEmail,
+    apiToken,
+    jiraAccountId: credential.jiraAccountId,
+    isValid: credential.isValid,
+  };
+}
+
+export async function getSyncCredential(
+  id: string,
+): Promise<SyncCredential | null> {
+  const credential = await db.query.jiraUserCredentialTable.findFirst({
+    where: eq(jiraUserCredentialTable.id, id),
+  });
+
+  return credential ? toSyncCredential(credential) : null;
+}
+
+/**
+ * Resolve the credential of the user who triggered a change (the "actor"),
+ * scoped to the project's Jira site. There is no fallback to another user's
+ * token (WORKER-TOKEN): if the actor has no valid credential for this site the
+ * sync operation must fail closed.
+ */
+export async function getSyncCredentialByActor(
+  userId: string,
+  siteUrl: string,
+): Promise<SyncCredential | null> {
+  const credential = await db.query.jiraUserCredentialTable.findFirst({
+    where: and(
+      eq(jiraUserCredentialTable.userId, userId),
+      eq(jiraUserCredentialTable.siteUrl, normalizeSiteUrl(siteUrl)),
+    ),
+  });
+
+  return credential ? toSyncCredential(credential) : null;
+}
+
+export async function recordCredentialValidation(
+  id: string,
+  result: {
+    isValid: boolean;
+    jiraAccountId?: string | null;
+    displayName?: string | null;
+    lastError?: string | null;
+  },
+): Promise<boolean> {
+  const updated = await db
+    .update(jiraUserCredentialTable)
+    .set({
+      isValid: result.isValid,
+      jiraAccountId: result.jiraAccountId ?? null,
+      displayName: result.displayName ?? null,
+      lastValidatedAt: new Date(),
+      lastError: result.lastError ?? null,
+      updatedAt: new Date(),
+    })
+    .where(eq(jiraUserCredentialTable.id, id))
+    .returning({ id: jiraUserCredentialTable.id });
+
+  return updated.length > 0;
+}
+
+export type IssueLink = {
+  externalId: string;
+  url: string;
+  title: string | null;
+};
+
+/**
+ * Everything a worker needs to process a project-scoped sync operation
+ * (create_issue / transition), resolved server-side so the worker stays
+ * DB-less and never holds the encryption key:
+ * - `config`: the project's parsed Jira integration config (or null if the
+ *   integration was removed / is not a Jira integration).
+ * - `issueLink`: the existing Jira issue linked to this task, if any. Drives
+ *   create_issue idempotency and is the issue key used for transitions.
+ * - `credential`: the actor's decrypted Jira credential for this site, or null
+ *   when it is missing (→ dead-letter, no fallback).
+ */
+export type OutboxItemContext = {
+  config: JiraConfig | null;
+  issueLink: IssueLink | null;
+  credential: SyncCredential | null;
+};
+
+export async function getOutboxItemContext(
+  id: string,
+): Promise<OutboxItemContext | null> {
+  const item = await db.query.jiraSyncOutboxTable.findFirst({
+    where: eq(jiraSyncOutboxTable.id, id),
+  });
+
+  if (!item) {
+    return null;
+  }
+
+  let config: JiraConfig | null = null;
+  if (item.integrationId) {
+    const integration = await db.query.integrationTable.findFirst({
+      where: and(
+        eq(integrationTable.id, item.integrationId),
+        eq(integrationTable.type, "jira"),
+      ),
+    });
+    if (integration) {
+      try {
+        config = JSON.parse(integration.config) as JiraConfig;
+      } catch {
+        config = null;
+      }
+    }
+  }
+
+  let issueLink: IssueLink | null = null;
+  if (item.taskId && item.integrationId) {
+    const link = await db.query.externalLinkTable.findFirst({
+      where: and(
+        eq(externalLinkTable.taskId, item.taskId),
+        eq(externalLinkTable.integrationId, item.integrationId),
+        eq(externalLinkTable.resourceType, JIRA_ISSUE_RESOURCE_TYPE),
+      ),
+    });
+    if (link) {
+      issueLink = {
+        externalId: link.externalId,
+        url: link.url,
+        title: link.title,
+      };
+    }
+  }
+
+  let credential: SyncCredential | null = null;
+  if (item.actorUserId && config?.siteUrl) {
+    credential = await getSyncCredentialByActor(
+      item.actorUserId,
+      config.siteUrl,
+    );
+  }
+
+  return { config, issueLink, credential };
+}
+
+/**
+ * Persist the Jira issue that the worker created for a task. Idempotent: a
+ * retried create_issue (same external id) updates the existing link instead of
+ * inserting a duplicate, so issue creation never doubles up.
+ */
+export async function recordIssueLink(
+  itemId: string,
+  link: IssueLink,
+): Promise<boolean> {
+  const item = await db.query.jiraSyncOutboxTable.findFirst({
+    where: eq(jiraSyncOutboxTable.id, itemId),
+  });
+
+  if (!item?.taskId || !item.integrationId) {
+    return false;
+  }
+
+  const existing = await db.query.externalLinkTable.findFirst({
+    where: and(
+      eq(externalLinkTable.taskId, item.taskId),
+      eq(externalLinkTable.integrationId, item.integrationId),
+      eq(externalLinkTable.resourceType, JIRA_ISSUE_RESOURCE_TYPE),
+    ),
+  });
+
+  if (existing) {
+    await db
+      .update(externalLinkTable)
+      .set({
+        externalId: link.externalId,
+        url: link.url,
+        title: link.title,
+        updatedAt: new Date(),
+      })
+      .where(eq(externalLinkTable.id, existing.id));
+    return true;
+  }
+
+  await db.insert(externalLinkTable).values({
+    taskId: item.taskId,
+    integrationId: item.integrationId,
+    resourceType: JIRA_ISSUE_RESOURCE_TYPE,
+    externalId: link.externalId,
+    url: link.url,
+    title: link.title,
+  });
+
+  return true;
+}
