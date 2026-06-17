@@ -5,8 +5,53 @@ import {
   kaneoWebhookSchema,
   normalizeWebhookPayload,
 } from "../schemas/webhook";
-import { getSlackIdByEmail, sendTaskNotification } from "../services/slack";
+import {
+  getSlackIdByEmail,
+  sendSlackDM,
+  sendSlackWebhook,
+  sendTaskNotification,
+} from "../services/slack";
 import { log } from "../utils/logger";
+
+async function formatCommentMentions(comment: string | null): Promise<string> {
+  if (!comment) return "";
+
+  const mentionRegex = /<mention\s+id="([^"]+)">([^<]+)<\/mention>/g;
+  const matches = [...comment.matchAll(mentionRegex)];
+  if (matches.length === 0) return comment;
+
+  let formatted = comment;
+
+  for (const match of matches) {
+    const fullTag = match[0];
+    const userId = match[1];
+    const fallbackText = match[2];
+
+    try {
+      const res = await pool.query('SELECT email FROM "user" WHERE id = $1', [
+        userId,
+      ]);
+      if (res.rows.length > 0) {
+        const email = res.rows[0].email;
+        const mappingRes = await pool.query(
+          'SELECT slack_id FROM "slack-integration".user_mapping WHERE email = $1',
+          [email.toLowerCase()],
+        );
+        if (mappingRes.rows.length > 0) {
+          const slackId = mappingRes.rows[0].slack_id;
+          formatted = formatted.replace(fullTag, `<@${slackId}>`);
+          continue;
+        }
+      }
+    } catch (err) {
+      log.error(`[Webhook] Error resolving mention for userId ${userId}:`, err);
+    }
+
+    formatted = formatted.replace(fullTag, fallbackText);
+  }
+
+  return formatted;
+}
 
 export function handleKaneoWebhook(app: App) {
   return async (req: Request, res: Response): Promise<Response | undefined> => {
@@ -32,9 +77,39 @@ export function handleKaneoWebhook(app: App) {
       log.info("[Webhook] Received valid POST request from Kaneo Webhook...");
 
       const normalized = normalizeWebhookPayload(parseResult.data);
-      const { event_type, task_id, assignee_email } = normalized;
+      const {
+        event_type,
+        task_name,
+        task_url,
+        project_name,
+        project_slug,
+        task_number,
+        status,
+        assignee_email,
+        actor_email,
+        actor_name,
+        followers_emails,
+        comment,
+        mentions,
+        oldStatus,
+        newStatus,
+        sprint_name,
+        webhook_url,
+        tasks,
+        due_date,
+      } = normalized;
 
-      const allowedEvents = ["task_assigned", "task.created"];
+      const allowedEvents = [
+        "task_assigned",
+        "task.created",
+        "task.assignee_changed",
+        "task.status_changed",
+        "task.comment_created",
+        "task.due_date_reminder",
+        "task.overdue_warning",
+        "daily_digest",
+      ];
+
       if (event_type && !allowedEvents.includes(event_type)) {
         log.info(`[Webhook] Skipping unsupported event: ${event_type}`);
         return res.status(200).json({
@@ -43,68 +118,293 @@ export function handleKaneoWebhook(app: App) {
         });
       }
 
-      if (!assignee_email) {
-        log.info("[Webhook] Task is unassigned. Skipping notification.");
-        return res.status(200).json({
-          success: true,
-          message: "Task is unassigned, notification skipped.",
-        });
-      }
+      // Helper function to resolve Slack ID from email
+      const getSlackIdsForEmails = async (
+        emails: string[],
+      ): Promise<string[]> => {
+        const slackIds: string[] = [];
+        for (const email of emails) {
+          if (!email) continue;
+          try {
+            const dbResult = await pool.query(
+              'SELECT slack_id FROM "slack-integration".user_mapping WHERE email = $1',
+              [email.toLowerCase()],
+            );
+            if (dbResult.rows.length > 0) {
+              slackIds.push(dbResult.rows[0].slack_id);
+            } else {
+              const slackId = await getSlackIdByEmail(email, app);
+              if (slackId) {
+                slackIds.push(slackId);
+                await pool.query(
+                  'INSERT INTO "slack-integration".user_mapping (email, slack_id) VALUES ($1, $2) ON CONFLICT (email) DO UPDATE SET slack_id = EXCLUDED.slack_id',
+                  [email.toLowerCase(), slackId],
+                );
+              }
+            }
+          } catch (err) {
+            log.error(
+              `[Webhook] Error resolving Slack ID for email ${email}:`,
+              err,
+            );
+          }
+        }
+        return slackIds;
+      };
 
-      log.info(`[Database] Looking up mapping for email: ${assignee_email}`);
-      const dbResult = await pool.query(
-        'SELECT slack_id FROM "slack-integration".user_mapping WHERE email = $1',
-        [assignee_email.toLowerCase()],
-      );
-
-      let slackId = "";
-
-      if (dbResult.rows.length > 0) {
-        slackId = dbResult.rows[0].slack_id;
-        log.info(`[Database] [HIT] Found existing Slack ID: ${slackId}`);
-      } else {
+      // 1. Daily Digest Event
+      if (event_type === "daily_digest") {
         log.info(
-          "[Database] [MISS] Email not mapped in DB. Looking up via Slack API...",
+          `[Webhook] Processing daily digest for project ${project_name}...`,
         );
-        const foundSlackId = await getSlackIdByEmail(assignee_email, app);
-
-        if (!foundSlackId) {
-          log.warn(
-            `[Webhook] Unable to map email '${assignee_email}' to any Slack ID.`,
-          );
-          return res.status(404).json({
+        if (!webhook_url) {
+          return res.status(400).json({
             success: false,
-            error: `Email '${assignee_email}' does not match any Slack account in the Workspace.`,
+            error: "webhook_url is required for daily_digest event",
           });
         }
 
-        slackId = foundSlackId;
-        log.info(
-          `[Database] Saving new mapping: ${assignee_email} -> ${slackId}`,
-        );
-        await pool.query(
-          'INSERT INTO "slack-integration".user_mapping (email, slack_id) VALUES ($1, $2) ON CONFLICT (email) DO UPDATE SET slack_id = EXCLUDED.slack_id',
-          [assignee_email, slackId],
-        );
-        log.info("[Database] Mapping saved successfully!");
-      }
-
-      const isSent = await sendTaskNotification(slackId, normalized, app);
-
-      if (isSent) {
-        return res.status(200).json({
-          success: true,
-          message: "Notification message sent successfully via Slack Bot.",
-          data: {
-            email: assignee_email,
-            slack_id: slackId,
-            task_id: task_id,
+        const blocks: any[] = [
+          {
+            type: "header",
+            text: {
+              type: "plain_text",
+              text: `📋 Daily Digest - Sprint: ${sprint_name}`,
+              emoji: true,
+            },
           },
+          {
+            type: "section",
+            text: {
+              type: "mrkdwn",
+              text: `Dưới đây là danh sách các task đang hoạt động trong dự án *${project_name}* (${project_slug}).`,
+            },
+          },
+          {
+            type: "divider",
+          },
+        ];
+
+        if (tasks.length === 0) {
+          blocks.push({
+            type: "section",
+            text: {
+              type: "mrkdwn",
+              text: "_Không có task nào đang hoạt động trong sprint này._",
+            },
+          });
+        } else {
+          const statusEmojiMap: Record<string, string> = {
+            "to-do": "🔵",
+            "in-progress": "🟡",
+            done: "🟢",
+            backlog: "⚪",
+          };
+          const statusMap: Record<string, string> = {
+            "to-do": "To Do",
+            "in-progress": "In Progress",
+            done: "Done",
+            backlog: "Backlog",
+          };
+
+          for (const t of tasks) {
+            const statusEmoji = statusEmojiMap[t.status.toLowerCase()] || "🔵";
+            const displayStatus = statusMap[t.status.toLowerCase()] || t.status;
+            const priorityEmojiMap: Record<string, string> = {
+              "no-priority": "⚪",
+              low: "🟢",
+              medium: "🟡",
+              high: "🟠",
+              urgent: "🔴",
+            };
+            const priorityEmoji =
+              priorityEmojiMap[t.priority.toLowerCase()] || "⚪";
+
+            blocks.push({
+              type: "section",
+              text: {
+                type: "mrkdwn",
+                text: `${statusEmoji} *<${t.task_url}|[${project_slug}-${t.number}]> ${t.title}*\n• Status: \`${displayStatus}\`  • Priority: ${priorityEmoji} \`${t.priority}\`  • Assignee: *${t.assigneeName}*`,
+              },
+            });
+          }
+        }
+
+        const success = await sendSlackWebhook(webhook_url, {
+          text: `📋 Daily Digest - Sprint: ${sprint_name}`,
+          blocks,
+        });
+
+        return res.status(200).json({
+          success,
+          message: success
+            ? "Daily digest webhook sent successfully"
+            : "Failed to send daily digest webhook",
         });
       }
-      return res.status(500).json({
-        success: false,
-        error: "Failed to send Slack message despite finding Slack ID.",
+
+      // Resolve actor Slack tag
+      let actorSlackTag = actor_name || "Hệ thống";
+      if (actor_email) {
+        const [actorSlackId] = await getSlackIdsForEmails([actor_email]);
+        if (actorSlackId) {
+          actorSlackTag = `<@${actorSlackId}>`;
+        }
+      }
+
+      // 2. Assignee Changed (Gán việc)
+      if (
+        event_type === "task.assignee_changed" ||
+        event_type === "task_assigned"
+      ) {
+        if (assignee_email) {
+          // BR-04: Tránh tự tương tác
+          if (assignee_email.toLowerCase() === actor_email?.toLowerCase()) {
+            log.info(
+              "[Webhook] Actor and Assignee are the same. Skipping self-notification.",
+            );
+            return res.status(200).json({
+              success: true,
+              message: "Self-assignment skipped.",
+            });
+          }
+
+          const [slackId] = await getSlackIdsForEmails([assignee_email]);
+          if (slackId) {
+            const text = `Bạn vừa được gán vào: *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* bởi *${actor_name || "Hệ thống"}*.`;
+            await sendSlackDM(slackId, text, app);
+            return res
+              .status(200)
+              .json({ success: true, message: "Assignee DM sent" });
+          }
+        }
+      }
+
+      // 3. Status Changed (Đổi trạng thái)
+      if (event_type === "task.status_changed") {
+        const recipientEmails = new Set<string>();
+        if (assignee_email) recipientEmails.add(assignee_email.toLowerCase());
+        for (const email of followers_emails) {
+          if (email) recipientEmails.add(email.toLowerCase());
+        }
+        // BR-04: Tránh tự tương tác
+        if (actor_email) {
+          recipientEmails.delete(actor_email.toLowerCase());
+        }
+
+        if (recipientEmails.size > 0) {
+          const slackIds = await getSlackIdsForEmails([...recipientEmails]);
+          const text = `Cập nhật trạng thái: Người dùng *${actor_name || "Hệ thống"}* đã chuyển trạng thái ticket *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* từ *${oldStatus || "Không rõ"}* sang *${newStatus || status}*.`;
+          for (const slackId of slackIds) {
+            await sendSlackDM(slackId, text, app);
+          }
+          return res.status(200).json({
+            success: true,
+            message: `Status change DMs sent to ${slackIds.length} users`,
+          });
+        }
+      }
+
+      // 4. Comment Created (Nhắc tên / Bình luận thường)
+      if (event_type === "task.comment_created") {
+        const mentionEmails = mentions.map((m: any) => m.email).filter(Boolean);
+        const mentionSlackIds = await getSlackIdsForEmails(mentionEmails);
+
+        const formattedComment = await formatCommentMentions(comment);
+
+        // Send mention DMs
+        for (const slackId of mentionSlackIds) {
+          const text = `💬 ${actorSlackTag} đã nhắc tên bạn trong một bình luận tại ticket *<${task_url}|[${project_slug}-${task_number}] ${task_name}>*:\n"${formattedComment}"`;
+          await sendSlackDM(slackId, text, app);
+        }
+
+        // Send standard comment DMs to followers and assignee
+        const otherEmails = new Set<string>();
+        if (assignee_email) otherEmails.add(assignee_email.toLowerCase());
+        for (const email of followers_emails) {
+          if (email) otherEmails.add(email.toLowerCase());
+        }
+        // Exclude actor and mentioned users (BR-04, avoid duplicate messages)
+        if (actor_email) otherEmails.delete(actor_email.toLowerCase());
+        for (const email of mentionEmails) {
+          if (email) otherEmails.delete(email.toLowerCase());
+        }
+
+        if (otherEmails.size > 0) {
+          const otherSlackIds = await getSlackIdsForEmails([...otherEmails]);
+          const text = `💬 Có bình luận mới tại ticket bạn đang theo dõi/xử lý *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* từ *${actor_name || "Hệ thống"}*:\n"${formattedComment}"`;
+          for (const slackId of otherSlackIds) {
+            await sendSlackDM(slackId, text, app);
+          }
+        }
+
+        return res
+          .status(200)
+          .json({ success: true, message: "Comment notifications sent" });
+      }
+
+      // 5. Due Date Reminder (Nhắc nhở hạn chót)
+      if (event_type === "task.due_date_reminder") {
+        if (assignee_email) {
+          const [slackId] = await getSlackIdsForEmails([assignee_email]);
+          if (slackId) {
+            const formattedDueDate = due_date
+              ? new Date(due_date).toLocaleDateString("vi-VN")
+              : "chưa xác định";
+            const text = `⚠️ *[Nhắc nhở hạn chót]* Ticket của bạn *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* sắp đến hạn vào ngày *${formattedDueDate}*. Vui lòng cập nhật tiến độ công việc.`;
+            await sendSlackDM(slackId, text, app);
+            return res
+              .status(200)
+              .json({ success: true, message: "Due date reminder sent" });
+          }
+        }
+      }
+
+      // 6. Overdue Warning (Cảnh báo quá hạn)
+      if (event_type === "task.overdue_warning") {
+        const overdueRecipients = new Set<string>();
+        if (assignee_email) overdueRecipients.add(assignee_email);
+        for (const email of followers_emails) {
+          overdueRecipients.add(email);
+        }
+
+        if (overdueRecipients.size > 0) {
+          const slackIds = await getSlackIdsForEmails([...overdueRecipients]);
+          const text = `🚨 *[Cảnh báo quá hạn]* *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* đã quá hạn ngày nhưng chưa được hoàn thành.`;
+          for (const slackId of slackIds) {
+            await sendSlackDM(slackId, text, app);
+          }
+          return res
+            .status(200)
+            .json({ success: true, message: "Overdue warnings sent" });
+        }
+      }
+
+      // Fallback: Default assignee card if none of above matches
+      if (assignee_email) {
+        // BR-04: Tránh tự tương tác
+        if (assignee_email.toLowerCase() === actor_email?.toLowerCase()) {
+          log.info(
+            `[Webhook] Actor and Assignee are the same for event ${event_type}. Skipping self-notification.`,
+          );
+          return res.status(200).json({
+            success: true,
+            message: "Self-assignment skipped.",
+          });
+        }
+
+        const [slackId] = await getSlackIdsForEmails([assignee_email]);
+        if (slackId) {
+          await sendTaskNotification(slackId, normalized, app);
+          return res
+            .status(200)
+            .json({ success: true, message: "Default assignee card sent" });
+        }
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "No notification sent (no assignee or followers matched).",
       });
     } catch (error: any) {
       log.error(

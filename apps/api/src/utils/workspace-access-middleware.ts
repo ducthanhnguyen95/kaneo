@@ -55,16 +55,21 @@ export function workspaceAccessMiddleware(
       } else if (source.type === "body") {
         const body = await readJsonObjectBody(c);
         workspaceId =
-          typeof body[source.key] === "string" ? body[source.key] : null;
+          typeof body[source.key] === "string"
+            ? (body[source.key] as string)
+            : null;
       } else if (source.type === "param") {
         workspaceId = c.req.param(source.key) || null;
       } else if (source.type === "lookup") {
         const body = await readJsonObjectBody(c);
         const idFromBody =
-          typeof body[source.idKey] === "string" ? body[source.idKey] : null;
-        const id =
-          c.req.param(source.idKey) || c.req.query(source.idKey) || idFromBody;
-        if (id) {
+          typeof body[source.idKey] === "string"
+            ? (body[source.idKey] as string)
+            : null;
+        const idParam = c.req.param(source.idKey);
+        const idQuery = c.req.query(source.idKey);
+        const id = idParam || idQuery || idFromBody;
+        if (typeof id === "string" && id) {
           workspaceId = await lookupWorkspaceId(source.resource, id);
         }
       }

@@ -23,6 +23,36 @@ export const kaneoWebhookSchema = z
     description: z.string().nullable().optional(),
     type: z.string().optional(),
     labels: z.array(z.string()).optional(),
+    actor_email: z.string().nullable().optional(),
+    actor_name: z.string().nullable().optional(),
+    followers_emails: z.array(z.string()).optional(),
+    comment: z.string().nullable().optional(),
+    mentions: z
+      .array(
+        z.object({
+          email: z.string(),
+          name: z.string(),
+        }),
+      )
+      .optional(),
+    oldStatus: z.string().nullable().optional(),
+    newStatus: z.string().nullable().optional(),
+    sprint_name: z.string().optional(),
+    webhook_url: z.string().optional(),
+    tasks: z
+      .array(
+        z.object({
+          id: z.string(),
+          title: z.string(),
+          number: z.union([z.string(), z.number()]).nullable().optional(),
+          status: z.string(),
+          priority: z.string(),
+          assigneeName: z.string(),
+          updatedAt: z.string(),
+          task_url: z.string(),
+        }),
+      )
+      .optional(),
     task: z
       .object({
         event: z.string().optional(),
@@ -50,6 +80,11 @@ export const kaneoWebhookSchema = z
   })
   .refine(
     (data) => {
+      const event = data.event_type || data.event || data.task?.event;
+      if (event === "daily_digest") {
+        return !!(data.project_name || data.project_slug);
+      }
+
       const taskId =
         data.task_id || data.taskId || data.task?.id || data.task?.task_id;
       const taskName =
@@ -100,14 +135,14 @@ export function normalizeWebhookPayload(data: KaneoWebhookPayload) {
 
   return {
     event_type,
-    task_id: String(task_id),
-    task_name: String(task_name),
-    task_url: String(task_url),
+    task_id: task_id ? String(task_id) : "",
+    task_name: task_name ? String(task_name) : "",
+    task_url: task_url ? String(task_url) : "",
     assignee_email: assignee_email ? String(assignee_email).trim() : null,
     assignee_name,
     project_name,
     project_slug,
-    task_number: String(task_number),
+    task_number: task_number ? String(task_number) : "",
     status,
     priority,
     start_date,
@@ -115,5 +150,15 @@ export function normalizeWebhookPayload(data: KaneoWebhookPayload) {
     description,
     type,
     labels,
+    actor_email: data.actor_email || null,
+    actor_name: data.actor_name || null,
+    followers_emails: data.followers_emails || [],
+    comment: data.comment || null,
+    mentions: data.mentions || [],
+    oldStatus: data.oldStatus || null,
+    newStatus: data.newStatus || null,
+    sprint_name: data.sprint_name || "",
+    webhook_url: data.webhook_url || "",
+    tasks: data.tasks || [],
   };
 }

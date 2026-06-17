@@ -18,6 +18,7 @@ import {
   projectTable,
   sessionTable,
   sprintTable,
+  taskFollowerTable,
   taskRelationTable,
   taskReminderSentTable,
   taskTable,
@@ -50,6 +51,7 @@ export const userTableRelations = relations(userTable, ({ many, one }) => ({
   notificationWorkspaceRules: many(userNotificationWorkspaceRuleTable),
   sentInvitations: many(invitationTable),
   apikeys: many(apikeyTable),
+  followedTasks: many(taskFollowerTable),
 }));
 
 export const sessionTableRelations = relations(sessionTable, ({ one }) => ({
@@ -173,6 +175,11 @@ export const taskTableRelations = relations(taskTable, ({ one, many }) => ({
   sourceRelations: many(taskRelationTable, { relationName: "sourceTask" }),
   targetRelations: many(taskRelationTable, { relationName: "targetTask" }),
   remindersSent: many(taskReminderSentTable),
+  reporter: one(userTable, {
+    fields: [taskTable.reporterId],
+    references: [userTable.id],
+  }),
+  followers: many(taskFollowerTable),
 }));
 
 export const timeEntryTableRelations = relations(timeEntryTable, ({ one }) => ({
@@ -443,3 +450,17 @@ export const commentTableRelations = relations(commentTable, ({ one }) => ({
     references: [userTable.id],
   }),
 }));
+
+export const taskFollowerTableRelations = relations(
+  taskFollowerTable,
+  ({ one }) => ({
+    task: one(taskTable, {
+      fields: [taskFollowerTable.taskId],
+      references: [taskTable.id],
+    }),
+    user: one(userTable, {
+      fields: [taskFollowerTable.userId],
+      references: [userTable.id],
+    }),
+  }),
+);

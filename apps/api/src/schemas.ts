@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { VALID_TASK_TYPES } from "./task/validate-task-fields";
 
 export const labelSchema = v.object({
   id: v.string(),
@@ -52,6 +53,28 @@ export const taskSchema = v.object({
   startDate: v.optional(v.date()),
   dueDate: v.optional(v.date()),
   createdAt: v.date(),
+  type: v.picklist(VALID_TASK_TYPES),
+  reporterId: v.optional(v.nullable(v.string())),
+  reporter: v.optional(
+    v.nullable(
+      v.object({
+        id: v.string(),
+        name: v.string(),
+        email: v.string(),
+        image: v.nullable(v.string()),
+      }),
+    ),
+  ),
+  followers: v.optional(
+    v.array(
+      v.object({
+        id: v.string(),
+        name: v.string(),
+        email: v.string(),
+        image: v.nullable(v.string()),
+      }),
+    ),
+  ),
 });
 
 export const activitySchema = v.object({

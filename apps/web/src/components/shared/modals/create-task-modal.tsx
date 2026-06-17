@@ -112,6 +112,7 @@ function normalizeTask(
     assigneeImage: task.assigneeImage ?? null,
     labels: task.labels ?? [],
     externalLinks: task.externalLinks ?? [],
+    type: task.type ?? "task",
   };
 }
 

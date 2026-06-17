@@ -1,12 +1,20 @@
 import { and, eq, max } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { columnTable, taskTable, userTable } from "../../database/schema";
+import {
+  columnTable,
+  labelTable,
+  projectTable,
+  taskFollowerTable,
+  taskTable,
+  userTable,
+} from "../../database/schema";
 import { publishEvent } from "../../events";
 import { sendToTaskBot } from "../../utils/task-bot-client";
 import {
   assertValidTaskHierarchy,
   assertValidTaskStatus,
+  type TaskType,
 } from "../validate-task-fields";
 import getNextTaskNumber from "./get-next-task-number";
 
@@ -22,6 +30,7 @@ async function createTask({
   priority,
   type = "task",
   parentId,
+  labelIds,
 }: {
   projectId: string;
   currentUserId: string;
@@ -34,6 +43,7 @@ async function createTask({
   priority?: string;
   type?: string;
   parentId?: string | null;
+  labelIds?: string[];
 }) {
   const resolvedStatus = status || "to-do";
   const resolvedPriority = priority || "no-priority";
@@ -84,6 +94,7 @@ async function createTask({
         .values({
           projectId,
           userId: userId || null,
+          reporterId: currentUserId,
           title: title || "",
           status: resolvedStatus,
           columnId: column?.id ?? null,
@@ -117,6 +128,50 @@ async function createTask({
     });
   }
 
+  // Tự động thêm người tạo làm follower cho task (BR-01, BR-03)
+  await db
+    .insert(taskFollowerTable)
+    .values({
+      taskId: createdTask.id,
+      userId: currentUserId,
+    })
+    .catch((err) => {
+      console.error("Lỗi khi tự động thêm follower cho task:", err);
+    });
+
+  // Gán nhãn dán cho task mới tạo (TASK-02)
+  if (labelIds && labelIds.length > 0) {
+    const [project] = await db
+      .select({ workspaceId: projectTable.workspaceId })
+      .from(projectTable)
+      .where(eq(projectTable.id, projectId))
+      .limit(1);
+
+    if (project) {
+      for (const labelId of labelIds) {
+        const label = await db.query.labelTable.findFirst({
+          where: eq(labelTable.id, labelId),
+        });
+        if (label && label.workspaceId === project.workspaceId) {
+          await db
+            .insert(labelTable)
+            .values({
+              name: label.name,
+              color: label.color,
+              taskId: createdTask.id,
+              workspaceId: label.workspaceId,
+            })
+            .onConflictDoNothing({
+              target: [labelTable.taskId, labelTable.name],
+            })
+            .catch((err) => {
+              console.error("Lỗi khi gán nhãn dán cho task:", err);
+            });
+        }
+      }
+    }
+  }
+
   await publishEvent("task.created", {
     ...createdTask,
     taskId: createdTask.id,
@@ -126,12 +181,16 @@ async function createTask({
     content: null,
   });
 
-  sendToTaskBot("task.created", createdTask).catch((err) => {
+  sendToTaskBot("task.created", {
+    ...createdTask,
+    currentUserId,
+  }).catch((err) => {
     console.error("Lỗi khi gửi thông báo tới task-bot:", err);
   });
 
   return {
     ...createdTask,
+    type: createdTask.type as TaskType,
     assigneeName: assignee?.name,
     ...(standaloneWarning ? { warning: standaloneWarning } : {}),
   };

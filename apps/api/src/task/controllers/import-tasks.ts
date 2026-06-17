@@ -1,7 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { columnTable, projectTable, taskTable } from "../../database/schema";
+import {
+  columnTable,
+  projectTable,
+  taskFollowerTable,
+  taskTable,
+} from "../../database/schema";
 import { publishEvent } from "../../events";
 import {
   coercePriority,
@@ -63,6 +68,7 @@ async function importTasks(
         .values({
           projectId,
           userId: taskData.userId || null,
+          reporterId: currentUserId || null,
           title: taskData.title,
           status,
           columnId: column?.id ?? null,
@@ -75,6 +81,18 @@ async function importTasks(
         .returning();
 
       if (createdTask) {
+        if (currentUserId) {
+          await db
+            .insert(taskFollowerTable)
+            .values({
+              taskId: createdTask.id,
+              userId: currentUserId,
+            })
+            .catch((err) => {
+              console.error("Lỗi khi thêm follower khi import task:", err);
+            });
+        }
+
         await publishEvent("task.created", {
           ...createdTask,
           taskId: createdTask.id,

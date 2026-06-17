@@ -32,6 +32,7 @@ describe("useTaskFiltersWithLabelsSupport", () => {
       columns: [
         {
           id: "todo",
+          slug: "todo",
           name: "Todo",
           isFinal: false,
           tasks: [
@@ -60,6 +61,7 @@ describe("useTaskFiltersWithLabelsSupport", () => {
                 },
               ],
               externalLinks: [],
+              type: "task" as const,
             },
             {
               id: "task-2",
@@ -80,6 +82,7 @@ describe("useTaskFiltersWithLabelsSupport", () => {
               projectId: "project-1",
               labels: [],
               externalLinks: [],
+              type: "task" as const,
             },
           ],
         },

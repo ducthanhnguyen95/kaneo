@@ -232,6 +232,7 @@ export default function TaskRelations({
     assigneeName: item.task.assigneeName,
     assigneeImage: "",
     projectId: item.task.projectId,
+    type: "task",
   });
 
   const totalCount = nonSubtaskRelations.length;

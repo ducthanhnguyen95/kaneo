@@ -267,6 +267,13 @@
 			"when": 1781429203370,
 			"tag": "0037_amused_squirrel_girl",
 			"breakpoints": true
+		},
+		{
+			"idx": 38,
+			"version": "7",
+			"when": 1781578794403,
+			"tag": "0038_graceful_gamora",
+			"breakpoints": true
 		}
 	]
 }

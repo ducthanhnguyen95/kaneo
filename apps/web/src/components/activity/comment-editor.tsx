@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
+import Mention from "@tiptap/extension-mention";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Table } from "@tiptap/extension-table";
 import TableCell from "@tiptap/extension-table-cell";
@@ -10,7 +11,7 @@ import TaskList from "@tiptap/extension-task-list";
 import { Markdown } from "@tiptap/markdown";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, ReactRenderer, useEditor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import {
@@ -27,9 +28,18 @@ import {
   UnderlineIcon,
 } from "lucide-react";
 import type { MouseEvent as ReactMouseEvent } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { bundledLanguages, type Highlighter } from "shiki";
+import tippy from "tippy.js";
 import { AttachmentCard } from "@/components/task/extensions/attachment-card";
 import { EmbedBlock } from "@/components/task/extensions/embed-block";
 import { KaneoIssueLink } from "@/components/task/extensions/kaneo-issue-link";
@@ -38,6 +48,7 @@ import {
   ShikiCodeBlock,
 } from "@/components/task/extensions/shiki-code-block";
 import { TaskItemWithCheckbox } from "@/components/task/extensions/task-item-with-checkbox";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -49,6 +60,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/menu";
+import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
+import { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
 import { cn } from "@/lib/cn";
 import { parseTaskListMarkdownToNodes } from "@/lib/editor-task-list-paste";
 import {
@@ -154,6 +167,244 @@ type EmbedComposerState = {
   range?: SlashRange;
 };
 
+function removeVietnameseTones(str: string): string {
+  return str
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D");
+}
+
+const CustomMention = Mention.extend({
+  parseHTML() {
+    return [
+      {
+        tag: "mention",
+        getAttrs: (element) => {
+          const id = (element as HTMLElement).getAttribute("id");
+          const label = (element as HTMLElement).textContent?.replace(/^@/, "");
+          return { id, label };
+        },
+      },
+      {
+        tag: "span[data-type='mention']",
+        getAttrs: (element) => {
+          const id = (element as HTMLElement).getAttribute("data-id");
+          const label =
+            (element as HTMLElement).getAttribute("data-label") ||
+            (element as HTMLElement).textContent?.replace(/^@/, "");
+          return { id, label };
+        },
+      },
+    ];
+  },
+  renderHTML({ node }) {
+    return [
+      "mention",
+      {
+        id: node.attrs.id,
+      },
+      `@${node.attrs.label || ""}`,
+    ];
+  },
+  renderMarkdown(node: any) {
+    return `<mention id="${node.attrs.id}">@${node.attrs.label}</mention>`;
+  },
+});
+
+type MentionItem = {
+  id: string;
+  name: string;
+  email: string;
+  image?: string;
+  username: string;
+};
+
+type MentionListProps = {
+  items: MentionItem[];
+  command: (item: { id: string; label: string }) => void;
+};
+
+const MentionList = forwardRef<any, MentionListProps>((props, ref) => {
+  const [selectedIndex, setSelectedIndex] = useState(0);
+
+  const selectItem = (index: number) => {
+    const item = props.items[index];
+    if (item) {
+      props.command({ id: item.id, label: item.name });
+    }
+  };
+
+  const upHandler = () => {
+    setSelectedIndex(
+      (selectedIndex + props.items.length - 1) % props.items.length,
+    );
+  };
+
+  const downHandler = () => {
+    setSelectedIndex((selectedIndex + 1) % props.items.length);
+  };
+
+  const enterHandler = () => {
+    selectItem(selectedIndex);
+  };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Reset selected index when items change
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [props.items]);
+
+  useImperativeHandle(ref, () => ({
+    onKeyDown: (xProps: { event: KeyboardEvent }) => {
+      if (xProps.event.key === "ArrowUp") {
+        upHandler();
+        return true;
+      }
+      if (xProps.event.key === "ArrowDown") {
+        downHandler();
+        return true;
+      }
+      if (xProps.event.key === "Enter") {
+        enterHandler();
+        return true;
+      }
+      return false;
+    },
+  }));
+
+  if (props.items.length === 0) {
+    return (
+      <div className="flex items-center justify-center p-2 text-xs text-muted-foreground bg-popover border border-border rounded-md shadow-md">
+        No result.
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col max-h-[200px] w-56 overflow-y-auto p-1 bg-popover border border-border rounded-md shadow-md z-150">
+      {props.items.map((item, index) => (
+        <button
+          key={item.id}
+          type="button"
+          onClick={() => selectItem(index)}
+          className={`flex items-center gap-2 w-full text-left px-2 py-1.5 rounded-sm text-xs transition-colors ${
+            index === selectedIndex
+              ? "bg-blue-50 text-blue-900 dark:bg-blue-950/30 dark:text-blue-200"
+              : "text-foreground hover:bg-accent hover:text-accent-foreground"
+          }`}
+        >
+          <Avatar className="h-6 w-6">
+            <AvatarImage src={item.image ?? ""} alt={item.name} />
+            <AvatarFallback className="text-[10px] font-medium border border-border/30">
+              {item.name?.charAt(0).toUpperCase()}
+            </AvatarFallback>
+          </Avatar>
+          <div className="flex flex-col min-w-0">
+            <span className="font-semibold truncate">{item.name}</span>
+            <span className="text-[10px] text-muted-foreground truncate">
+              @{item.username}
+            </span>
+          </div>
+        </button>
+      ))}
+    </div>
+  );
+});
+MentionList.displayName = "MentionList";
+
+const createSuggestionConfig = (
+  workspaceUsersRef: React.MutableRefObject<any>,
+) => ({
+  char: "@",
+  items: ({ query }: { query: string }) => {
+    const members = workspaceUsersRef.current?.members || [];
+    const normalizedQuery = removeVietnameseTones(query.toLowerCase());
+    const filtered = members.filter((member: any) => {
+      const name = member.user?.name || "";
+      const email = member.user?.email || "";
+      const username = email.split("@")[0] || "";
+
+      const nameNoTone = removeVietnameseTones(name.toLowerCase());
+      const emailNoTone = removeVietnameseTones(email.toLowerCase());
+      const usernameNoTone = removeVietnameseTones(username.toLowerCase());
+
+      return (
+        nameNoTone.includes(normalizedQuery) ||
+        emailNoTone.includes(normalizedQuery) ||
+        usernameNoTone.includes(normalizedQuery)
+      );
+    });
+
+    return filtered.slice(0, 5).map((member: any) => {
+      const name = member.user?.name || member.userId;
+      const email = member.user?.email || "";
+      const username =
+        email.split("@")[0] || name.toLowerCase().replace(/\s+/g, "");
+      return {
+        id: member.userId,
+        name,
+        email,
+        image: member.user?.image,
+        username,
+      };
+    });
+  },
+  render: () => {
+    let component: any;
+    let popup: any;
+
+    return {
+      onStart: (props: any) => {
+        component = new ReactRenderer(MentionList, {
+          props,
+          editor: props.editor,
+        });
+
+        if (!props.clientRect) {
+          return;
+        }
+
+        popup = tippy("body", {
+          getReferenceClientRect: props.clientRect,
+          appendTo: () => document.body,
+          content: component.element,
+          showOnCreate: true,
+          interactive: true,
+          trigger: "manual",
+          placement: "bottom-start",
+          theme: "mention",
+        });
+      },
+
+      onUpdate(props: any) {
+        component.updateProps(props);
+
+        if (!props.clientRect) {
+          return;
+        }
+
+        popup[0].setProps({
+          getReferenceClientRect: props.clientRect,
+        });
+      },
+
+      onKeyDown(props: any) {
+        if (props.event.key === "Escape") {
+          popup[0].hide();
+          return true;
+        }
+
+        return component.ref?.onKeyDown(props);
+      },
+
+      onExit() {
+        popup[0].destroy();
+        component.destroy();
+      },
+    };
+  },
+});
+
 export default function CommentEditor({
   value,
   onChange,
@@ -175,6 +426,14 @@ export default function CommentEditor({
   onAttachActionChange,
 }: CommentEditorProps) {
   const { t } = useTranslation();
+  const { data: activeWorkspace } = useActiveWorkspace();
+  const { data: workspaceUsers } = useGetActiveWorkspaceUsers(
+    activeWorkspace?.id ?? "",
+  );
+  const workspaceUsersRef = useRef<any>(null);
+  useEffect(() => {
+    workspaceUsersRef.current = workspaceUsers;
+  }, [workspaceUsers]);
   const resolvedPlaceholder =
     placeholder ?? t("activity:comment.leavePlaceholder");
   const editorShellRef = useRef<HTMLDivElement | null>(null);
@@ -599,6 +858,12 @@ export default function CommentEditor({
         AttachmentCard,
         KaneoIssueLink,
         TaskList,
+        CustomMention.configure({
+          HTMLAttributes: {
+            class: "mention",
+          },
+          suggestion: createSuggestionConfig(workspaceUsersRef),
+        }),
         Image.configure({
           HTMLAttributes: {
             class: "kaneo-editor-image",

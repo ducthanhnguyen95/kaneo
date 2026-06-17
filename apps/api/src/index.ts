@@ -120,7 +120,7 @@ function buildContentDisposition(filename: string) {
       .normalize("NFKD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[\\/]/g, "-")
-      .replace(/[^\x20-\u7E]+/g, "_")
+      .replace(/[^\x20-\u007E]+/g, "_")
       .replace(/\s+/g, " ")
       .trim() || "file";
   const encodedFilename = encodeURIComponent(safeFilename).replace(
@@ -611,6 +611,7 @@ export function createApp() {
     workflowRuleApi,
     workspaceApi,
     oauthApi,
+    integrationApi,
   };
 }
 
@@ -719,6 +720,7 @@ const {
   workflowRuleApi,
   workspaceApi,
   oauthApi,
+  integrationApi,
 } = createdApp;
 
 const isMainModule =
@@ -758,6 +760,7 @@ export type AppType =
   | typeof workspaceApi
   | typeof publicProjectApi
   | typeof invitationPublicApi
-  | typeof oauthApi;
+  | typeof oauthApi
+  | typeof integrationApi;
 
 export default app;

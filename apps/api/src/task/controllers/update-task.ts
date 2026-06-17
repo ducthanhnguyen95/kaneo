@@ -6,6 +6,7 @@ import { publishEvent } from "../../events";
 import {
   assertValidTaskHierarchy,
   assertValidTaskStatus,
+  type TaskType,
 } from "../validate-task-fields";
 
 async function updateTask(
@@ -97,7 +98,10 @@ async function updateTask(
     userId: currentUserId,
   });
 
-  return updatedTask;
+  return {
+    ...updatedTask,
+    type: updatedTask.type as TaskType,
+  };
 }
 
 export default updateTask;

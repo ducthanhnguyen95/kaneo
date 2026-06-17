@@ -1,8 +1,12 @@
+import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import db from "../database";
+import { taskTable, userTable } from "../database/schema";
 import { subscribeToEvent } from "../events";
 import { notificationSchema } from "../schemas";
+import { sendToTaskBot } from "../utils/task-bot-client";
 import clearNotifications from "./controllers/clear-notifications";
 import createNotification from "./controllers/create-notification";
 import getNotifications from "./controllers/get-notifications";
@@ -215,6 +219,24 @@ subscribeToEvent<{
       resourceType: "task",
     });
   }
+
+  try {
+    const [task] = await db
+      .select()
+      .from(taskTable)
+      .where(eq(taskTable.id, data.taskId))
+      .limit(1);
+    if (task) {
+      await sendToTaskBot("task.status_changed", {
+        ...task,
+        oldStatus: data.oldStatus,
+        newStatus: data.newStatus,
+        currentUserId: data.userId,
+      });
+    }
+  } catch (err) {
+    console.error("Lỗi khi gửi webhook task.status_changed:", err);
+  }
 });
 
 subscribeToEvent<{
@@ -236,6 +258,22 @@ subscribeToEvent<{
       resourceType: "task",
     });
   }
+
+  try {
+    const [task] = await db
+      .select()
+      .from(taskTable)
+      .where(eq(taskTable.id, data.taskId))
+      .limit(1);
+    if (task) {
+      await sendToTaskBot("task.assignee_changed", {
+        ...task,
+        currentUserId: data.userId,
+      });
+    }
+  } catch (err) {
+    console.error("Lỗi khi gửi webhook task.assignee_changed:", err);
+  }
 });
 
 subscribeToEvent<{
@@ -255,6 +293,46 @@ subscribeToEvent<{
       resourceId: data.taskId,
       resourceType: "task",
     });
+  }
+});
+
+subscribeToEvent<{
+  id: string;
+  taskId: string;
+  userId: string;
+  content: string;
+  comment: string;
+  projectId: string;
+}>("task.comment_created", async (data) => {
+  try {
+    const matches = [...data.content.matchAll(/<mention id="([^"]+)">/g)];
+    const mentionUserIds = [...new Set(matches.map((m) => m[1]))];
+
+    let mentions: Array<{ email: string; name: string }> = [];
+    if (mentionUserIds.length > 0) {
+      const users = await db
+        .select({ email: userTable.email, name: userTable.name })
+        .from(userTable)
+        .where(inArray(userTable.id, mentionUserIds));
+      mentions = users;
+    }
+
+    const [task] = await db
+      .select()
+      .from(taskTable)
+      .where(eq(taskTable.id, data.taskId))
+      .limit(1);
+
+    if (task) {
+      await sendToTaskBot("task.comment_created", {
+        ...task,
+        comment: data.content,
+        mentions,
+        currentUserId: data.userId,
+      });
+    }
+  } catch (err) {
+    console.error("Lỗi khi gửi webhook task.comment_created:", err);
   }
 });
 
