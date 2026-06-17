@@ -1679,7 +1679,10 @@
 		"actions": {
 			"archive": "Archive",
 			"markAsPlanned": "Mark as planned",
-			"delete": "Delete..."
+			"delete": "Delete...",
+			"duplicate": "Duplicate",
+			"duplicateSuccess": "Ticket duplicated",
+			"duplicateError": "Failed to duplicate ticket"
 		},
 		"bulk": {
 			"selectedCount": "{{count}} selected",

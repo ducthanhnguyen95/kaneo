@@ -21,6 +21,7 @@ import { workspaceAccess } from "../utils/workspace-access-middleware";
 import bulkUpdateTasks from "./controllers/bulk-update-tasks";
 import createTask from "./controllers/create-task";
 import deleteTask from "./controllers/delete-task";
+import duplicateTask from "./controllers/duplicate-task";
 import exportTasks from "./controllers/export-tasks";
 import getEpics from "./controllers/get-epics";
 import getMyTasks from "./controllers/get-my-tasks";
@@ -289,6 +290,32 @@ const task = new Hono<{
         type,
         parentId,
       });
+
+      return c.json(task);
+    },
+  )
+  .post(
+    "/:id/duplicate",
+    describeRoute({
+      operationId: "duplicateTask",
+      tags: ["Tasks"],
+      description: "Duplicate an existing task into a new clone",
+      responses: {
+        200: {
+          description: "Task duplicated successfully",
+          content: {
+            "application/json": { schema: resolver(taskSchema) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    workspaceAccess.fromTask(),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const currentUserId = c.get("userId");
+
+      const task = await duplicateTask({ taskId: id, currentUserId });
 
       return c.json(task);
     },
