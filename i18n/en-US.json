@@ -1303,6 +1303,12 @@
 			"subtaskOf": "Subtask of",
 			"activity": "Activity",
 			"noActivity": "No activity found",
+			"noComments": "No comments yet",
+			"tabs": {
+				"comments": "Comments",
+				"history": "History",
+				"all": "All"
+			},
 			"openInFullPage": "Open in full page",
 			"titlePlaceholder": "Click to add a title",
 			"titleRequired": "Title can't be empty",
