@@ -63,15 +63,19 @@ export async function sendTaskNotification(
     assignee_name = "Unassigned",
     status = "to-do",
     priority = "no-priority",
+    start_date = null,
     due_date = null,
     description = "",
     labels = [],
   } = taskData;
 
-  const formatDateMockup = (dateStr: string | null): string => {
-    if (!dateStr) return "No due date";
+  const formatDateMockup = (
+    dateStr: string | null,
+    fallback: string,
+  ): string => {
+    if (!dateStr) return fallback;
     const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return "No due date";
+    if (Number.isNaN(d.getTime())) return fallback;
     const months = [
       "Jan",
       "Feb",
@@ -121,7 +125,7 @@ export async function sendTaskNotification(
 
   const displayDesc = description.trim()
     ? description.length > 200
-      ? description.slice(0, 197) + "..."
+      ? `${description.slice(0, 197)}...`
       : description
     : "No description provided.";
 
@@ -156,7 +160,7 @@ export async function sendTaskNotification(
         if (char === " ") {
           charWidth = 0.4;
         } else if (char === " ") {
-          charWidth = 1.0;
+          charWidth = 0.55;
         } else if (char === "│" || char === "|") {
           charWidth = 0.4;
         } else if ("il1I".includes(char)) {
@@ -198,7 +202,7 @@ export async function sendTaskNotification(
     const padRightVisual = (str: string, targetWidth: number): string => {
       const currentWidth = getVisualWidth(str);
       if (currentWidth >= targetWidth) return str;
-      const needed = Math.round(targetWidth - currentWidth);
+      const needed = Math.round((targetWidth - currentWidth) / 0.55);
       return str + " ".repeat(needed);
     };
 
@@ -211,10 +215,9 @@ export async function sendTaskNotification(
     };
     const priorityEmoji = priorityEmojiMap[priority.toLowerCase()] || "⚪";
 
-    const W1 = 18;
-    const W2 = 18;
+    const W1 = 20;
+    const W2 = 20;
     const sep = "       ";
-    const W_assignee = 31;
 
     const col1Label = padRightVisual("*Status*", W1);
     const col2Label = padRightVisual("*Priority*", W2);
@@ -226,13 +229,18 @@ export async function sendTaskNotification(
 
     const row1Text = `${col1Label}${sep}${col2Label}${sep}${col3Label}\n${col1Value}${sep}${col2Value}${sep}${col3Value}`;
 
-    const row2Col1Label = padRightVisual("*Assignee*", W_assignee);
-    const row2Col2Label = "*Due Date*";
+    const row2Col1Label = padRightVisual("*Assignee*", W1);
+    const row2Col2Label = padRightVisual("*Start Date*", W2);
+    const row2Col3Label = "*Due Date*";
 
-    const row2Col1Value = padRightVisual(`👤 ${assignee_name}`, W_assignee);
-    const row2Col2Value = `⏳ ${formatDateMockup(due_date)}`;
+    const row2Col1Value = padRightVisual(`👤 ${assignee_name}`, W1);
+    const row2Col2Value = padRightVisual(
+      `📅 ${formatDateMockup(start_date, "No start date")}`,
+      W2,
+    );
+    const row2Col3Value = `⏳ ${formatDateMockup(due_date, "No due date")}`;
 
-    const row2Text = `${row2Col1Label}${sep}${row2Col2Label}\n${row2Col1Value}${sep}${row2Col2Value}`;
+    const row2Text = `${row2Col1Label}${sep}${row2Col2Label}${sep}${row2Col3Label}\n${row2Col1Value}${sep}${row2Col2Value}${sep}${row2Col3Value}`;
 
     const blocks = [
       {
@@ -350,4 +358,75 @@ export async function sendTaskNotification(
     );
     throw error;
   }
+}
+
+export async function sendSlackDM(
+  slackId: string,
+  text: string,
+  app: App,
+  blocks?: any[],
+): Promise<boolean> {
+  const maxRetries = 3;
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      const response = await app.client.chat.postMessage({
+        channel: slackId,
+        text,
+        ...(blocks ? { blocks } : {}),
+      });
+      if (response?.ok) {
+        log.info(
+          `[Slack Service] DM sent successfully to ${slackId} on attempt ${attempt}`,
+        );
+        return true;
+      }
+    } catch (error) {
+      log.warn(
+        `[Slack Service] DM attempt ${attempt} failed for ${slackId}:`,
+        error,
+      );
+      if (attempt < maxRetries) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      } else {
+        log.error(
+          `[Slack Service] Failed to send DM to ${slackId} after ${maxRetries} attempts`,
+          error,
+        );
+      }
+    }
+  }
+  return false;
+}
+
+export async function sendSlackWebhook(
+  webhookUrl: string,
+  payload: any,
+): Promise<boolean> {
+  const maxRetries = 3;
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      const response = await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (response.ok) {
+        log.info(
+          `[Slack Service] Webhook sent successfully on attempt ${attempt}`,
+        );
+        return true;
+      }
+    } catch (error) {
+      log.warn(`[Slack Service] Webhook attempt ${attempt} failed:`, error);
+      if (attempt < maxRetries) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      } else {
+        log.error(
+          `[Slack Service] Failed to send webhook after ${maxRetries} attempts`,
+          error,
+        );
+      }
+    }
+  }
+  return false;
 }

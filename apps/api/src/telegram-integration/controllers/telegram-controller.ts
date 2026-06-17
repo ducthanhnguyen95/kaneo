@@ -46,7 +46,7 @@ export function buildNextTelegramConfigFromPatch(
     events: {
       ...(currentConfig.events ?? {}),
       ...(body.events ?? {}),
-    },
+    } as TelegramConfig["events"],
   };
 }
 

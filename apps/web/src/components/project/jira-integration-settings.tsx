@@ -216,7 +216,10 @@ export function JiraIntegrationSettings({ projectId }: { projectId: string }) {
           <div className="space-y-2">
             <Label htmlFor="jira-project-key">Project</Label>
             {canPickProject ? (
-              <Select onValueChange={setProjectKey} value={projectKey}>
+              <Select
+                onValueChange={(val) => setProjectKey(val ?? "")}
+                value={projectKey}
+              >
                 <SelectTrigger className="w-full" id="jira-project-key">
                   <SelectValue placeholder="Select a project">
                     {projects.find((p) => p.key === projectKey)
@@ -256,7 +259,7 @@ export function JiraIntegrationSettings({ projectId }: { projectId: string }) {
             <Label htmlFor="jira-issue-type">Default issue type</Label>
             {canPickIssueType ? (
               <Select
-                onValueChange={setDefaultIssueType}
+                onValueChange={(val) => setDefaultIssueType(val ?? "")}
                 value={defaultIssueType}
               >
                 <SelectTrigger className="w-full" id="jira-issue-type">

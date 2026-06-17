@@ -1,11 +1,14 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import db from "../database";
 import {
+  columnTable,
+  labelTable,
   projectTable,
   userTable,
+  workspaceTable,
   workspaceUserTable,
 } from "../database/schema";
 
@@ -14,6 +17,51 @@ const integration = new Hono<{
     userId: string;
   };
 }>()
+  .get(
+    "/workspaces",
+    describeRoute({
+      operationId: "getIntegrationWorkspaces",
+      tags: ["Integration"],
+      description: "Get workspaces where the authenticated user is a member",
+      responses: {
+        200: {
+          description: "List of workspaces",
+          content: {
+            "application/json": {
+              schema: resolver(
+                v.array(
+                  v.object({
+                    id: v.string(),
+                    name: v.string(),
+                  }),
+                ),
+              ),
+            },
+          },
+        },
+      },
+    }),
+    async (c) => {
+      const userId = c.get("userId");
+      if (!userId) {
+        return c.json({ error: "Unauthorized" }, 401);
+      }
+
+      const workspaces = await db
+        .select({
+          id: workspaceTable.id,
+          name: workspaceTable.name,
+        })
+        .from(workspaceTable)
+        .innerJoin(
+          workspaceUserTable,
+          eq(workspaceUserTable.workspaceId, workspaceTable.id),
+        )
+        .where(eq(workspaceUserTable.userId, userId));
+
+      return c.json(workspaces);
+    },
+  )
   .get(
     "/projects",
     describeRoute({
@@ -40,11 +88,20 @@ const integration = new Hono<{
         },
       },
     }),
+    validator(
+      "query",
+      v.optional(
+        v.object({
+          workspaceId: v.optional(v.string()),
+        }),
+      ),
+    ),
     async (c) => {
       const userId = c.get("userId");
       if (!userId) {
         return c.json({ error: "Unauthorized" }, 401);
       }
+      const { workspaceId } = c.req.valid("query") || {};
 
       // 1. Get workspace IDs where user is a member
       const userWorkspaces = await db
@@ -57,7 +114,75 @@ const integration = new Hono<{
         return c.json([]);
       }
 
+      // If workspaceId is specified, check if user is a member
+      if (workspaceId && !workspaceIds.includes(workspaceId)) {
+        return c.json({ error: "Forbidden" }, 403);
+      }
+
+      const activeWorkspaceIds = workspaceId ? [workspaceId] : workspaceIds;
+
       // 2. Fetch projects in these workspaces
+      const projects = await db
+        .select({
+          id: projectTable.id,
+          name: projectTable.name,
+          workspaceId: projectTable.workspaceId,
+        })
+        .from(projectTable)
+        .where(
+          and(
+            inArray(projectTable.workspaceId, activeWorkspaceIds),
+            isNull(projectTable.archivedAt),
+          ),
+        );
+
+      return c.json(projects);
+    },
+  )
+  .get(
+    "/projects/grouped",
+    describeRoute({
+      operationId: "getIntegrationProjectsGrouped",
+      tags: ["Integration"],
+      description: "Get active projects grouped by workspace for the user",
+      responses: {
+        200: {
+          description: "Projects grouped by workspace ID",
+          content: {
+            "application/json": {
+              schema: resolver(
+                v.record(
+                  v.string(),
+                  v.array(
+                    v.object({
+                      id: v.string(),
+                      name: v.string(),
+                      workspaceId: v.string(),
+                    }),
+                  ),
+                ),
+              ),
+            },
+          },
+        },
+      },
+    }),
+    async (c) => {
+      const userId = c.get("userId");
+      if (!userId) {
+        return c.json({ error: "Unauthorized" }, 401);
+      }
+
+      const userWorkspaces = await db
+        .select({ workspaceId: workspaceUserTable.workspaceId })
+        .from(workspaceUserTable)
+        .where(eq(workspaceUserTable.userId, userId));
+
+      const workspaceIds = userWorkspaces.map((w) => w.workspaceId);
+      if (workspaceIds.length === 0) {
+        return c.json({});
+      }
+
       const projects = await db
         .select({
           id: projectTable.id,
@@ -72,7 +197,393 @@ const integration = new Hono<{
           ),
         );
 
-      return c.json(projects);
+      const grouped: Record<string, typeof projects> = {};
+      for (const wId of workspaceIds) {
+        grouped[wId] = [];
+      }
+      for (const proj of projects) {
+        if (!grouped[proj.workspaceId]) {
+          grouped[proj.workspaceId] = [];
+        }
+        grouped[proj.workspaceId].push(proj);
+      }
+
+      return c.json(grouped);
+    },
+  )
+  .get(
+    "/labels/grouped",
+    describeRoute({
+      operationId: "getIntegrationLabelsGrouped",
+      tags: ["Integration"],
+      description: "Get workspace labels grouped by workspace for the user",
+      responses: {
+        200: {
+          description: "Labels grouped by workspace ID",
+          content: {
+            "application/json": {
+              schema: resolver(
+                v.record(
+                  v.string(),
+                  v.array(
+                    v.object({
+                      id: v.string(),
+                      name: v.string(),
+                      color: v.string(),
+                    }),
+                  ),
+                ),
+              ),
+            },
+          },
+        },
+      },
+    }),
+    async (c) => {
+      const userId = c.get("userId");
+      if (!userId) {
+        return c.json({ error: "Unauthorized" }, 401);
+      }
+
+      const userWorkspaces = await db
+        .select({ workspaceId: workspaceUserTable.workspaceId })
+        .from(workspaceUserTable)
+        .where(eq(workspaceUserTable.userId, userId));
+
+      const workspaceIds = userWorkspaces.map((w) => w.workspaceId);
+      if (workspaceIds.length === 0) {
+        return c.json({});
+      }
+
+      const labels = await db
+        .select({
+          id: labelTable.id,
+          name: labelTable.name,
+          color: labelTable.color,
+          workspaceId: labelTable.workspaceId,
+        })
+        .from(labelTable)
+        .where(
+          and(
+            inArray(labelTable.workspaceId, workspaceIds),
+            isNull(labelTable.taskId),
+          ),
+        );
+
+      const grouped: Record<
+        string,
+        { id: string; name: string; color: string }[]
+      > = {};
+      for (const wId of workspaceIds) {
+        grouped[wId] = [];
+      }
+      for (const label of labels) {
+        if (label.workspaceId) {
+          if (!grouped[label.workspaceId]) {
+            grouped[label.workspaceId] = [];
+          }
+          grouped[label.workspaceId].push({
+            id: label.id,
+            name: label.name,
+            color: label.color,
+          });
+        }
+      }
+
+      return c.json(grouped);
+    },
+  )
+  .get(
+    "/workspaces/:workspaceId/labels",
+    describeRoute({
+      operationId: "getIntegrationWorkspaceLabels",
+      tags: ["Integration"],
+      description: "Get workspace-level labels",
+      responses: {
+        200: {
+          description: "List of labels",
+          content: {
+            "application/json": {
+              schema: resolver(
+                v.array(
+                  v.object({
+                    id: v.string(),
+                    name: v.string(),
+                    color: v.string(),
+                  }),
+                ),
+              ),
+            },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ workspaceId: v.string() })),
+    async (c) => {
+      const userId = c.get("userId");
+      if (!userId) {
+        return c.json({ error: "Unauthorized" }, 401);
+      }
+      const { workspaceId } = c.req.valid("param");
+
+      // Verify user membership in workspace
+      const [membership] = await db
+        .select()
+        .from(workspaceUserTable)
+        .where(
+          and(
+            eq(workspaceUserTable.workspaceId, workspaceId),
+            eq(workspaceUserTable.userId, userId),
+          ),
+        )
+        .limit(1);
+
+      if (!membership) {
+        return c.json({ error: "Forbidden" }, 403);
+      }
+
+      const labels = await db
+        .select({
+          id: labelTable.id,
+          name: labelTable.name,
+          color: labelTable.color,
+        })
+        .from(labelTable)
+        .where(
+          and(
+            eq(labelTable.workspaceId, workspaceId),
+            isNull(labelTable.taskId),
+          ),
+        );
+
+      return c.json(labels);
+    },
+  )
+  .get(
+    "/projects/:projectId/labels",
+    describeRoute({
+      operationId: "getIntegrationProjectLabels",
+      tags: ["Integration"],
+      description: "Get labels for a project based on its workspace",
+      responses: {
+        200: {
+          description: "List of labels",
+          content: {
+            "application/json": {
+              schema: resolver(
+                v.array(
+                  v.object({
+                    id: v.string(),
+                    name: v.string(),
+                    color: v.string(),
+                  }),
+                ),
+              ),
+            },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ projectId: v.string() })),
+    async (c) => {
+      const userId = c.get("userId");
+      if (!userId) {
+        return c.json({ error: "Unauthorized" }, 401);
+      }
+      const { projectId } = c.req.valid("param");
+
+      // Find the project's workspaceId
+      const [project] = await db
+        .select({ workspaceId: projectTable.workspaceId })
+        .from(projectTable)
+        .where(eq(projectTable.id, projectId))
+        .limit(1);
+
+      if (!project) {
+        return c.json({ error: "Project not found" }, 404);
+      }
+
+      // Verify user membership in the workspace
+      const [membership] = await db
+        .select()
+        .from(workspaceUserTable)
+        .where(
+          and(
+            eq(workspaceUserTable.workspaceId, project.workspaceId),
+            eq(workspaceUserTable.userId, userId),
+          ),
+        )
+        .limit(1);
+
+      if (!membership) {
+        return c.json({ error: "Forbidden" }, 403);
+      }
+
+      const labels = await db
+        .select({
+          id: labelTable.id,
+          name: labelTable.name,
+          color: labelTable.color,
+        })
+        .from(labelTable)
+        .where(
+          and(
+            eq(labelTable.workspaceId, project.workspaceId),
+            isNull(labelTable.taskId),
+          ),
+        );
+
+      return c.json(labels);
+    },
+  )
+  .get(
+    "/projects/:projectId/columns",
+    describeRoute({
+      operationId: "getIntegrationProjectColumns",
+      tags: ["Integration"],
+      description: "Get columns/statuses for a project",
+      responses: {
+        200: {
+          description: "List of columns/statuses",
+          content: {
+            "application/json": {
+              schema: resolver(
+                v.array(
+                  v.object({
+                    slug: v.string(),
+                    name: v.string(),
+                  }),
+                ),
+              ),
+            },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ projectId: v.string() })),
+    async (c) => {
+      const userId = c.get("userId");
+      if (!userId) {
+        return c.json({ error: "Unauthorized" }, 401);
+      }
+      const { projectId } = c.req.valid("param");
+
+      // Find the project's workspaceId
+      const [project] = await db
+        .select({ workspaceId: projectTable.workspaceId })
+        .from(projectTable)
+        .where(eq(projectTable.id, projectId))
+        .limit(1);
+
+      if (!project) {
+        return c.json({ error: "Project not found" }, 404);
+      }
+
+      // Verify user membership in the workspace
+      const [membership] = await db
+        .select()
+        .from(workspaceUserTable)
+        .where(
+          and(
+            eq(workspaceUserTable.workspaceId, project.workspaceId),
+            eq(workspaceUserTable.userId, userId),
+          ),
+        )
+        .limit(1);
+
+      if (!membership) {
+        return c.json({ error: "Forbidden" }, 403);
+      }
+
+      const columns = await db
+        .select({
+          slug: columnTable.slug,
+          name: columnTable.name,
+        })
+        .from(columnTable)
+        .where(eq(columnTable.projectId, projectId))
+        .orderBy(asc(columnTable.position));
+
+      // Append virtual statuses as friendly options
+      const allStatuses = [
+        ...columns,
+        { slug: "planned", name: "Planned" },
+        { slug: "archived", name: "Archived" },
+      ];
+
+      return c.json(allStatuses);
+    },
+  )
+  .get(
+    "/task-types",
+    describeRoute({
+      operationId: "getIntegrationTaskTypes",
+      tags: ["Integration"],
+      description: "Get all valid task types",
+      responses: {
+        200: {
+          description: "List of task types",
+          content: {
+            "application/json": {
+              schema: resolver(
+                v.array(
+                  v.object({
+                    value: v.string(),
+                    label: v.string(),
+                  }),
+                ),
+              ),
+            },
+          },
+        },
+      },
+    }),
+    async (c) => {
+      const types = [
+        { value: "epic", label: "Epic" },
+        { value: "story", label: "Story" },
+        { value: "task", label: "Task" },
+        { value: "subtask", label: "Subtask" },
+        { value: "bug", label: "Bug" },
+        { value: "change_request", label: "Change Request" },
+        { value: "uat_bug", label: "UAT Bug" },
+      ];
+      return c.json(types);
+    },
+  )
+  .get(
+    "/priorities",
+    describeRoute({
+      operationId: "getIntegrationPriorities",
+      tags: ["Integration"],
+      description: "Get all valid task priorities",
+      responses: {
+        200: {
+          description: "List of priorities",
+          content: {
+            "application/json": {
+              schema: resolver(
+                v.array(
+                  v.object({
+                    value: v.string(),
+                    label: v.string(),
+                  }),
+                ),
+              ),
+            },
+          },
+        },
+      },
+    }),
+    async (c) => {
+      const priorities = [
+        { value: "no-priority", label: "No Priority ⚪" },
+        { value: "low", label: "Low 🟢" },
+        { value: "medium", label: "Medium 🟡" },
+        { value: "high", label: "High 🟠" },
+        { value: "urgent", label: "Urgent 🔴" },
+      ];
+      return c.json(priorities);
     },
   )
   .get(

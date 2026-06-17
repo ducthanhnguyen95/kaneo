@@ -22,12 +22,14 @@ import bulkUpdateTasks from "./controllers/bulk-update-tasks";
 import createTask from "./controllers/create-task";
 import deleteTask from "./controllers/delete-task";
 import exportTasks from "./controllers/export-tasks";
+import followTask from "./controllers/follow-task";
 import getEpics from "./controllers/get-epics";
 import getMyTasks from "./controllers/get-my-tasks";
 import getTask from "./controllers/get-task";
 import getTasks from "./controllers/get-tasks";
 import importTasks from "./controllers/import-tasks";
 import moveTask from "./controllers/move-task";
+import unfollowTask from "./controllers/unfollow-task";
 import updateTask from "./controllers/update-task";
 import updateTaskAssignee from "./controllers/update-task-assignee";
 import updateTaskDescription from "./controllers/update-task-description";
@@ -255,6 +257,7 @@ const task = new Hono<{
         userId: v.optional(v.string()),
         type: v.optional(v.picklist(VALID_TASK_TYPES)),
         parentId: v.optional(v.nullable(v.string())),
+        labelIds: v.optional(v.array(v.string())),
       }),
     ),
     workspaceAccess.fromProject("projectId"),
@@ -270,6 +273,7 @@ const task = new Hono<{
         userId,
         type,
         parentId,
+        labelIds,
       } = c.req.valid("json");
 
       const task = await createTask({
@@ -284,6 +288,7 @@ const task = new Hono<{
         status,
         type,
         parentId,
+        labelIds,
       });
 
       return c.json(task);
@@ -976,6 +981,58 @@ const task = new Hono<{
       });
 
       return c.json(task);
+    },
+  )
+  .post(
+    "/:id/follow",
+    describeRoute({
+      operationId: "followTask",
+      tags: ["Tasks"],
+      description: "Follow a task",
+      responses: {
+        200: {
+          description: "Followed successfully",
+          content: {
+            "application/json": {
+              schema: resolver(v.object({ success: v.boolean() })),
+            },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    workspaceAccess.fromTask(),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const userId = c.get("userId");
+      await followTask(id, userId);
+      return c.json({ success: true });
+    },
+  )
+  .post(
+    "/:id/unfollow",
+    describeRoute({
+      operationId: "unfollowTask",
+      tags: ["Tasks"],
+      description: "Unfollow a task",
+      responses: {
+        200: {
+          description: "Unfollowed successfully",
+          content: {
+            "application/json": {
+              schema: resolver(v.object({ success: v.boolean() })),
+            },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    workspaceAccess.fromTask(),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const userId = c.get("userId");
+      await unfollowTask(id, userId);
+      return c.json({ success: true });
     },
   );
 

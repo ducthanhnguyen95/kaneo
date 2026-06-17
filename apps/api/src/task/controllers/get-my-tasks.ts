@@ -1,6 +1,7 @@
 import { and, eq, ne } from "drizzle-orm";
 import db from "../../database";
 import { projectTable, taskTable, userTable } from "../../database/schema";
+import type { TaskType } from "../validate-task-fields";
 
 async function getMyTasks({
   workspaceId,
@@ -47,7 +48,10 @@ async function getMyTasks({
     .where(and(...conditions))
     .orderBy(taskTable.createdAt);
 
-  return tasks;
+  return tasks.map((task) => ({
+    ...task,
+    type: task.type as TaskType,
+  }));
 }
 
 export default getMyTasks;

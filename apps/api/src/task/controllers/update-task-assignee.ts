@@ -74,7 +74,10 @@ async function updateTaskAssignee({
     type: "assignee_changed",
   });
 
-  sendToTaskBot("task.created", updatedTask).catch((err) => {
+  sendToTaskBot("task.created", {
+    ...updatedTask,
+    currentUserId,
+  }).catch((err) => {
     console.error("Lỗi khi gửi thông báo tới task-bot:", err);
   });
 

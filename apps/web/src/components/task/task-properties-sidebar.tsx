@@ -5,6 +5,7 @@ import {
   CalendarDays,
   CalendarX,
   Copy,
+  Eye,
   GitBranch,
   Plus,
 } from "lucide-react";
@@ -20,6 +21,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import labelColors from "@/constants/label-colors";
+import { useFollowTask } from "@/hooks/mutations/task/use-follow-task";
+import { useUnfollowTask } from "@/hooks/mutations/task/use-unfollow-task";
 import { useGetColumns } from "@/hooks/queries/column/use-get-columns";
 import useGetGiteaIntegration from "@/hooks/queries/gitea-integration/use-get-gitea-integration";
 import useGetGithubIntegration from "@/hooks/queries/github-integration/use-get-github-integration";
@@ -28,6 +31,7 @@ import useGetProject from "@/hooks/queries/project/use-get-project";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import useGetTask from "@/hooks/queries/task/use-get-task";
 import { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
+import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/cn";
 import { getColumnIcon } from "@/lib/column";
 import { dueDateStatusColors, getDueDateStatus } from "@/lib/due-date-status";
@@ -83,6 +87,22 @@ export default function TaskPropertiesSidebar({
 }: TaskPropertiesSidebarProps) {
   const { t } = useTranslation();
   const { data: task } = useGetTask(taskId ?? "");
+  const { data: session } = authClient.useSession();
+  const currentUserId = session?.user?.id;
+  const { mutate: follow } = useFollowTask();
+  const { mutate: unfollow } = useUnfollowTask();
+
+  const followers = task?.followers || [];
+  const isFollowing = followers.some((f: any) => f.id === currentUserId);
+
+  const handleFollowToggle = () => {
+    if (!taskId) return;
+    if (isFollowing) {
+      unfollow(taskId);
+    } else {
+      follow(taskId);
+    }
+  };
   const { data: project } = useGetProject({ id: projectId, workspaceId });
   const { data: columns = [] } = useGetColumns(projectId);
   const { data: workspaceUsers } = useGetActiveWorkspaceUsers(workspaceId);
@@ -151,9 +171,32 @@ export default function TaskPropertiesSidebar({
                       variant="outline"
                       size="sm"
                       className={cn(
-                        "text-foreground border-r-0",
-                        canMoveTask ? "rounded-none" : "rounded-r-none",
+                        "border-r-0",
+                        isFollowing
+                          ? "text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/20"
+                          : "text-foreground",
+                        canMoveTask
+                          ? "rounded-none"
+                          : "rounded-l-md rounded-r-none",
                       )}
+                      onClick={() => handleFollowToggle()}
+                    >
+                      <Eye className="size-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {isFollowing ? "Unfollow task" : "Follow task"}
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-foreground border-r-0 rounded-none"
                       onClick={() => handleCopyTaskLink()}
                     >
                       <Copy className="size-4" />
@@ -246,13 +289,37 @@ export default function TaskPropertiesSidebar({
                         <span className="text-[8px] font-medium">?</span>
                       </div>
                     )}
-                    <span className="text-xs font-semibold truncate max-w-[100px]">
-                      {assignee?.user?.name ||
-                        task.assigneeName ||
-                        t("tasks:popover.assignee.unassigned")}
+                    <span className="text-xs font-semibold truncate max-w-[180px]">
+                      {assignee?.user?.name
+                        ? `${assignee.user.name} (Assignee)`
+                        : task.assigneeName
+                          ? `${task.assigneeName} (Assignee)`
+                          : t("tasks:popover.assignee.unassigned")}
                     </span>
                   </Button>
                 </TaskAssigneePopover>
+              )}
+              {task && (
+                <div className="flex items-center h-7 px-1.5 gap-1.5 text-foreground bg-transparent border-none">
+                  {task.reporter ? (
+                    <Avatar className="h-[16px] w-[16px]">
+                      <AvatarImage
+                        src={task.reporter.image ?? ""}
+                        alt={task.reporter.name || ""}
+                      />
+                      <AvatarFallback className="text-[9px] font-medium border border-border/30 shrink-0 h-[16px] w-[16px]">
+                        {task.reporter.name?.charAt(0).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                  ) : (
+                    <div className="w-[16px] h-[16px] rounded-full bg-muted border border-border flex items-center justify-center shrink-0">
+                      <span className="text-[8px] font-medium">?</span>
+                    </div>
+                  )}
+                  <span className="text-xs font-semibold truncate max-w-[180px]">
+                    {task.reporter?.name || "Unassigned"} (Reporter)
+                  </span>
+                </div>
               )}
               {task && (
                 <TaskStartDatePopover task={task}>
@@ -335,9 +402,32 @@ export default function TaskPropertiesSidebar({
                         variant="outline"
                         size="sm"
                         className={cn(
-                          "text-foreground border-r-0",
-                          canMoveTask ? "rounded-none" : "rounded-r-none",
+                          "border-r-0",
+                          isFollowing
+                            ? "text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/20"
+                            : "text-foreground",
+                          canMoveTask
+                            ? "rounded-none"
+                            : "rounded-l-md rounded-r-none",
                         )}
+                        onClick={() => handleFollowToggle()}
+                      >
+                        <Eye className="size-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {isFollowing ? "Unfollow task" : "Follow task"}
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="text-foreground border-r-0 rounded-none"
                         onClick={() => handleCopyTaskLink()}
                       >
                         <Copy className="size-4" />
@@ -430,13 +520,37 @@ export default function TaskPropertiesSidebar({
                           <span className="text-[8px] font-medium">?</span>
                         </div>
                       )}
-                      <span className="text-xs font-semibold truncate max-w-[100px]">
-                        {assignee?.user?.name ||
-                          task.assigneeName ||
-                          t("tasks:popover.assignee.unassigned")}
+                      <span className="text-xs font-semibold truncate max-w-[180px]">
+                        {assignee?.user?.name
+                          ? `${assignee.user.name} (Assignee)`
+                          : task.assigneeName
+                            ? `${task.assigneeName} (Assignee)`
+                            : t("tasks:popover.assignee.unassigned")}
                       </span>
                     </Button>
                   </TaskAssigneePopover>
+                )}
+                {task && (
+                  <div className="flex items-center h-7 px-1.5 gap-1.5 text-foreground bg-transparent border-none">
+                    {task.reporter ? (
+                      <Avatar className="h-[16px] w-[16px]">
+                        <AvatarImage
+                          src={task.reporter.image ?? ""}
+                          alt={task.reporter.name || ""}
+                        />
+                        <AvatarFallback className="text-[9px] font-medium border border-border/30 shrink-0 h-[16px] w-[16px]">
+                          {task.reporter.name?.charAt(0).toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
+                    ) : (
+                      <div className="w-[16px] h-[16px] rounded-full bg-muted border border-border flex items-center justify-center shrink-0">
+                        <span className="text-[8px] font-medium">?</span>
+                      </div>
+                    )}
+                    <span className="text-xs font-semibold truncate max-w-[180px]">
+                      {task.reporter?.name || "Unassigned"} (Reporter)
+                    </span>
+                  </div>
                 )}
                 {task && (
                   <TaskStartDatePopover task={task}>
@@ -521,9 +635,32 @@ export default function TaskPropertiesSidebar({
                           variant="outline"
                           size="sm"
                           className={cn(
-                            "text-foreground border-r-0",
-                            canMoveTask ? "rounded-none" : "rounded-r-none",
+                            "border-r-0",
+                            isFollowing
+                              ? "text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/20"
+                              : "text-foreground",
+                            canMoveTask
+                              ? "rounded-none"
+                              : "rounded-l-md rounded-r-none",
                           )}
+                          onClick={() => handleFollowToggle()}
+                        >
+                          <Eye className="size-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {isFollowing ? "Unfollow task" : "Follow task"}
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-foreground border-r-0 rounded-none"
                           onClick={() => handleCopyTaskLink()}
                         >
                           <Copy className="size-4" />
@@ -617,13 +754,37 @@ export default function TaskPropertiesSidebar({
                           <span className="text-[8px] font-medium">?</span>
                         </div>
                       )}
-                      <span className="text-xs font-semibold truncate max-w-[100px]">
-                        {assignee?.user?.name ||
-                          task.assigneeName ||
-                          t("tasks:popover.assignee.unassigned")}
+                      <span className="text-xs font-semibold truncate max-w-[180px]">
+                        {assignee?.user?.name
+                          ? `${assignee.user.name} (Assignee)`
+                          : task.assigneeName
+                            ? `${task.assigneeName} (Assignee)`
+                            : t("tasks:popover.assignee.unassigned")}
                       </span>
                     </Button>
                   </TaskAssigneePopover>
+                )}
+                {task && (
+                  <div className="flex items-center h-7 px-1.5 gap-1.5 w-full text-foreground bg-transparent border-none">
+                    {task.reporter ? (
+                      <Avatar className="h-[16px] w-[16px]">
+                        <AvatarImage
+                          src={task.reporter.image ?? ""}
+                          alt={task.reporter.name || ""}
+                        />
+                        <AvatarFallback className="text-[9px] font-medium border border-border/30 shrink-0 h-[16px] w-[16px]">
+                          {task.reporter.name?.charAt(0).toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
+                    ) : (
+                      <div className="w-[16px] h-[16px] rounded-full bg-muted border border-border flex items-center justify-center shrink-0">
+                        <span className="text-[8px] font-medium">?</span>
+                      </div>
+                    )}
+                    <span className="text-xs font-semibold truncate max-w-[180px]">
+                      {task.reporter?.name || "Unassigned"} (Reporter)
+                    </span>
+                  </div>
                 )}
                 {task && (
                   <TaskStartDatePopover task={task}>

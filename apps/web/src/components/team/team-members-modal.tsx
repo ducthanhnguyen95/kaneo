@@ -194,7 +194,7 @@ function TeamMembersModal({
                 <div className="flex-1">
                   <Select
                     value={selectedUserId}
-                    onValueChange={setSelectedUserId}
+                    onValueChange={(val) => setSelectedUserId(val ?? "")}
                   >
                     <SelectTrigger>
                       <SelectValue

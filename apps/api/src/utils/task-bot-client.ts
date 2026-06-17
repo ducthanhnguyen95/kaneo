@@ -1,6 +1,12 @@
 import { eq } from "drizzle-orm";
 import db from "../database";
-import { labelTable, projectTable, userTable } from "../database/schema";
+import {
+  labelTable,
+  projectTable,
+  taskFollowerTable,
+  userTable,
+} from "../database/schema";
+import { eventContext } from "../events";
 
 const TASK_BOT_WEBHOOK_URL = process.env.TASK_BOT_URL;
 
@@ -12,7 +18,7 @@ export async function sendToTaskBot(
     userId?: string | null;
     projectId?: string;
     taskUrl?: string;
-    [key: string]: any;
+    [key: string]: unknown;
   },
 ) {
   try {
@@ -53,6 +59,36 @@ export async function sendToTaskBot(
       console.error("[Task Bot Client] Lỗi khi lấy nhãn task:", err);
     }
 
+    const store = eventContext.getStore();
+    const rawInitiatorId = store?.initiatorId || taskData.currentUserId;
+    const initiatorId =
+      rawInitiatorId && typeof rawInitiatorId === "string"
+        ? rawInitiatorId.split(":")[0]
+        : rawInitiatorId;
+    let actorEmail: string | null = null;
+    let actorName: string | null = null;
+    if (initiatorId) {
+      const [actor] = await db
+        .select({ email: userTable.email, name: userTable.name })
+        .from(userTable)
+        .where(eq(userTable.id, initiatorId))
+        .limit(1);
+      actorEmail = actor?.email || null;
+      actorName = actor?.name || null;
+    }
+
+    let followersEmails: string[] = [];
+    try {
+      const followers = await db
+        .select({ email: userTable.email })
+        .from(taskFollowerTable)
+        .innerJoin(userTable, eq(taskFollowerTable.userId, userTable.id))
+        .where(eq(taskFollowerTable.taskId, taskData.id));
+      followersEmails = followers.map((f) => f.email).filter(Boolean);
+    } catch (err) {
+      console.error("[Task Bot Client] Lỗi khi lấy followers:", err);
+    }
+
     const clientUrl = process.env.KANEO_CLIENT_URL || "http://localhost:5173";
     const taskUrl =
       taskData.taskUrl ||
@@ -82,6 +118,13 @@ export async function sendToTaskBot(
       description: taskData.description || null,
       type: taskData.type || null,
       labels: labelNames,
+      actor_email: actorEmail,
+      actor_name: actorName,
+      followers_emails: followersEmails,
+      comment: taskData.comment || null,
+      mentions: taskData.mentions || undefined,
+      oldStatus: taskData.oldStatus || null,
+      newStatus: taskData.newStatus || null,
     };
 
     console.log(

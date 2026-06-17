@@ -9,11 +9,31 @@ export function registerViews(app: App): void {
     await ack();
 
     const userSlackId = body.user.id;
+    let targetChannel = userSlackId;
 
     try {
-      const { title, projectId, slackUserId } = validateCreateTaskViewState(
-        view.state.values,
-      );
+      if (view.private_metadata) {
+        const metadata = JSON.parse(view.private_metadata);
+        if (metadata.channel_id) {
+          targetChannel = metadata.channel_id;
+        }
+      }
+    } catch (err) {
+      log.error("Failed to parse private_metadata", err);
+    }
+
+    try {
+      const {
+        title,
+        projectId,
+        slackUserId,
+        description,
+        type,
+        priority,
+        startDate,
+        dueDate,
+        labelIds,
+      } = validateCreateTaskViewState(view.state.values);
 
       const isProjectValid = await validateKaneoProject(projectId);
       if (!isProjectValid) {
@@ -57,11 +77,15 @@ export function registerViews(app: App): void {
           Authorization: `Bearer ${env.KANEO_API_KEY || ""}`,
         },
         body: JSON.stringify({
-          title: title,
-          description: "",
+          title,
+          description: description || "",
           status: "to-do",
-          priority: "low",
-          userId: kaneoUserId,
+          priority: priority || undefined,
+          userId: kaneoUserId || undefined,
+          type: type || undefined,
+          startDate: startDate || undefined,
+          dueDate: dueDate || undefined,
+          labelIds: labelIds || [],
         }),
       });
 
@@ -71,13 +95,13 @@ export function registerViews(app: App): void {
       }
 
       await client.chat.postMessage({
-        channel: userSlackId,
+        channel: targetChannel,
         text: `✅ Task *"${title}"* has been successfully created on Kaneo!`,
       });
     } catch (error: any) {
       log.error("Error creating task via modal", error);
       await client.chat.postMessage({
-        channel: userSlackId,
+        channel: targetChannel,
         text: `❌ Error creating task: ${error.message}`,
       });
     }

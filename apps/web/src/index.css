@@ -1263,3 +1263,31 @@ input:-webkit-autofill:active {
   }
 
 }
+
+/* Tiptap Mention styling */
+.ProseMirror .mention,
+.kaneo-comment-editor-prose .mention {
+  background-color: color-mix(in srgb, var(--color-blue-500) 15%, transparent);
+  color: var(--color-blue-600);
+  border-radius: 0.25rem;
+  padding: 0.1rem 0.25rem;
+  font-weight: 500;
+  display: inline-block;
+}
+
+.dark .ProseMirror .mention,
+.dark .kaneo-comment-editor-prose .mention {
+  background-color: color-mix(in srgb, var(--color-blue-500) 25%, transparent);
+  color: var(--color-blue-300);
+}
+
+/* Tippy theme for mention suggestions popup */
+.tippy-box[data-theme="mention"] {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.tippy-box[data-theme="mention"] .tippy-content {
+  padding: 0;
+}
+

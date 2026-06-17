@@ -21,6 +21,7 @@ import {
   taskTable,
   userTable,
 } from "../../database/schema";
+import type { TaskType } from "../validate-task-fields";
 
 type GetTasksOptions = {
   assigneeId?: string;
@@ -255,6 +256,7 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
       .filter((task) => task.status === column.slug)
       .map((task) => ({
         ...task,
+        type: task.type as TaskType,
         labels: taskLabelsMap.get(task.id) || [],
         externalLinks: taskExternalLinksMap.get(task.id) || [],
       })),
@@ -264,6 +266,7 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
     .filter((task) => task.status === "archived")
     .map((task) => ({
       ...task,
+      type: task.type as TaskType,
       labels: taskLabelsMap.get(task.id) || [],
       externalLinks: taskExternalLinksMap.get(task.id) || [],
     }));
@@ -272,6 +275,7 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
     .filter((task) => task.status === "planned")
     .map((task) => ({
       ...task,
+      type: task.type as TaskType,
       labels: taskLabelsMap.get(task.id) || [],
       externalLinks: taskExternalLinksMap.get(task.id) || [],
     }));

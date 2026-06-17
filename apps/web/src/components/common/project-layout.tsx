@@ -145,7 +145,7 @@ export default function ProjectLayout({
               <MobileProjectNav
                 workspaceId={workspaceId}
                 projectId={projectId}
-                activeView={resolvedView}
+                activeView={resolvedView === "epics" ? "board" : resolvedView}
                 onSelectBacklog={handleNavigateToBacklog}
                 onSelectBoard={handleNavigateToBoard}
                 onSelectGantt={handleNavigateToGantt}

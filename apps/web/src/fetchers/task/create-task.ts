@@ -30,7 +30,7 @@ async function createTask(
       status,
       startDate: startDate?.toISOString() || undefined,
       dueDate: dueDate?.toISOString() || undefined,
-      priority,
+      priority: priority as any,
       type: type as
         | "epic"
         | "story"

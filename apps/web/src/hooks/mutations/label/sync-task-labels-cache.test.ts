@@ -16,6 +16,7 @@ describe("updateTaskLabelsInProject", () => {
       columns: [
         {
           id: "todo",
+          slug: "todo",
           name: "Todo",
           isFinal: false,
           tasks: [
@@ -38,6 +39,7 @@ describe("updateTaskLabelsInProject", () => {
               projectId: "project-1",
               labels: [],
               externalLinks: [],
+              type: "task" as const,
             },
             {
               id: "task-2",
@@ -58,6 +60,7 @@ describe("updateTaskLabelsInProject", () => {
               projectId: "project-1",
               labels: [],
               externalLinks: [],
+              type: "task" as const,
             },
           ],
         },
@@ -127,6 +130,7 @@ describe("updateTaskLabelsInProject", () => {
             },
           ],
           externalLinks: [],
+          type: "task" as const,
         },
       ],
       archivedTasks: [
@@ -155,6 +159,7 @@ describe("updateTaskLabelsInProject", () => {
             },
           ],
           externalLinks: [],
+          type: "task" as const,
         },
       ],
     };

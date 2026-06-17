@@ -8,6 +8,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -327,6 +328,10 @@ export const taskTable = pgTable(
       onDelete: "cascade",
       onUpdate: "cascade",
     }),
+    reporterId: text("reporter_id").references(() => userTable.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
     title: text("title").notNull(),
     description: text("description"),
     status: text("status").notNull().default("to-do"),
@@ -357,6 +362,30 @@ export const taskTable = pgTable(
     index("task_dueDate_idx").on(table.dueDate),
     index("task_parentId_idx").on(table.parentId),
     unique("task_project_number_unique").on(table.projectId, table.number),
+  ],
+);
+
+export const taskFollowerTable = pgTable(
+  "task_follower",
+  {
+    taskId: text("task_id")
+      .notNull()
+      .references(() => taskTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.taskId, table.userId] }),
+    index("task_follower_taskId_idx").on(table.taskId),
+    index("task_follower_userId_idx").on(table.userId),
   ],
 );
 

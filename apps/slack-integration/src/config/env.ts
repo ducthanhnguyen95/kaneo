@@ -1,7 +1,17 @@
+import fs from "node:fs";
+import path from "node:path";
 import dotenv from "dotenv";
 import { z } from "zod";
 
-dotenv.config();
+// Load root .env in development if local .env doesn't exist
+const localEnvExists = fs.existsSync(path.resolve(process.cwd(), ".env"));
+const rootEnvPath = path.resolve(process.cwd(), "../../.env");
+
+if (!localEnvExists && fs.existsSync(rootEnvPath)) {
+  dotenv.config({ path: rootEnvPath });
+} else {
+  dotenv.config();
+}
 
 const envSchema = z.object({
   APP_URL: z.string().url("APP_URL must be a valid URL"),
@@ -21,7 +31,12 @@ const envSchema = z.object({
     .default("development"),
 });
 
-const parseResult = envSchema.safeParse(process.env);
+const rawEnv = {
+  ...process.env,
+  APP_URL: process.env.SLACK_APP_URL || process.env.APP_URL,
+};
+
+const parseResult = envSchema.safeParse(rawEnv);
 
 if (!parseResult.success) {
   console.error(
