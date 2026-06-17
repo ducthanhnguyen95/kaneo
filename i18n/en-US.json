@@ -1305,6 +1305,7 @@
 			"noActivity": "No activity found",
 			"openInFullPage": "Open in full page",
 			"titlePlaceholder": "Click to add a title",
+			"titleRequired": "Title can't be empty",
 			"addDescription": "Add a description...",
 			"editor": {
 				"ariaLabel": "Task description editor",
