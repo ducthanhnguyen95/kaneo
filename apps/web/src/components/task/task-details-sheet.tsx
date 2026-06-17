@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Maximize2, MoreHorizontal, Trash2, X } from "lucide-react";
+import { Copy, Maximize2, MoreHorizontal, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -26,6 +26,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useDeleteTask } from "@/hooks/mutations/task/use-delete-task";
+import { useDuplicateTask } from "@/hooks/mutations/task/use-duplicate-task";
 import useGetProject from "@/hooks/queries/project/use-get-project";
 import useGetTask from "@/hooks/queries/task/use-get-task";
 import { toast } from "@/lib/toast";
@@ -55,6 +56,7 @@ export default function TaskDetailsSheet({
   );
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { mutateAsync: deleteTask } = useDeleteTask();
+  const { mutateAsync: duplicateTask } = useDuplicateTask();
 
   const { data: task } = useGetTask(currentTaskId ?? "");
   const { data: project } = useGetProject({ id: projectId, workspaceId });
@@ -83,6 +85,23 @@ export default function TaskDetailsSheet({
       toast.error(t("tasks:subtasks.deleteError"));
     }
   }, [currentTaskId, deleteTask, onClose, onDeleted, projectId, t]);
+
+  const handleDuplicate = useCallback(async () => {
+    if (!currentTaskId) return;
+    try {
+      const createdTask = await duplicateTask(currentTaskId);
+      queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
+      toast.success(t("tasks:actions.duplicateSuccess"));
+      setCurrentTaskId(createdTask.id);
+      navigate({ to: ".", search: { taskId: createdTask.id } });
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t("tasks:actions.duplicateError"),
+      );
+    }
+  }, [currentTaskId, duplicateTask, navigate, projectId, t]);
 
   const handleOpenFullPage = useCallback(() => {
     if (!currentTaskId) return;
@@ -118,6 +137,10 @@ export default function TaskDetailsSheet({
                 }
               />
               <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem className="gap-2" onClick={handleDuplicate}>
+                  <Copy className="size-3.5" />
+                  {t("tasks:actions.duplicate")}
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   className="text-destructive focus:text-destructive gap-2"
                   onClick={() => setConfirmDelete(true)}

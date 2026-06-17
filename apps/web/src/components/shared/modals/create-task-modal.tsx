@@ -235,9 +235,9 @@ function CreateTaskModal({
   })();
 
   const isCreatingNewLabel =
-    searchValue &&
+    searchValue.trim() &&
     !workspaceLabels.some(
-      (label) => label.name.toLowerCase() === searchValue.toLowerCase(),
+      (label) => label.name.toLowerCase() === searchValue.trim().toLowerCase(),
     );
 
   const handleClose = () => {

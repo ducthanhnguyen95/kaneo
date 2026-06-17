@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +13,7 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
 } from "@/components/ui/context-menu";
+import { useDuplicateTask } from "@/hooks/mutations/task/use-duplicate-task";
 import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
 import { useUpdateTaskAssignee } from "@/hooks/mutations/task/use-update-task-assignee";
 import { useUpdateTaskDescription } from "@/hooks/mutations/task/use-update-task-description";
@@ -46,6 +48,7 @@ export default function TaskCardContextMenuContent({
   onDeleteClick,
 }: TaskCardContextMenuContentProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { project } = useProjectStore();
   const { data: columnsData = [] } = useGetColumns(taskCardContext.projectId);
   const columns =
@@ -70,6 +73,7 @@ export default function TaskCardContextMenuContent({
   const { mutateAsync: updateTaskTitle } = useUpdateTaskTitle();
   const { mutateAsync: updateTaskDescription } = useUpdateTaskDescription();
   const { mutateAsync: updateTaskDueDate } = useUpdateTaskDueDate();
+  const { mutateAsync: duplicateTask } = useDuplicateTask();
 
   const usersOptions = useMemo(() => {
     return workspaceUsers?.members?.map((member) => ({
@@ -79,6 +83,20 @@ export default function TaskCardContextMenuContent({
       name: member?.user?.name ?? "",
     }));
   }, [workspaceUsers]);
+
+  const handleDuplicate = async () => {
+    try {
+      const createdTask = await duplicateTask(task.id);
+      toast.success(t("tasks:actions.duplicateSuccess"));
+      navigate({ to: ".", search: { taskId: createdTask.id } });
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t("tasks:actions.duplicateError"),
+      );
+    }
+  };
 
   const handleCopyTaskLink = () => {
     const path = `/dashboard/workspace/${taskCardContext.worskpaceId}/project/${taskCardContext.projectId}/task/${task.id}`;
@@ -128,6 +146,10 @@ export default function TaskCardContextMenuContent({
     <ContextMenuContent className="w-46">
       <ContextMenuItem onClick={handleCopyTaskLink}>
         <span>{t("tasks:contextMenu.copyLink")}</span>
+      </ContextMenuItem>
+
+      <ContextMenuItem onClick={handleDuplicate}>
+        <span>{t("tasks:actions.duplicate")}</span>
       </ContextMenuItem>
 
       <ContextMenuSeparator />

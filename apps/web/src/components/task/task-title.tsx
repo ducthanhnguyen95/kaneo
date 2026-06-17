@@ -6,6 +6,7 @@ import { Form, FormField } from "@/components/ui/form";
 import { useUpdateTaskTitle } from "@/hooks/mutations/task/use-update-task-title";
 import useGetTask from "@/hooks/queries/task/use-get-task";
 import debounce from "@/lib/debounce";
+import { toast } from "@/lib/toast";
 
 type TaskTitleProps = {
   taskId: string;
@@ -50,10 +51,14 @@ export default function TaskTitle({ taskId }: TaskTitleProps) {
 
       if (!currentTask || !updateTaskFn) return;
 
+      // Title is required: never persist an empty/whitespace-only value.
+      const trimmedTitle = title.trim();
+      if (!trimmedTitle) return;
+
       try {
         await updateTaskFn({
           ...currentTask,
-          title,
+          title: trimmedTitle,
         });
       } catch (error) {
         console.error("Failed to update title:", error);
@@ -71,6 +76,17 @@ export default function TaskTitle({ taskId }: TaskTitleProps) {
     [debouncedUpdate],
   );
 
+  const handleTitleBlur = useCallback(() => {
+    if (!isInitializedRef.current) return;
+
+    const currentTitle = form.getValues("title");
+    if (currentTitle.trim()) return;
+
+    // Restore the last saved title so the ticket never ends up untitled.
+    form.setValue("title", taskRef.current?.title || "");
+    toast.error(t("tasks:detail.titleRequired"));
+  }, [form, t]);
+
   return (
     <Form {...form}>
       <FormField
@@ -85,6 +101,10 @@ export default function TaskTitle({ taskId }: TaskTitleProps) {
             onChange={(e) => {
               field.onChange(e);
               handleTitleChange(e.target.value);
+            }}
+            onBlur={() => {
+              field.onBlur();
+              handleTitleBlur();
             }}
           />
         )}

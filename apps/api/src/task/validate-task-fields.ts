@@ -1,7 +1,16 @@
 import { asc, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
+import * as v from "valibot";
 import db from "../database";
 import { columnTable, taskTable } from "../database/schema";
+
+// Title is a required field: reject empty or whitespace-only values and
+// normalize by trimming so callers always persist a meaningful title.
+export const taskTitleSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.minLength(1, "Title is required"),
+);
 
 export const VALID_TASK_TYPES = [
   "epic",

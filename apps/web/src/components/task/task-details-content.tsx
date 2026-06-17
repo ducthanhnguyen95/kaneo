@@ -1,11 +1,13 @@
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Activity from "@/components/activity";
 import CommentInput from "@/components/activity/comment-input";
 import { isCommentActivity } from "@/components/activity/utils";
 import { ExternalLinksAccordion } from "@/components/external-links/external-links-accordion";
 import useAuth from "@/components/providers/auth-provider/hooks/use-auth";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { Timeline } from "@/components/ui/timeline";
 import useGetActivitiesByTaskId from "@/hooks/queries/activity/use-get-activities-by-task-id";
 import useExternalLinks from "@/hooks/queries/external-link/use-external-links";
@@ -45,7 +47,50 @@ export default function TaskDetailsContent({
   const ancestorPath: TaskAncestor[] =
     (task as { ancestorPath?: TaskAncestor[] })?.ancestorPath ?? [];
 
+  const [activityTab, setActivityTab] = useState<
+    "comments" | "history" | "all"
+  >("comments");
+
+  // Activities arrive newest-first. Keep comments separated from system
+  // history so the two streams are no longer interleaved (GLE-1643).
+  const comments = useMemo(
+    () => activities.filter((activity) => isCommentActivity(activity)),
+    [activities],
+  );
+  const history = useMemo(
+    () => activities.filter((activity) => !isCommentActivity(activity)),
+    [activities],
+  );
+  // Comments read like a chat: oldest first, newest near the input below.
+  const commentsChronological = useMemo(
+    () => [...comments].reverse(),
+    [comments],
+  );
+
+  const renderTimeline = (items: typeof activities) => (
+    <Timeline>
+      {items.map((activity, index) => {
+        const nextActivity = items[index + 1];
+        const showConnector =
+          !isCommentActivity(activity) &&
+          Boolean(nextActivity) &&
+          !isCommentActivity(nextActivity);
+
+        return (
+          <Activity
+            key={activity.id}
+            activity={activity}
+            step={items.length - index}
+            showConnector={showConnector}
+          />
+        );
+      })}
+    </Timeline>
+  );
+
   if (!taskId) return null;
+
+  const canComment = Boolean(user?.id && taskId);
 
   return (
     <div className={`${className} gap-4`}>
@@ -124,31 +169,52 @@ export default function TaskDetailsContent({
       <span className="text-sm font-medium text-muted-foreground h-[1px] bg-border w-full block shrink-0" />
       <div className="flex flex-col gap-4">
         <h1 className="text-md font-semibold">{t("tasks:detail.activity")}</h1>
-        {user?.id && taskId && <CommentInput taskId={taskId} />}
-        {activities.length > 0 ? (
-          <Timeline>
-            {activities.map((activity, index) => {
-              const nextActivity = activities[index + 1];
-              const showConnector =
-                !isCommentActivity(activity) &&
-                Boolean(nextActivity) &&
-                !isCommentActivity(nextActivity);
+        <Tabs
+          value={activityTab}
+          onValueChange={(value) =>
+            setActivityTab(value as "comments" | "history" | "all")
+          }
+        >
+          <TabsList>
+            <TabsTab value="comments">
+              {t("tasks:detail.tabs.comments")}
+            </TabsTab>
+            <TabsTab value="history">{t("tasks:detail.tabs.history")}</TabsTab>
+            <TabsTab value="all">{t("tasks:detail.tabs.all")}</TabsTab>
+          </TabsList>
 
-              return (
-                <Activity
-                  key={activity.id}
-                  activity={activity}
-                  step={activities.length - index}
-                  showConnector={showConnector}
-                />
-              );
-            })}
-          </Timeline>
-        ) : (
-          <p className="text-sm font-medium text-muted-foreground">
-            {t("tasks:detail.noActivity")}
-          </p>
-        )}
+          <TabsPanel value="comments" className="flex flex-col gap-4">
+            {comments.length > 0 ? (
+              renderTimeline(commentsChronological)
+            ) : (
+              <p className="text-sm font-medium text-muted-foreground">
+                {t("tasks:detail.noComments")}
+              </p>
+            )}
+            {canComment && <CommentInput taskId={taskId} />}
+          </TabsPanel>
+
+          <TabsPanel value="history" className="flex flex-col gap-4">
+            {history.length > 0 ? (
+              renderTimeline(history)
+            ) : (
+              <p className="text-sm font-medium text-muted-foreground">
+                {t("tasks:detail.noActivity")}
+              </p>
+            )}
+          </TabsPanel>
+
+          <TabsPanel value="all" className="flex flex-col gap-4">
+            {canComment && <CommentInput taskId={taskId} />}
+            {activities.length > 0 ? (
+              renderTimeline(activities)
+            ) : (
+              <p className="text-sm font-medium text-muted-foreground">
+                {t("tasks:detail.noActivity")}
+              </p>
+            )}
+          </TabsPanel>
+        </Tabs>
       </div>
     </div>
   );

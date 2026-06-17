@@ -7,6 +7,8 @@
 			"clearAll": "Clear all",
 			"delete": "Delete",
 			"deleting": "Deleting...",
+			"save": "Save",
+			"saving": "Saving...",
 			"markAllRead": "Mark all read",
 			"remove": "Remove",
 			"reset": "Reset",
@@ -1303,8 +1305,15 @@
 			"subtaskOf": "Subtask of",
 			"activity": "Activity",
 			"noActivity": "No activity found",
+			"noComments": "No comments yet",
+			"tabs": {
+				"comments": "Comments",
+				"history": "History",
+				"all": "All"
+			},
 			"openInFullPage": "Open in full page",
 			"titlePlaceholder": "Click to add a title",
+			"titleRequired": "Title can't be empty",
 			"addDescription": "Add a description...",
 			"editor": {
 				"ariaLabel": "Task description editor",
@@ -1487,6 +1496,16 @@
 				"updateError": "Failed to update label",
 				"createSuccess": "Label created and added",
 				"createError": "Failed to create label",
+				"editLabel": "Edit label",
+				"deleteLabel": "Delete label",
+				"namePlaceholder": "Label name",
+				"nameRequired": "Label name can't be empty",
+				"updateSuccess": "Label updated",
+				"deleteSuccess": "Label deleted",
+				"deleteError": "Failed to delete label",
+				"deleteTitle": "Delete label",
+				"deleteDescription": "Delete \"{{name}}\"? It will be removed from {{count}} task(s) across this workspace. This action cannot be undone.",
+				"deleteDescriptionEmpty": "Delete \"{{name}}\"? This action cannot be undone.",
 				"colors": {
 					"stone": "Stone",
 					"slate": "Slate",
@@ -1672,7 +1691,10 @@
 		"actions": {
 			"archive": "Archive",
 			"markAsPlanned": "Mark as planned",
-			"delete": "Delete..."
+			"delete": "Delete...",
+			"duplicate": "Duplicate",
+			"duplicateSuccess": "Ticket duplicated",
+			"duplicateError": "Failed to duplicate ticket"
 		},
 		"bulk": {
 			"selectedCount": "{{count}} selected",

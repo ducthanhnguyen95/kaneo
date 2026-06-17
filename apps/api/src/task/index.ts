@@ -21,6 +21,7 @@ import { workspaceAccess } from "../utils/workspace-access-middleware";
 import bulkUpdateTasks from "./controllers/bulk-update-tasks";
 import createTask from "./controllers/create-task";
 import deleteTask from "./controllers/delete-task";
+import duplicateTask from "./controllers/duplicate-task";
 import exportTasks from "./controllers/export-tasks";
 import followTask from "./controllers/follow-task";
 import getEpics from "./controllers/get-epics";
@@ -39,7 +40,11 @@ import updateTaskPriority from "./controllers/update-task-priority";
 import updateTaskProgress from "./controllers/update-task-progress";
 import updateTaskStatus from "./controllers/update-task-status";
 import updateTaskTitle from "./controllers/update-task-title";
-import { VALID_PRIORITIES, VALID_TASK_TYPES } from "./validate-task-fields";
+import {
+  taskTitleSchema,
+  VALID_PRIORITIES,
+  VALID_TASK_TYPES,
+} from "./validate-task-fields";
 
 const task = new Hono<{
   Variables: {
@@ -248,7 +253,7 @@ const task = new Hono<{
     validator(
       "json",
       v.object({
-        title: v.string(),
+        title: taskTitleSchema,
         description: v.string(),
         startDate: v.optional(v.string()),
         dueDate: v.optional(v.string()),
@@ -290,6 +295,32 @@ const task = new Hono<{
         parentId,
         labelIds,
       });
+
+      return c.json(task);
+    },
+  )
+  .post(
+    "/:id/duplicate",
+    describeRoute({
+      operationId: "duplicateTask",
+      tags: ["Tasks"],
+      description: "Duplicate an existing task into a new clone",
+      responses: {
+        200: {
+          description: "Task duplicated successfully",
+          content: {
+            "application/json": { schema: resolver(taskSchema) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    workspaceAccess.fromTask(),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const currentUserId = c.get("userId");
+
+      const task = await duplicateTask({ taskId: id, currentUserId });
 
       return c.json(task);
     },
@@ -385,7 +416,7 @@ const task = new Hono<{
     validator(
       "json",
       v.object({
-        title: v.string(),
+        title: taskTitleSchema,
         description: v.string(),
         startDate: v.optional(v.string()),
         dueDate: v.optional(v.string()),
@@ -482,7 +513,7 @@ const task = new Hono<{
       v.object({
         tasks: v.array(
           v.object({
-            title: v.string(),
+            title: taskTitleSchema,
             description: v.optional(v.string()),
             status: v.string(),
             priority: v.optional(v.string()),
@@ -663,7 +694,7 @@ const task = new Hono<{
       },
     }),
     validator("param", v.object({ id: v.string() })),
-    validator("json", v.object({ title: v.string() })),
+    validator("json", v.object({ title: taskTitleSchema })),
     workspaceAccess.fromTask(),
     async (c) => {
       const { id } = c.req.valid("param");

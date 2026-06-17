@@ -6,11 +6,20 @@ import { workspaceAccess } from "../utils/workspace-access-middleware";
 import assignLabelToTask from "./controllers/assign-label-to-task";
 import createLabel from "./controllers/create-label";
 import deleteLabel from "./controllers/delete-label";
+import deleteWorkspaceLabel from "./controllers/delete-workspace-label";
 import getLabel from "./controllers/get-label";
 import getLabelsByTaskId from "./controllers/get-labels-by-task-id";
 import getLabelsByWorkspaceId from "./controllers/get-labels-by-workspace-id";
 import unassignLabelFromTask from "./controllers/unassign-label-from-task";
 import updateLabel from "./controllers/update-label";
+
+// Label name is required: reject empty or whitespace-only values and
+// normalize by trimming so we never persist a blank label.
+const labelNameSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.minLength(1, "Label name is required"),
+);
 
 const label = new Hono<{
   Variables: {
@@ -81,7 +90,7 @@ const label = new Hono<{
     validator(
       "json",
       v.object({
-        name: v.string(),
+        name: labelNameSchema,
         color: v.string(),
         workspaceId: v.string(),
         taskId: v.optional(v.string()),
@@ -187,7 +196,7 @@ const label = new Hono<{
     validator(
       "json",
       v.object({
-        name: v.string(),
+        name: labelNameSchema,
         color: v.string(),
       }),
     ),
@@ -197,6 +206,30 @@ const label = new Hono<{
       const { name, color } = c.req.valid("json");
       const label = await updateLabel(id, name, color);
       return c.json(label);
+    },
+  )
+  .delete(
+    "/:id/all",
+    describeRoute({
+      operationId: "deleteWorkspaceLabel",
+      tags: ["Labels"],
+      description:
+        "Delete a label across the whole workspace (catalog entry and all task assignments)",
+      responses: {
+        200: {
+          description: "Label deleted from the workspace successfully",
+          content: {
+            "application/json": { schema: resolver(v.any()) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    workspaceAccess.fromLabel(),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const result = await deleteWorkspaceLabel(id);
+      return c.json(result);
     },
   )
   .delete(
