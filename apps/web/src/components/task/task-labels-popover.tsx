@@ -93,9 +93,10 @@ export default function TaskLabelsPopover({
 
   const isCreatingNewLabel = useMemo(
     () =>
-      searchValue &&
+      searchValue.trim() &&
       !workspaceLabels.some(
-        (label) => label.name.toLowerCase() === searchValue.toLowerCase(),
+        (label) =>
+          label.name.toLowerCase() === searchValue.trim().toLowerCase(),
       ),
     [workspaceLabels, searchValue],
   );

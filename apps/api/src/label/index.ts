@@ -12,6 +12,14 @@ import getLabelsByWorkspaceId from "./controllers/get-labels-by-workspace-id";
 import unassignLabelFromTask from "./controllers/unassign-label-from-task";
 import updateLabel from "./controllers/update-label";
 
+// Label name is required: reject empty or whitespace-only values and
+// normalize by trimming so we never persist a blank label.
+const labelNameSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.minLength(1, "Label name is required"),
+);
+
 const label = new Hono<{
   Variables: {
     userId: string;
@@ -81,7 +89,7 @@ const label = new Hono<{
     validator(
       "json",
       v.object({
-        name: v.string(),
+        name: labelNameSchema,
         color: v.string(),
         workspaceId: v.string(),
         taskId: v.optional(v.string()),
@@ -187,7 +195,7 @@ const label = new Hono<{
     validator(
       "json",
       v.object({
-        name: v.string(),
+        name: labelNameSchema,
         color: v.string(),
       }),
     ),
