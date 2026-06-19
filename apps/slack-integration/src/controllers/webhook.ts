@@ -13,6 +13,22 @@ import {
 } from "../services/slack";
 import { log } from "../utils/logger";
 
+function formatEstimate(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === "")
+    return "(Không có)";
+  const rawNum = Number(value);
+  if (Number.isNaN(rawNum)) return String(value);
+
+  const totalMinutes = Math.round(rawNum);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+
+  if (hours > 0) {
+    return `${hours}h${minutes}m`;
+  }
+  return `${minutes}m`;
+}
+
 async function formatCommentMentions(comment: string | null): Promise<string> {
   if (!comment) return "";
 
@@ -97,6 +113,7 @@ export function handleKaneoWebhook(app: App) {
         webhook_url,
         tasks,
         due_date,
+        changes,
       } = normalized;
 
       const allowedEvents = [
@@ -108,6 +125,7 @@ export function handleKaneoWebhook(app: App) {
         "task.due_date_reminder",
         "task.overdue_warning",
         "daily_digest",
+        "task.updated",
       ];
 
       if (event_type && !allowedEvents.includes(event_type)) {
@@ -164,7 +182,7 @@ export function handleKaneoWebhook(app: App) {
           });
         }
 
-        const blocks: any[] = [
+        const blocks: Record<string, unknown>[] = [
           {
             type: "header",
             text: {
@@ -243,6 +261,78 @@ export function handleKaneoWebhook(app: App) {
         });
       }
 
+      // 1b. Task Updated Event
+      if (event_type === "task.updated") {
+        log.info(`[Webhook] Processing task update for task ${task_name}...`);
+        if (changes && Object.keys(changes).length > 0) {
+          const recipientEmails = new Set<string>();
+          if (assignee_email) recipientEmails.add(assignee_email.toLowerCase());
+          for (const email of followers_emails) {
+            if (email) recipientEmails.add(email.toLowerCase());
+          }
+          // BR-04: Tránh tự tương tác
+          if (actor_email) {
+            recipientEmails.delete(actor_email.toLowerCase());
+          }
+
+          if (recipientEmails.size > 0) {
+            const slackIds = await getSlackIdsForEmails([...recipientEmails]);
+
+            let changesText = "";
+            const fieldLabels: Record<string, string> = {
+              title: "Title",
+              description: "Description",
+              priority: "Priority",
+              startDate: "Start Date",
+              dueDate: "Due Date",
+              attachments: "Attachment",
+              estimate: "Estimate",
+            };
+
+            for (const key of Object.keys(changes)) {
+              if (fieldLabels[key]) {
+                const label = fieldLabels[key];
+                const changeItem = changes[key] as {
+                  oldValue: string;
+                  newValue: string;
+                };
+                let oldVal = changeItem.oldValue || "(Không có)";
+                let newVal = changeItem.newValue || "(Không có)";
+                if (key === "estimate") {
+                  oldVal = formatEstimate(changeItem.oldValue);
+                  newVal = formatEstimate(changeItem.newValue);
+                }
+                if (oldVal !== newVal) {
+                  changesText += `\n• *${label}*: ${oldVal} → ${newVal}`;
+                }
+              }
+            }
+
+            if (changesText) {
+              const text = `📝 *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* đã được cập nhật bởi *${actor_name || "Hệ thống"}*:${changesText}`;
+              for (const slackId of slackIds) {
+                try {
+                  await sendSlackDM(slackId, text, app);
+                } catch (err) {
+                  log.error(
+                    `[Webhook] Error sending update DM to ${slackId}:`,
+                    err,
+                  );
+                }
+              }
+              return res.status(200).json({
+                success: true,
+                message: `Task update notifications sent to ${slackIds.length} users`,
+              });
+            }
+          }
+        }
+        return res.status(200).json({
+          success: true,
+          message: "Task updated event processed, no notifications sent",
+        });
+      }
+
       // Resolve actor Slack tag
       let actorSlackTag = actor_name || "Hệ thống";
       if (actor_email) {
@@ -271,8 +361,15 @@ export function handleKaneoWebhook(app: App) {
 
           const [slackId] = await getSlackIdsForEmails([assignee_email]);
           if (slackId) {
-            const text = `Bạn vừa được gán vào: *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* bởi *${actor_name || "Hệ thống"}*.`;
-            await sendSlackDM(slackId, text, app);
+            try {
+              const text = `Bạn vừa được gán vào: *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* bởi *${actor_name || "Hệ thống"}*.`;
+              await sendSlackDM(slackId, text, app);
+            } catch (err) {
+              log.error(
+                `[Webhook] Error sending assignment DM to ${slackId}:`,
+                err,
+              );
+            }
             return res
               .status(200)
               .json({ success: true, message: "Assignee DM sent" });
@@ -296,7 +393,14 @@ export function handleKaneoWebhook(app: App) {
           const slackIds = await getSlackIdsForEmails([...recipientEmails]);
           const text = `Cập nhật trạng thái: Người dùng *${actor_name || "Hệ thống"}* đã chuyển trạng thái ticket *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* từ *${oldStatus || "Không rõ"}* sang *${newStatus || status}*.`;
           for (const slackId of slackIds) {
-            await sendSlackDM(slackId, text, app);
+            try {
+              await sendSlackDM(slackId, text, app);
+            } catch (err) {
+              log.error(
+                `[Webhook] Error sending status change DM to ${slackId}:`,
+                err,
+              );
+            }
           }
           return res.status(200).json({
             success: true,
@@ -307,15 +411,19 @@ export function handleKaneoWebhook(app: App) {
 
       // 4. Comment Created (Nhắc tên / Bình luận thường)
       if (event_type === "task.comment_created") {
-        const mentionEmails = mentions.map((m: any) => m.email).filter(Boolean);
+        const mentionEmails = mentions.map((m) => m.email).filter(Boolean);
         const mentionSlackIds = await getSlackIdsForEmails(mentionEmails);
 
         const formattedComment = await formatCommentMentions(comment);
 
         // Send mention DMs
         for (const slackId of mentionSlackIds) {
-          const text = `💬 ${actorSlackTag} đã nhắc tên bạn trong một bình luận tại ticket *<${task_url}|[${project_slug}-${task_number}] ${task_name}>*:\n"${formattedComment}"`;
-          await sendSlackDM(slackId, text, app);
+          try {
+            const text = `💬 ${actorSlackTag} đã nhắc tên bạn trong một bình luận tại ticket *<${task_url}|[${project_slug}-${task_number}] ${task_name}>*:\n"${formattedComment}"`;
+            await sendSlackDM(slackId, text, app);
+          } catch (err) {
+            log.error(`[Webhook] Error sending mention DM to ${slackId}:`, err);
+          }
         }
 
         // Send standard comment DMs to followers and assignee
@@ -334,7 +442,14 @@ export function handleKaneoWebhook(app: App) {
           const otherSlackIds = await getSlackIdsForEmails([...otherEmails]);
           const text = `💬 Có bình luận mới tại ticket bạn đang theo dõi/xử lý *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* từ *${actor_name || "Hệ thống"}*:\n"${formattedComment}"`;
           for (const slackId of otherSlackIds) {
-            await sendSlackDM(slackId, text, app);
+            try {
+              await sendSlackDM(slackId, text, app);
+            } catch (err) {
+              log.error(
+                `[Webhook] Error sending comment update DM to ${slackId}:`,
+                err,
+              );
+            }
           }
         }
 
@@ -351,8 +466,15 @@ export function handleKaneoWebhook(app: App) {
             const formattedDueDate = due_date
               ? new Date(due_date).toLocaleDateString("vi-VN")
               : "chưa xác định";
-            const text = `⚠️ *[Nhắc nhở hạn chót]* Ticket của bạn *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* sắp đến hạn vào ngày *${formattedDueDate}*. Vui lòng cập nhật tiến độ công việc.`;
-            await sendSlackDM(slackId, text, app);
+            try {
+              const text = `⚠️ *[Nhắc nhở hạn chót]* Ticket của bạn *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* sắp đến hạn vào ngày *${formattedDueDate}*. Vui lòng cập nhật tiến độ công việc.`;
+              await sendSlackDM(slackId, text, app);
+            } catch (err) {
+              log.error(
+                `[Webhook] Error sending due date reminder DM to ${slackId}:`,
+                err,
+              );
+            }
             return res
               .status(200)
               .json({ success: true, message: "Due date reminder sent" });
@@ -372,7 +494,14 @@ export function handleKaneoWebhook(app: App) {
           const slackIds = await getSlackIdsForEmails([...overdueRecipients]);
           const text = `🚨 *[Cảnh báo quá hạn]* *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* đã quá hạn ngày nhưng chưa được hoàn thành.`;
           for (const slackId of slackIds) {
-            await sendSlackDM(slackId, text, app);
+            try {
+              await sendSlackDM(slackId, text, app);
+            } catch (err) {
+              log.error(
+                `[Webhook] Error sending overdue DM to ${slackId}:`,
+                err,
+              );
+            }
           }
           return res
             .status(200)
@@ -406,7 +535,7 @@ export function handleKaneoWebhook(app: App) {
         success: true,
         message: "No notification sent (no assignee or followers matched).",
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       log.error(
         "[Webhook] A critical error occurred while processing Webhook",
         error,
@@ -414,7 +543,7 @@ export function handleKaneoWebhook(app: App) {
       return res.status(500).json({
         success: false,
         error: "Internal server error while processing Webhook.",
-        details: error.message,
+        details: error instanceof Error ? error.message : String(error),
       });
     }
   };

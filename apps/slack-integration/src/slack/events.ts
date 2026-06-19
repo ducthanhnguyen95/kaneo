@@ -1,11 +1,12 @@
 import type { App } from "@slack/bolt";
 import { getKaneoTask, getSlackIntegrationByProject } from "../services/kaneo";
+import { createTaskPreviewBlocks, type KaneoTask } from "../services/slack";
 import { log } from "../utils/logger";
 
 export function registerEvents(app: App): void {
   app.event("link_shared", async ({ event, client }) => {
     const { message_ts, channel, links } = event;
-    const unfurls: Record<string, any> = {};
+    const unfurls: Record<string, { blocks: Record<string, unknown>[] }> = {};
 
     log.info(
       `[Slack Unfurl] Link shared event received with ${links.length} links`,
@@ -24,7 +25,7 @@ export function registerEvents(app: App): void {
             `[Slack Unfurl] Extracted taskId: ${taskId} from url: ${url}`,
           );
 
-          const task = await getKaneoTask(taskId);
+          const task = (await getKaneoTask(taskId)) as KaneoTask | null;
           if (!task) {
             log.warn(`[Slack Unfurl] Task ${taskId} not found in Kaneo`);
             return;
@@ -37,13 +38,8 @@ export function registerEvents(app: App): void {
           }
 
           const integration = await getSlackIntegrationByProject(projectId);
-          const projectSlug = task.projectSlug || "TASK";
 
-          if (
-            !integration ||
-            !integration.isActive ||
-            !integration.webhookConfigured
-          ) {
+          if (!integration?.isActive || !integration.webhookConfigured) {
             log.warn(
               `[Slack Unfurl] Slack integration not active or not configured for project ${projectId}`,
             );
@@ -62,44 +58,7 @@ export function registerEvents(app: App): void {
           }
 
           unfurls[url] = {
-            blocks: [
-              {
-                type: "section",
-                text: {
-                  type: "mrkdwn",
-                  text: `*<${url}|[${projectSlug}-${task.number}] ${task.title}>*`,
-                },
-              },
-              {
-                type: "section",
-                fields: [
-                  {
-                    type: "mrkdwn",
-                    text: `*Type:*\n${task.type || "task"}`,
-                  },
-                  {
-                    type: "mrkdwn",
-                    text: `*Title:*\n${task.title}`,
-                  },
-                  {
-                    type: "mrkdwn",
-                    text: `*ID Ticket:*\n${projectSlug}-${task.number}`,
-                  },
-                  {
-                    type: "mrkdwn",
-                    text: `*Status:*\n${task.status}`,
-                  },
-                  {
-                    type: "mrkdwn",
-                    text: `*Priority:*\n${task.priority}`,
-                  },
-                  {
-                    type: "mrkdwn",
-                    text: `*Assignee:*\n${task.assigneeName || "Unassigned"}`,
-                  },
-                ],
-              },
-            ],
+            blocks: createTaskPreviewBlocks(task, undefined, url),
           };
         } catch (err) {
           log.error(`[Slack Unfurl] Error processing link ${url}:`, err);
@@ -125,8 +84,8 @@ export function registerEvents(app: App): void {
         await client.chat.unfurl({
           ts: message_ts,
           channel: channel,
-          unfurls: unfurls as any,
-        } as any);
+          unfurls: unfurls as unknown as Record<string, { blocks: never[] }>,
+        });
         log.info(
           `[Slack Unfurl] Successfully unfurled ${Object.keys(unfurls).length} links`,
         );

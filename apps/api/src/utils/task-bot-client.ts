@@ -125,6 +125,7 @@ export async function sendToTaskBot(
       mentions: taskData.mentions || undefined,
       oldStatus: taskData.oldStatus || null,
       newStatus: taskData.newStatus || null,
+      changes: taskData.changes || undefined,
     };
 
     console.log(

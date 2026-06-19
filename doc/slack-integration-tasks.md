@@ -1,6 +1,6 @@
 # Kế Hoạch Triển Khai Chi Tiết: Hệ Thống Thông Báo Slack & Link Preview
 
-Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần thực hiện và logic lập trình tương ứng để tích hợp hệ thống thông báo qua Slack và tính năng Link Preview cho nền tảng Kaneo. 
+Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần thực hiện và logic lập trình tương ứng để tích hợp hệ thống thông báo qua Slack và tính năng Link Preview cho nền tảng Kaneo.
 
 ---
 
@@ -72,16 +72,17 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
 
 ---
 
-### 3. APIs Follow/Unfollow & Task Details Query [TASK-03]
-- **Mục tiêu**: Cho phép người dùng tham gia hoặc rời danh sách theo dõi (BR-02), đồng thời bổ sung thông tin trong API trả về.
+### 3. APIs Follow/Unfollow, Flush Notifications & Task Details Query [TASK-03]
+- **Mục tiêu**: Cho phép người dùng tham gia hoặc rời danh sách theo dõi (BR-02), flush thông báo từ buffer khi đóng Sidebar, đồng thời bổ sung thông tin trong API trả về.
 - **Các file cần thay đổi**:
   - `apps/api/src/task/index.ts` (Đăng ký routes)
   - `apps/api/src/task/controllers/get-task.ts` (API chi tiết task)
   - `apps/api/src/schemas.ts` (Kiểu dữ liệu Valibot của Task)
 - **Logic thực hiện**:
-  1. Thêm 2 endpoints dạng `POST` được bảo mật bằng workspace/task middleware:
+  1. Thêm các endpoints dạng `POST` được bảo mật bằng workspace/task middleware:
      - `POST /api/task/:id/follow`: Chèn bản ghi `(taskId, currentUserId)` vào `taskFollowerTable`. Sử dụng `onConflictDoNothing` để tránh lỗi trùng lặp.
      - `POST /api/task/:id/unfollow`: Xóa bản ghi `(taskId, currentUserId)` trong `taskFollowerTable`.
+     - `POST /api/task/:id/flush-notifications`: Gọi hàm `flushTaskUpdateBuffer(id)` (được export từ notification service) để gửi ngay thông báo Slack về các thay đổi tích lũy của task đó và hủy bỏ timeout.
   2. Trong `getTask` ([get-task.ts](file:///Users/glenfiddich.be.victor/Documents/projects/kaneo/apps/api/src/task/controllers/get-task.ts)):
      - Cập nhật câu lệnh select và join để trả về thêm `reporterId`.
      - Thực hiện query lấy thông tin User của `reporter`.
@@ -91,7 +92,7 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
 ---
 
 ### 4. Event Subscribers & Webhook Client Payload [TASK-04]
-- **Mục tiêu**: Tạo payload webhook đầy đủ thông tin gửi từ Kaneo API sang Slack bot middleware.
+- **Mục tiêu**: Tạo payload webhook đầy đủ thông tin gửi từ Kaneo API sang Slack bot middleware, bao gồm cả sự kiện cập nhật thông tin ticket.
 - **Các file cần thay đổi**:
   - `apps/api/src/utils/task-bot-client.ts`
   - `apps/api/src/notification/index.ts`
@@ -111,9 +112,15 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
      - Đóng gói thông tin và gửi yêu cầu POST đến `TASK_BOT_URL`.
   2. Trong `apps/api/src/notification/index.ts`:
      - Lắng nghe các sự kiện:
-       - `task.assignee_changed` (khi gán việc): Kích hoạt gửi webhook sự kiện `task.assignee_changed` sang bot.
-       - `task.status_changed` (khi đổi trạng thái): Kích hoạt gửi webhook sự kiện `task.status_changed` kèm `oldStatus` và `newStatus`.
-       - `task.comment_created` (khi có bình luận): Phân tích văn bản bình luận tìm thẻ `<mention id="...">` để tách nhóm user được mention, gửi webhook sự kiện `task.comment_created` kèm nội dung bình luận và danh sách thông tin người bị mention.
+       - `task.assignee_changed` (khi gán việc - Use Case 6.3) & `task.status_changed` (khi đổi trạng thái - Use Case 6.4): Thay vì gửi thông báo ngay lập tức, các thay đổi này sẽ được đưa vào bộ đệm `taskUpdateBuffers` (Map) tương tự như sự kiện cập nhật thông tin chi tiết.
+       - `task.comment_created` (khi có bình luận): Phân tích văn bản bình luận tìm thẻ `<mention id="...">` để tách nhóm user được mention, gửi webhook sự kiện `task.comment_created` kèm nội dung bình luận và danh sách thông tin người bị mention (Sự kiện này vẫn được gửi ngay lập tức).
+       - `task.updated` (khi ticket được cập nhật thông tin - Use Case 6.10, bao gồm cả Status và Assignee thay đổi): Gom nhóm các thay đổi thông qua bộ đệm `taskUpdateBuffers` (Map). Khi có cập nhật mới (Status, Assignee, Title, Description, Priority, Start/Due Date, Attachments), gộp các thay đổi vào bộ đệm:
+         - **Cơ chế so sánh giá trị cũ và mới:** Mỗi khi API update nhỏ lẻ cập nhật DB, controller luôn query bản ghi trước khi update để lấy `oldValue`, sau đó phát event chứa cả `oldValue` và `newValue`. Khi backend subscriber nhận được event:
+           - Nếu trường đó chưa có trong buffer: Lưu lại `oldValue` của event làm `oldValue` gốc, và `newValue` làm `newValue`.
+           - Nếu trường đó đã có trong buffer: Chỉ cập nhật `newValue` mới nhất. Giữ nguyên `oldValue` gốc.
+           - Trước khi so sánh, thực hiện `trim()` loại bỏ khoảng trắng trước và sau ở cả hai giá trị `oldValue` và `newValue`. Nếu `oldValue.trim() === newValue.trim()` (hoặc sau khi trim chúng bằng nhau): Tự động xóa trường đó khỏi buffer (hoặc không lưu vào buffer).
+         - **Bỏ hoàn toàn cơ chế tự động gửi bằng Timeout fallback.** Thông báo chỉ được gửi đi sang Slack bot khi Client thực sự gọi API `POST /api/task/:id/flush-notifications` (Khi đóng Sidebar/Modal).
+         - Cung cấp hàm export `flushTaskUpdateBuffer(taskId: string): Promise<boolean>` để API endpoint `POST /api/task/:id/flush-notifications` gọi trực tiếp nhằm gửi thông báo Slack ngay lập tức.
 
 ---
 
@@ -134,7 +141,7 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
      - Với mỗi dự án, tìm các ticket thuộc Sprint đang có trạng thái `Active`.
      - Sắp xếp danh sách ticket tăng dần theo Status (To Do -> In Progress -> Done). Các ticket cùng Status thì xếp theo `updatedAt` mới nhất (BR-05).
      - Đóng gói toàn bộ thông tin và gọi webhook sang Middleware cùng `webhook_url` để middleware format Block Kit và bắn vào Slack Channel của dự án.
-  4. Đăng ký các jobs trên vào Croner trong `apps/api/src/scheduler/index.ts`:
+  4. Đăng ký các jobs vào Croner trong `apps/api/src/scheduler/index.ts`:
      - Lịch nhắc nhở đến hạn: `5 0 * * *`
      - Lịch nhắc nhở quá hạn: `0 6 * * *`
      - Báo cáo Daily Digest: `0 9 * * 1-5`
@@ -142,7 +149,7 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
 ---
 
 ### 6. Webhook DM Handler & Tránh Tự Tương Tác [TASK-06]
-- **Mục tiêu**: Xử lý logic gửi tin nhắn tại Middleware, đảm bảo tính năng lọc tự tương tác (BR-04) và quản lý lỗi kết nối.
+- **Mục tiêu**: Xử lý logic gửi tin nhắn tại Middleware, đảm bảo tính năng lọc tự tương tác (BR-04), xử lý lỗi kết nối và định dạng tin nhắn cho sự kiện cập nhật ticket.
 - **Các file cần thay đổi**:
   - `apps/slack-integration/src/controllers/webhook.ts`
   - `apps/slack-integration/src/services/slack.ts`
@@ -153,12 +160,23 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
      - Duyệt danh sách nhận tin (Assignee, Followers, Mentions):
        - Ánh xạ email sang Slack User ID qua bảng `slack-integration.user_mapping` (Nếu không có, gọi Slack API lookup by email và ghi lại vào cache - EX-01).
        - Cú pháp tin nhắn gửi đi qua DM Slack Bot:
-         - **Gán việc**: `Bạn vừa được gán vào: [Ticket_ID] Tên ticket bởi [Tên người gán].`
-         - **Đổi trạng thái**: `Cập nhật trạng thái: Người dùng [Tên người dùng] đã chuyển trạng thái ticket [Ticket_ID] Tên ticket từ [Trạng thái cũ] sang [Trạng thái mới].`
          - **Nhắc tên**: `💬 <@Slack_User_ID> đã nhắc tên bạn trong một bình luận tại ticket [Ticket_ID] Tên ticket: "Nội dung bình luận..."`
          - **Bình luận thường**: `💬 Có bình luận mới tại ticket bạn đang theo dõi/xử lý [Ticket_ID] Tên ticket từ [Người bình luận].`
          - **Nhắc nhở hạn chót**: `⚠️ [Nhắc nhở hạn chót] Ticket của bạn [Ticket_ID] Tên ticket sắp đến hạn vào ngày [Due Date]. Vui lòng cập nhật tiến độ công việc.`
          - **Cảnh báo quá hạn**: `🚨 [Cảnh báo quá hạn] [Ticket_ID] Tên ticket đã quá hạn ngày nhưng chưa được hoàn thành.`
+         - **Gán việc (Use Case 6.3 - Trigger khi đóng Sidebar)**: `Bạn vừa được gán vào: [Ticket_ID] Tên ticket bởi [Tên người gán].` (DM gửi cho Assignee mới, loại trừ người tự gán).
+         - **Đổi trạng thái (Use Case 6.4 - Trigger khi đóng Sidebar)**: `Cập nhật trạng thái: Người dùng [Tên người dùng] đã chuyển trạng thái ticket [Ticket_ID] Tên ticket từ [Trạng thái cũ] sang [Trạng thái mới].` (DM gửi cho Assignee và Followers).
+         - **Cập nhật ticket (Use Case 6.10 - Trigger khi đóng Sidebar)**: Gửi tin nhắn thông báo dạng DM qua Slack Bot cho Assignee và toàn bộ Followers của ticket. Chỉ hiển thị các dòng tương ứng với các trường có thông tin thay đổi. Cú pháp:
+           ```
+           📝 [Ticket_ID] Tên ticket đã được cập nhật bởi [Tên người cập nhật]
+           Title: [Title cũ] → [Title mới]
+           Description: [Description cũ] → [Description mới]
+           Priority: [Priority cũ] → [Priority mới]
+           Start Date: [Start Date cũ] → [Start Date mới]
+           Due Date: [Due Date cũ] → [Due Date mới]
+           Attachment: [Tên file cũ] → [Tên file mới]
+           Estimate: [Estimate cũ] → [Estimate mới] (Định dạng dạng "XhYm" hoặc "Ym", ví dụ: "1h20m", làm tròn giờ và phút thành số nguyên, ví dụ: 20.49m thành 20m, 20.51m thành 21m)
+           ```
          - **Daily Digest**: Format giao diện list dạng bảng/Slack Blocks và gửi thẳng vào Slack Channel qua webhook URL nhận được từ payload.
      - **EX-02 (Retry & Error logging)**: Sử dụng khối catch gọi Slack API. Nếu lỗi kết nối, đưa tin nhắn vào mảng queue thực hiện gửi lại (retry) tối đa 3 lần với khoảng cách 1 giây. Nếu vẫn lỗi sau 3 lần thì ghi nhận Log Error.
 
@@ -193,7 +211,7 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
 ---
 
 ### 8. Giao diện Sidebar Properties & Nút Theo Dõi [TASK-08]
-- **Mục tiêu**: Hiển thị vai trò Reporter và nút Theo dõi/Hủy theo dõi trên trang chi tiết task.
+- **Mục tiêu**: Hiển thị vai trò Reporter, nút Theo dõi/Hủy theo dõi trên trang chi tiết task và gọi API flush thông báo khi đóng Sidebar.
 - **Các file cần thay đổi**:
   - `apps/web/src/components/task/task-properties-sidebar.tsx`
 - **Logic thực hiện**:
@@ -204,9 +222,11 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
        - `Tên Người Dùng (Reporter)`
   2. Thêm nút icon con mắt (Follow toggle) ở thanh công cụ đầu Sidebar (nằm cạnh nút Copy Link):
      - Kiểm tra xem `currentUserId` có tồn tại trong danh sách `followers` được API trả về hay không.
-     - Nếu có: Render icon con mắt màu xanh dương sáng (Active).
-     - Nếu không: Render icon con mắt màu xám nhạt/outline (Inactive).
+     - If yes: Render icon con mắt màu xanh dương sáng (Active).
+     - If no: Render icon con mắt màu xám nhạt/outline (Inactive).
      - Bấm vào nút icon: Kích hoạt gọi API `/follow` nếu đang Inactive hoặc `/unfollow` nếu đang Active thông qua query mutation, sau đó làm mới dữ liệu của task để cập nhật giao diện thời gian thực.
+  3. **Gọi API Flush Notifications**:
+     - Khi Sidebar/Modal chi tiết của task được đóng (unmount), component `TaskPropertiesSidebar` sẽ thực hiện gửi request `POST /api/task/${taskId}/flush-notifications` lên Backend để gửi ngay thông báo tổng hợp về các thay đổi (nếu có) sang Slack bot mà không cần đợi timeout.
 
 ---
 
@@ -243,5 +263,6 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
      - Gán task cho user khác -> Slack Bot gửi DM thông báo. Tự gán task cho bản thân -> Slack Bot không gửi thông báo (BR-04).
      - Thay đổi trạng thái task -> Slack Bot gửi DM thông báo cho Assignee và Followers.
      - Đăng bình luận có `@mention` -> User bị mention nhận DM đẩy, Followers nhận DM thường.
-     - Paste link task vào Slack chat -> Card unfurl hiển thị đủ thông tin chi tiết. 
+     - Cập nhật thông tin chi tiết của task (Title, Description, Priority, Start/Due Date, Attachments) -> Slack Bot gửi DM thông báo cập nhật, hiển thị các trường thay đổi tương ứng cho Assignee và Followers.
+     - Paste link task vào Slack chat -> Card unfurl hiển thị đủ thông tin chi tiết.
      - Kiểm thử truy cập thẻ xem trước với project chưa tích hợp Slack -> Hiển thị cảnh báo bảo mật.

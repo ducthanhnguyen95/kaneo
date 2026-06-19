@@ -10,8 +10,8 @@ export const kaneoWebhookSchema = z
     taskName: z.string().optional(),
     task_url: z.string().optional(),
     taskUrl: z.string().optional(),
-    assignee_email: z.string().optional(),
-    assigneeEmail: z.string().optional(),
+    assignee_email: z.string().nullable().optional(),
+    assigneeEmail: z.string().nullable().optional(),
     assigneeName: z.string().nullable().optional(),
     project_name: z.string().optional(),
     project_slug: z.string().optional(),
@@ -62,8 +62,8 @@ export const kaneoWebhookSchema = z
         task_name: z.string().optional(),
         url: z.string().optional(),
         task_url: z.string().optional(),
-        assignee_email: z.string().optional(),
-        assigneeEmail: z.string().optional(),
+        assignee_email: z.string().nullable().optional(),
+        assigneeEmail: z.string().nullable().optional(),
         assigneeName: z.string().nullable().optional(),
         project_name: z.string().optional(),
         project_slug: z.string().optional(),
@@ -76,6 +76,15 @@ export const kaneoWebhookSchema = z
         type: z.string().optional(),
         labels: z.array(z.string()).optional(),
       })
+      .optional(),
+    changes: z
+      .record(
+        z.string(),
+        z.object({
+          oldValue: z.string().nullable().optional(),
+          newValue: z.string().nullable().optional(),
+        }),
+      )
       .optional(),
   })
   .refine(
@@ -160,5 +169,6 @@ export function normalizeWebhookPayload(data: KaneoWebhookPayload) {
     sprint_name: data.sprint_name || "",
     webhook_url: data.webhook_url || "",
     tasks: data.tasks || [],
+    changes: data.changes || null,
   };
 }

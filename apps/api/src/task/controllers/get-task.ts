@@ -1,7 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { taskFollowerTable, taskTable, userTable } from "../../database/schema";
+import {
+  projectTable,
+  taskFollowerTable,
+  taskTable,
+  userTable,
+} from "../../database/schema";
 import type { TaskType } from "../validate-task-fields";
 
 async function buildAncestorPath(
@@ -63,6 +68,8 @@ async function getTask(taskId: string) {
       assigneeName: userTable.name,
       assigneeId: userTable.id,
       projectId: taskTable.projectId,
+      projectSlug: projectTable.slug,
+      projectName: projectTable.name,
       type: taskTable.type,
       parentId: taskTable.parentId,
       estimatedTime: taskTable.estimatedTime,
@@ -71,6 +78,7 @@ async function getTask(taskId: string) {
     })
     .from(taskTable)
     .leftJoin(userTable, eq(taskTable.userId, userTable.id))
+    .leftJoin(projectTable, eq(taskTable.projectId, projectTable.id))
     .where(and(eq(taskTable.id, taskId), eq(taskTable.isDeleted, false)))
     .limit(1);
 

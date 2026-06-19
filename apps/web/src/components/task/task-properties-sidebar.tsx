@@ -9,6 +9,7 @@ import {
   GitBranch,
   Plus,
 } from "lucide-react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +22,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import labelColors from "@/constants/label-colors";
+import { getApiUrl } from "@/fetchers/get-api-url";
 import { useFollowTask } from "@/hooks/mutations/task/use-follow-task";
 import { useUnfollowTask } from "@/hooks/mutations/task/use-unfollow-task";
 import { useGetColumns } from "@/hooks/queries/column/use-get-columns";
@@ -91,6 +93,19 @@ export default function TaskPropertiesSidebar({
   const currentUserId = session?.user?.id;
   const { mutate: follow } = useFollowTask();
   const { mutate: unfollow } = useUnfollowTask();
+
+  useEffect(() => {
+    return () => {
+      if (taskId) {
+        fetch(getApiUrl(`/task/${taskId}/flush-notifications`), {
+          method: "POST",
+          credentials: "include",
+        }).catch((err) => {
+          console.error("Failed to flush notifications:", err);
+        });
+      }
+    };
+  }, [taskId]);
 
   const followers = task?.followers || [];
   const isFollowing = followers.some((f: any) => f.id === currentUserId);
