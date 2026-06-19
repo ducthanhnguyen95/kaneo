@@ -10,7 +10,7 @@ type EnqueueParams = {
   integrationId: string;
   taskId: string;
   actorUserId: string | null;
-  operation: "create_issue" | "transition";
+  operation: "create_issue" | "transition" | "update_field";
   payload: Record<string, unknown>;
   dedupeKey: string;
 };

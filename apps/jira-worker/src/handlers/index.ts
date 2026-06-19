@@ -1,6 +1,7 @@
 import type { OutboxItem } from "../types";
 import { createIssueHandler } from "./create-issue";
 import { transitionHandler } from "./transition";
+import { updateFieldHandler } from "./update-field";
 import { validateCredential } from "./validate-credential";
 
 /**
@@ -11,8 +12,8 @@ import { validateCredential } from "./validate-credential";
  * - `dead`: permanent failure, move to dead-letter. `issueKey` is included when
  *   known so the Slack alert can reference it.
  *
- * EPIC 2 implements create_issue + transition. update_field/comment/assign/
- * link_validate land in later epics.
+ * EPIC 2 implements create_issue + transition; update_field syncs
+ * title/description. comment/assign/link_validate land in later epics.
  */
 export type HandlerResult =
   | { status: "done" }
@@ -32,7 +33,7 @@ export const handlers: Record<string, OperationHandler> = {
   validate_credential: validateCredential,
   create_issue: createIssueHandler,
   transition: transitionHandler,
-  update_field: noop,
+  update_field: updateFieldHandler,
   comment: noop,
   assign: noop,
   link_validate: noop,

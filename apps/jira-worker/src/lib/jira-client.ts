@@ -99,6 +99,24 @@ export function createIssue(
   );
 }
 
+/**
+ * Update fields on an existing issue (PUT /issue/{key}). `fields` is the raw
+ * Jira fields object, e.g. `{ summary }` (plain string) or `{ description }`
+ * (ADF document). A successful PUT returns 204 No Content.
+ */
+export function updateIssueFields(
+  credential: SyncCredential,
+  issueKey: string,
+  fields: Record<string, unknown>,
+): Promise<JiraResponse<unknown>> {
+  return jiraFetch<unknown>(
+    credential.siteUrl,
+    credential,
+    `/rest/api/3/issue/${encodeURIComponent(issueKey)}`,
+    { method: "PUT", body: { fields } },
+  );
+}
+
 export type JiraProjectSearchResult = {
   values?: Array<{ id?: string; key?: string; name?: string }>;
   isLast?: boolean;
