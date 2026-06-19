@@ -164,6 +164,10 @@ export default function TaskDetailsContent({
       <span className="text-sm font-medium text-muted-foreground h-[1px] bg-border w-full block shrink-0" />
       <div className="flex flex-col gap-4">
         <h1 className="text-md font-semibold">{t("tasks:detail.activity")}</h1>
+        {canComment &&
+          (activityTab === "comments" || activityTab === "all") && (
+            <CommentInput taskId={taskId} />
+          )}
         <Tabs
           value={activityTab}
           onValueChange={(value) =>
@@ -179,7 +183,6 @@ export default function TaskDetailsContent({
           </TabsList>
 
           <TabsPanel value="comments" className="flex flex-col gap-4">
-            {canComment && <CommentInput taskId={taskId} />}
             {comments.length > 0 ? (
               renderTimeline(comments)
             ) : (
@@ -200,7 +203,6 @@ export default function TaskDetailsContent({
           </TabsPanel>
 
           <TabsPanel value="all" className="flex flex-col gap-4">
-            {canComment && <CommentInput taskId={taskId} />}
             {activities.length > 0 ? (
               renderTimeline(activities)
             ) : (
