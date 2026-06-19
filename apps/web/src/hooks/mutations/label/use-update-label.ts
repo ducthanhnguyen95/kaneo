@@ -6,12 +6,12 @@ function useUpdateLabel() {
 
   return useMutation({
     mutationFn: updateLabel,
-    onSuccess: (updatedLabel) => {
-      if (updatedLabel?.workspaceId) {
-        void queryClient.invalidateQueries({
-          queryKey: ["labels", updatedLabel.workspaceId],
-        });
-      }
+    onSuccess: () => {
+      // Renaming/recoloring a label updates every row sharing its name on the
+      // backend. Those rows are cached per task under ["labels", taskId], so
+      // invalidate the whole ["labels", ...] prefix to refresh all tasks that
+      // display this label, not only the workspace catalog query.
+      void queryClient.invalidateQueries({ queryKey: ["labels"] });
       void queryClient.invalidateQueries({ queryKey: ["tasks"] });
       void queryClient.invalidateQueries({ queryKey: ["task"] });
     },
