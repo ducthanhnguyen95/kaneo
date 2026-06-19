@@ -39,9 +39,9 @@ export function registerEvents(app: App): void {
 
           const integration = await getSlackIntegrationByProject(projectId);
 
-          if (!integration?.isActive || !integration.webhookConfigured) {
+          if (integration && !integration.isActive) {
             log.warn(
-              `[Slack Unfurl] Slack integration not active or not configured for project ${projectId}`,
+              `[Slack Unfurl] Slack integration explicitly disabled for project ${projectId}`,
             );
             unfurls[url] = {
               blocks: [
@@ -49,7 +49,7 @@ export function registerEvents(app: App): void {
                   type: "section",
                   text: {
                     type: "mrkdwn",
-                    text: "⚠️ *Bạn không có quyền xem thông tin ticket này*",
+                    text: "⚠️ *Tích hợp Slack đã bị tạm dừng cho dự án này*",
                   },
                 },
               ],

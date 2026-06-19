@@ -184,6 +184,15 @@ export function createTaskPreviewBlocks(
     taskUrl = `${env.APP_URL}/tasks/${taskData.id}`;
   }
 
+  const normalizedType = type.toLowerCase().replace(/[-_]/g, " ");
+  const typeEmojiMap: Record<string, string> = {
+    task: "☑️",
+    bug: "🐞",
+    "change request": "🔀",
+    "uat bug": "🧪",
+  };
+  const typeEmoji = typeEmojiMap[normalizedType] || "☑️";
+
   const statusMap: Record<string, string> = {
     "to-do": "To Do",
     "in-progress": "In Progress",
@@ -208,9 +217,9 @@ export function createTaskPreviewBlocks(
   const W2 = 20;
   const sep = "       "; // Figure spaces
 
-  const col1Label = padRightVisual("*Status*", W1);
-  const col2Label = padRightVisual("*Priority*", W2);
-  const col3Label = "*Assignee*";
+  const col1Label = padRightVisual("Status", W1);
+  const col2Label = padRightVisual("Priority", W2);
+  const col3Label = "Assignee";
 
   const col1Value = padRightVisual(`\`${displayStatus}\``, W1);
   const col2Value = padRightVisual(displayPriority, W2);
@@ -235,13 +244,7 @@ export function createTaskPreviewBlocks(
       type: "section",
       text: {
         type: "mrkdwn",
-        text: `*${projectName ? `[${projectName}] ` : ""}${title}*\n${displayType} ${ticketId} in Kaneo`,
-      },
-      accessory: {
-        type: "image",
-        image_url:
-          "https://raw.githubusercontent.com/google/material-design-icons/master/png/action/description/materialicons/24dp/1x/baseline_description_black_24dp.png",
-        alt_text: "Kaneo Icon",
+        text: `${typeEmoji} *${projectName ? `[${projectName}] ` : ""}${title}*\n${displayType} ${ticketId} in Kaneo`,
       },
     },
     {
@@ -250,6 +253,9 @@ export function createTaskPreviewBlocks(
         type: "mrkdwn",
         text: rowText,
       },
+    },
+    {
+      type: "divider",
     },
     {
       type: "actions",
@@ -282,7 +288,7 @@ export function createTaskPreviewBlocks(
       elements: [
         {
           type: "mrkdwn",
-          text: `As of today at ${new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}`,
+          text: `As of today at ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`,
         },
       ],
     },
@@ -320,7 +326,7 @@ export async function sendSlackDM(
           const integration = await getSlackIntegrationByProject(
             task.projectId,
           );
-          if (integration?.isActive) {
+          if (!integration || integration.isActive) {
             richBlocks = createTaskPreviewBlocks(task, text, match[0]);
           }
         }

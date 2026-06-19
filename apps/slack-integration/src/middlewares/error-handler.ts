@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { log } from "../utils/logger";
 
 export function errorHandler(
-  err: any,
+  err: Error & { status?: number; statusCode?: number },
   _req: Request,
   res: Response,
   _next: NextFunction,
