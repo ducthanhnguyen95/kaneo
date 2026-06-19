@@ -205,6 +205,7 @@ subscribeToEvent<{
   newStatus: string;
   title: string;
   assigneeId?: string;
+  projectId: string;
 }>("task.status_changed", async (data) => {
   if (data.assigneeId && data.assigneeId !== data.userId) {
     await createNotification({
@@ -221,21 +222,36 @@ subscribeToEvent<{
   }
 
   try {
-    const [task] = await db
-      .select()
-      .from(taskTable)
-      .where(eq(taskTable.id, data.taskId))
-      .limit(1);
-    if (task) {
-      await sendToTaskBot("task.status_changed", {
-        ...task,
-        oldStatus: data.oldStatus,
-        newStatus: data.newStatus,
-        currentUserId: data.userId,
+    const existingBuffer = taskUpdateBuffers.get(data.taskId);
+    if (existingBuffer) {
+      if (existingBuffer.statusChange) {
+        existingBuffer.statusChange.newStatus = data.newStatus;
+      } else {
+        existingBuffer.statusChange = {
+          oldStatus: data.oldStatus,
+          newStatus: data.newStatus,
+        };
+      }
+
+      if (
+        (existingBuffer.statusChange.oldStatus || "").trim() ===
+        (existingBuffer.statusChange.newStatus || "").trim()
+      ) {
+        delete existingBuffer.statusChange;
+      }
+    } else {
+      taskUpdateBuffers.set(data.taskId, {
+        projectId: data.projectId,
+        userId: data.userId,
+        changes: {},
+        statusChange: {
+          oldStatus: data.oldStatus,
+          newStatus: data.newStatus,
+        },
       });
     }
   } catch (err) {
-    console.error("Lỗi khi gửi webhook task.status_changed:", err);
+    console.error("Lỗi khi xử lý buffer task.status_changed:", err);
   }
 });
 
@@ -261,18 +277,46 @@ subscribeToEvent<{
 
   try {
     const [task] = await db
-      .select()
+      .select({ projectId: taskTable.projectId })
       .from(taskTable)
       .where(eq(taskTable.id, data.taskId))
       .limit(1);
+
     if (task) {
-      await sendToTaskBot("task.assignee_changed", {
-        ...task,
-        currentUserId: data.userId,
-      });
+      const existingBuffer = taskUpdateBuffers.get(data.taskId);
+      const oldId = data.oldAssignee || null;
+      const newId = data.newAssigneeId || null;
+
+      if (existingBuffer) {
+        if (existingBuffer.assigneeChange) {
+          existingBuffer.assigneeChange.newAssigneeId = newId;
+        } else {
+          existingBuffer.assigneeChange = {
+            oldAssigneeId: oldId,
+            newAssigneeId: newId,
+          };
+        }
+
+        if (
+          existingBuffer.assigneeChange.oldAssigneeId ===
+          existingBuffer.assigneeChange.newAssigneeId
+        ) {
+          delete existingBuffer.assigneeChange;
+        }
+      } else {
+        taskUpdateBuffers.set(data.taskId, {
+          projectId: task.projectId,
+          userId: data.userId,
+          changes: {},
+          assigneeChange: {
+            oldAssigneeId: oldId,
+            newAssigneeId: newId,
+          },
+        });
+      }
     }
   } catch (err) {
-    console.error("Lỗi khi gửi webhook task.assignee_changed:", err);
+    console.error("Lỗi khi xử lý buffer task.assignee_changed:", err);
   }
 });
 
@@ -333,6 +377,279 @@ subscribeToEvent<{
     }
   } catch (err) {
     console.error("Lỗi khi gửi webhook task.comment_created:", err);
+  }
+});
+
+export interface TaskUpdateBuffer {
+  projectId: string;
+  userId: string;
+  changes: Record<string, { oldValue: string; newValue: string }>;
+  statusChange?: { oldStatus: string; newStatus: string };
+  assigneeChange?: {
+    oldAssigneeId: string | null;
+    newAssigneeId: string | null;
+  };
+}
+
+export const taskUpdateBuffers = new Map<string, TaskUpdateBuffer>();
+
+export async function flushTaskUpdateBuffer(taskId: string): Promise<boolean> {
+  const buffer = taskUpdateBuffers.get(taskId);
+  if (!buffer) return false;
+
+  taskUpdateBuffers.delete(taskId);
+
+  let sent = false;
+
+  try {
+    const [task] = await db
+      .select()
+      .from(taskTable)
+      .where(eq(taskTable.id, taskId))
+      .limit(1);
+
+    if (task) {
+      if (buffer.assigneeChange) {
+        await sendToTaskBot("task.assignee_changed", {
+          ...task,
+          userId: buffer.assigneeChange.newAssigneeId,
+          currentUserId: buffer.userId,
+        });
+        sent = true;
+      }
+
+      if (buffer.statusChange) {
+        await sendToTaskBot("task.status_changed", {
+          ...task,
+          oldStatus: buffer.statusChange.oldStatus,
+          newStatus: buffer.statusChange.newStatus,
+          currentUserId: buffer.userId,
+        });
+        sent = true;
+      }
+
+      if (Object.keys(buffer.changes).length > 0) {
+        await sendToTaskBot("task.updated", {
+          ...task,
+          changes: buffer.changes,
+          currentUserId: buffer.userId,
+        });
+        sent = true;
+      }
+    }
+  } catch (err) {
+    console.error(
+      `Lỗi khi gửi thông báo cập nhật tổng hợp cho task ${taskId}:`,
+      err,
+    );
+  }
+
+  return sent;
+}
+
+function updateOrCreateBuffer(
+  taskId: string,
+  projectId: string,
+  userId: string,
+  key: string,
+  oldValue: string,
+  newValue: string,
+) {
+  const oldValTrimmed = (oldValue || "").trim();
+  const newValTrimmed = (newValue || "").trim();
+
+  const existingBuffer = taskUpdateBuffers.get(taskId);
+  if (existingBuffer) {
+    if (existingBuffer.changes[key]) {
+      existingBuffer.changes[key].newValue = newValue;
+    } else {
+      existingBuffer.changes[key] = {
+        oldValue: oldValue,
+        newValue: newValue,
+      };
+    }
+
+    const currentOldValTrimmed = (
+      existingBuffer.changes[key].oldValue || ""
+    ).trim();
+    const currentNewValTrimmed = (
+      existingBuffer.changes[key].newValue || ""
+    ).trim();
+
+    if (currentOldValTrimmed === currentNewValTrimmed) {
+      delete existingBuffer.changes[key];
+    }
+
+    if (
+      Object.keys(existingBuffer.changes).length === 0 &&
+      !existingBuffer.statusChange &&
+      !existingBuffer.assigneeChange
+    ) {
+      taskUpdateBuffers.delete(taskId);
+    }
+  } else {
+    if (oldValTrimmed !== newValTrimmed) {
+      taskUpdateBuffers.set(taskId, {
+        projectId,
+        userId,
+        changes: {
+          [key]: {
+            oldValue,
+            newValue,
+          },
+        },
+      });
+    }
+  }
+}
+
+subscribeToEvent<{
+  taskId: string;
+  projectId: string;
+  title: string;
+  status: string;
+  userId: string;
+  changes?: Record<string, { oldValue: string; newValue: string }>;
+}>("task.updated", async (data) => {
+  try {
+    if (!data.changes || Object.keys(data.changes).length === 0) {
+      return;
+    }
+
+    for (const [key, val] of Object.entries(data.changes)) {
+      updateOrCreateBuffer(
+        data.taskId,
+        data.projectId,
+        data.userId,
+        key,
+        val.oldValue,
+        val.newValue,
+      );
+    }
+  } catch (err) {
+    console.error("Lỗi khi xử lý buffer task.updated:", err);
+  }
+});
+
+subscribeToEvent<{
+  taskId: string;
+  projectId: string;
+  userId: string;
+  oldTitle: string;
+  newTitle: string;
+}>("task.title_changed", async (data) => {
+  try {
+    updateOrCreateBuffer(
+      data.taskId,
+      data.projectId,
+      data.userId,
+      "title",
+      data.oldTitle,
+      data.newTitle,
+    );
+  } catch (err) {
+    console.error("Lỗi khi xử lý buffer task.title_changed:", err);
+  }
+});
+
+subscribeToEvent<{
+  taskId: string;
+  projectId: string;
+  userId: string;
+  oldDescription: string;
+  newDescription: string;
+}>("task.description_changed", async (data) => {
+  try {
+    updateOrCreateBuffer(
+      data.taskId,
+      data.projectId,
+      data.userId,
+      "description",
+      data.oldDescription,
+      data.newDescription,
+    );
+  } catch (err) {
+    console.error("Lỗi khi xử lý buffer task.description_changed:", err);
+  }
+});
+
+subscribeToEvent<{
+  taskId: string;
+  projectId: string;
+  userId: string;
+  oldDueDate: Date | null;
+  newDueDate: Date | null;
+}>("task.due_date_changed", async (data) => {
+  try {
+    const oldVal = data.oldDueDate
+      ? new Date(data.oldDueDate).toLocaleDateString("vi-VN")
+      : "";
+    const newVal = data.newDueDate
+      ? new Date(data.newDueDate).toLocaleDateString("vi-VN")
+      : "";
+    updateOrCreateBuffer(
+      data.taskId,
+      data.projectId,
+      data.userId,
+      "dueDate",
+      oldVal,
+      newVal,
+    );
+  } catch (err) {
+    console.error("Lỗi khi xử lý buffer task.due_date_changed:", err);
+  }
+});
+
+subscribeToEvent<{
+  taskId: string;
+  projectId: string;
+  userId: string;
+  oldPriority: string;
+  newPriority: string;
+}>("task.priority_changed", async (data) => {
+  try {
+    updateOrCreateBuffer(
+      data.taskId,
+      data.projectId,
+      data.userId,
+      "priority",
+      data.oldPriority,
+      data.newPriority,
+    );
+  } catch (err) {
+    console.error("Lỗi khi xử lý buffer task.priority_changed:", err);
+  }
+});
+
+subscribeToEvent<{
+  taskId: string;
+  userId: string;
+  oldEstimatedTime: number | null;
+  newEstimatedTime: number | null;
+}>("task.estimated_time_changed", async (data) => {
+  try {
+    const [task] = await db
+      .select({ projectId: taskTable.projectId })
+      .from(taskTable)
+      .where(eq(taskTable.id, data.taskId))
+      .limit(1);
+
+    if (task) {
+      const oldVal =
+        data.oldEstimatedTime !== null ? String(data.oldEstimatedTime) : "";
+      const newVal =
+        data.newEstimatedTime !== null ? String(data.newEstimatedTime) : "";
+      updateOrCreateBuffer(
+        data.taskId,
+        task.projectId,
+        data.userId,
+        "estimate",
+        oldVal,
+        newVal,
+      );
+    }
+  } catch (err) {
+    console.error("Lỗi khi xử lý buffer task.estimated_time_changed:", err);
   }
 });
 

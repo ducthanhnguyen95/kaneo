@@ -10,6 +10,8 @@ import {
   taskTable,
   workspaceTable,
 } from "../database/schema";
+import { publishEvent } from "../events";
+import { flushTaskUpdateBuffer } from "../notification";
 import { taskSchema } from "../schemas";
 import {
   assertTaskImageKeyMatchesContext,
@@ -935,7 +937,7 @@ const task = new Hono<{
       }
 
       const [existingAsset] = await db
-        .select({ id: assetTable.id })
+        .select({ id: assetTable.id, filename: assetTable.filename })
         .from(assetTable)
         .where(eq(assetTable.objectKey, normalizedKey))
         .limit(1);
@@ -975,6 +977,26 @@ const task = new Hono<{
             .returning({
               id: assetTable.id,
             });
+
+      const [task] = await db
+        .select({ title: taskTable.title, status: taskTable.status })
+        .from(taskTable)
+        .where(eq(taskTable.id, taskContext.taskId))
+        .limit(1);
+
+      await publishEvent("task.updated", {
+        taskId: taskContext.taskId,
+        projectId: taskContext.projectId,
+        title: task?.title || "",
+        status: task?.status || "",
+        userId: userId || "",
+        changes: {
+          attachments: {
+            oldValue: existingAsset?.filename || "",
+            newValue: filename,
+          },
+        },
+      });
 
       return c.json({
         id: asset.id,
@@ -1064,6 +1086,37 @@ const task = new Hono<{
       const userId = c.get("userId");
       await unfollowTask(id, userId);
       return c.json({ success: true });
+    },
+  )
+  .post(
+    "/:id/flush-notifications",
+    describeRoute({
+      operationId: "flushTaskNotifications",
+      tags: ["Tasks"],
+      description:
+        "Flush all accumulated task updates to Slack bot immediately",
+      responses: {
+        200: {
+          description: "Notifications flushed successfully",
+          content: {
+            "application/json": {
+              schema: resolver(
+                v.object({
+                  success: v.boolean(),
+                  sent: v.boolean(),
+                }),
+              ),
+            },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    workspaceAccess.fromTask(),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const sent = await flushTaskUpdateBuffer(id);
+      return c.json({ success: true, sent });
     },
   );
 

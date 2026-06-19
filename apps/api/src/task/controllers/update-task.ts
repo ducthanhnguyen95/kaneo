@@ -90,12 +90,54 @@ async function updateTask(
     });
   }
 
+  const changes: Record<string, { oldValue: string; newValue: string }> = {};
+
+  if (existingTask.title !== updatedTask.title) {
+    changes.title = {
+      oldValue: existingTask.title || "",
+      newValue: updatedTask.title || "",
+    };
+  }
+  if ((existingTask.description || "") !== (updatedTask.description || "")) {
+    changes.description = {
+      oldValue: existingTask.description || "",
+      newValue: updatedTask.description || "",
+    };
+  }
+  if ((existingTask.priority || "") !== (updatedTask.priority || "")) {
+    changes.priority = {
+      oldValue: existingTask.priority || "",
+      newValue: updatedTask.priority || "",
+    };
+  }
+
+  const oldStartDate = existingTask.startDate
+    ? new Date(existingTask.startDate).toLocaleDateString("vi-VN")
+    : "";
+  const newStartDate = updatedTask.startDate
+    ? new Date(updatedTask.startDate).toLocaleDateString("vi-VN")
+    : "";
+  if (oldStartDate !== newStartDate) {
+    changes.startDate = { oldValue: oldStartDate, newValue: newStartDate };
+  }
+
+  const oldDueDate = existingTask.dueDate
+    ? new Date(existingTask.dueDate).toLocaleDateString("vi-VN")
+    : "";
+  const newDueDate = updatedTask.dueDate
+    ? new Date(updatedTask.dueDate).toLocaleDateString("vi-VN")
+    : "";
+  if (oldDueDate !== newDueDate) {
+    changes.dueDate = { oldValue: oldDueDate, newValue: newDueDate };
+  }
+
   await publishEvent("task.updated", {
     taskId: updatedTask.id,
     projectId: updatedTask.projectId,
     title: updatedTask.title,
     status: updatedTask.status,
     userId: currentUserId,
+    changes: Object.keys(changes).length > 0 ? changes : undefined,
   });
 
   return {

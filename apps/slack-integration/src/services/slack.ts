@@ -1,5 +1,96 @@
 import type { App } from "@slack/bolt";
+import { env } from "../config/env";
 import { log } from "../utils/logger";
+import { getKaneoTask, getSlackIntegrationByProject } from "./kaneo";
+
+export interface KaneoTask {
+  id: string;
+  title: string;
+  number: number | null;
+  description: string | null;
+  status: string;
+  priority: string;
+  startDate?: string | null;
+  dueDate?: string | null;
+  assigneeName?: string | null;
+  assigneeId?: string | null;
+  projectId: string;
+  projectSlug?: string | null;
+  projectName?: string | null;
+  type: string;
+}
+
+export function getVisualWidth(str: string): number {
+  let width = 0;
+  let isBold = false;
+  for (let i = 0; i < str.length; i++) {
+    const char = str[i];
+    const code = str.charCodeAt(i);
+
+    if (code >= 0xd800 && code <= 0xdbff) {
+      width += 2.2;
+      i++;
+      continue;
+    }
+
+    if (char === "*" || char === "`") {
+      if (char === "*") {
+        isBold = !isBold;
+      }
+      continue;
+    }
+
+    let charWidth = 0.5;
+    let matched = true;
+
+    if (char === " ") {
+      charWidth = 0.4;
+    } else if (char === " ") {
+      charWidth = 0.55;
+    } else if (char === "│" || char === "|") {
+      charWidth = 0.4;
+    } else if ("il1I".includes(char)) {
+      charWidth = 0.25;
+    } else if ("tfjr".includes(char)) {
+      charWidth = 0.35;
+    } else if ("mwMW".includes(char)) {
+      charWidth = 0.85;
+    } else if (char >= "A" && char <= "Z") {
+      charWidth = 0.7;
+    } else if (char >= "a" && char <= "z") {
+      charWidth = 0.5;
+    } else if (char >= "0" && char <= "9") {
+      charWidth = 0.55;
+    } else {
+      matched = false;
+    }
+
+    if (matched) {
+      if (isBold) charWidth *= 1.15;
+      width += charWidth;
+      continue;
+    }
+
+    if (code >= 0x2300 && code <= 0x32ff) {
+      charWidth = 2.2;
+    } else if (code >= 0x00c0 && code <= 0x1ef9) {
+      charWidth = 0.5;
+    } else {
+      charWidth = 0.5;
+    }
+
+    if (isBold) charWidth *= 1.15;
+    width += charWidth;
+  }
+  return width;
+}
+
+export function padRightVisual(str: string, targetWidth: number): string {
+  const currentWidth = getVisualWidth(str);
+  if (currentWidth >= targetWidth) return str;
+  const needed = Math.round((targetWidth - currentWidth) / 0.55);
+  return str + " ".repeat(needed);
+}
 
 export interface TaskData {
   task_id: string | number;
@@ -36,8 +127,9 @@ export async function getSlackIdByEmail(
     }
 
     return null;
-  } catch (error: any) {
-    if (error.data && error.data.error === "users_not_found") {
+  } catch (error: unknown) {
+    const err = error as { data?: { error?: string } };
+    if (err.data && err.data.error === "users_not_found") {
       log.warn(
         `[Slack Service] Email does not exist in Slack Workspace: ${email}`,
       );
@@ -54,303 +146,15 @@ export async function sendTaskNotification(
   taskData: TaskData,
   app: App,
 ): Promise<boolean> {
-  const {
-    task_name,
-    task_url,
-    project_name = "Product Design",
-    project_slug = "PD",
-    task_number = "",
-    assignee_name = "Unassigned",
-    status = "to-do",
-    priority = "no-priority",
-    start_date = null,
-    due_date = null,
-    description = "",
-    labels = [],
-  } = taskData;
+  const { task_url, type = "task" } = taskData;
 
-  const formatDateMockup = (
-    dateStr: string | null,
-    fallback: string,
-  ): string => {
-    if (!dateStr) return fallback;
-    const d = new Date(dateStr);
-    if (Number.isNaN(d.getTime())) return fallback;
-    const months = [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
-      "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec",
-    ];
-    const month = months[d.getMonth()];
-    const day = d.getDate();
-    const year = d.getFullYear();
-    return `${month} ${day}, ${year}`;
-  };
-
-  const statusEmojiMap: Record<string, string> = {
-    "to-do": "🔵",
-    "in-progress": "🟡",
-    done: "🟢",
-    backlog: "⚪",
-  };
-  const statusMap: Record<string, string> = {
-    "to-do": "To Do",
-    "in-progress": "In Progress",
-    done: "Done",
-    backlog: "Backlog",
-  };
-  const statusEmoji = statusEmojiMap[status.toLowerCase()] || "🔵";
-  const displayStatus = statusMap[status.toLowerCase()] || status;
-
-  const priorityMap: Record<string, string> = {
-    "no-priority": "No priority",
-    low: "Low",
-    medium: "Medium",
-    high: "High",
-    urgent: "Urgent",
-  };
-  const displayPriority = priorityMap[priority.toLowerCase()] || priority;
-
-  const displayLabels =
-    labels.length > 0 ? labels.map((l) => `\`${l}\``).join("  ") : "`None`";
-
-  const displayDesc = description.trim()
-    ? description.length > 200
-      ? `${description.slice(0, 197)}...`
-      : description
-    : "No description provided.";
+  const displayTypeLower = type.toLowerCase().replace(/[-_]/g, " ");
 
   try {
     log.info(`[Slack Service] Sending notification to Slack User: ${slackId}`);
+    const text = `🆕 New ${displayTypeLower} assigned to you ${task_url}`;
 
-    const titleText = task_number
-      ? `*<${task_url}|[${project_slug}-${task_number}]>  ${task_name}*`
-      : `*<${task_url}|[${project_slug}]>  ${task_name}*`;
-
-    const getVisualWidth = (str: string): number => {
-      let width = 0;
-      let isBold = false;
-      for (let i = 0; i < str.length; i++) {
-        const char = str[i];
-        const code = str.charCodeAt(i);
-
-        if (code >= 0xd800 && code <= 0xdbff) {
-          width += 2.2;
-          i++;
-          continue;
-        }
-
-        if (char === "*") {
-          isBold = !isBold;
-          continue;
-        }
-
-        let charWidth = 0.5;
-        let matched = true;
-
-        if (char === " ") {
-          charWidth = 0.4;
-        } else if (char === " ") {
-          charWidth = 0.55;
-        } else if (char === "│" || char === "|") {
-          charWidth = 0.4;
-        } else if ("il1I".includes(char)) {
-          charWidth = 0.25;
-        } else if ("tfjr".includes(char)) {
-          charWidth = 0.35;
-        } else if ("mwMW".includes(char)) {
-          charWidth = 0.85;
-        } else if (char >= "A" && char <= "Z") {
-          charWidth = 0.7;
-        } else if (char >= "a" && char <= "z") {
-          charWidth = 0.5;
-        } else if (char >= "0" && char <= "9") {
-          charWidth = 0.55;
-        } else {
-          matched = false;
-        }
-
-        if (matched) {
-          if (isBold) charWidth *= 1.15;
-          width += charWidth;
-          continue;
-        }
-
-        if (code >= 0x2300 && code <= 0x32ff) {
-          charWidth = 2.2;
-        } else if (code >= 0x00c0 && code <= 0x1ef9) {
-          charWidth = 0.5;
-        } else {
-          charWidth = 0.5;
-        }
-
-        if (isBold) charWidth *= 1.15;
-        width += charWidth;
-      }
-      return width;
-    };
-
-    const padRightVisual = (str: string, targetWidth: number): string => {
-      const currentWidth = getVisualWidth(str);
-      if (currentWidth >= targetWidth) return str;
-      const needed = Math.round((targetWidth - currentWidth) / 0.55);
-      return str + " ".repeat(needed);
-    };
-
-    const priorityEmojiMap: Record<string, string> = {
-      "no-priority": "⚪",
-      low: "🟢",
-      medium: "🟡",
-      high: "🟠",
-      urgent: "🔴",
-    };
-    const priorityEmoji = priorityEmojiMap[priority.toLowerCase()] || "⚪";
-
-    const W1 = 20;
-    const W2 = 20;
-    const sep = "       ";
-
-    const col1Label = padRightVisual("*Status*", W1);
-    const col2Label = padRightVisual("*Priority*", W2);
-    const col3Label = "*Project*";
-
-    const col1Value = padRightVisual(`${statusEmoji} ${displayStatus}`, W1);
-    const col2Value = padRightVisual(`${priorityEmoji} ${displayPriority}`, W2);
-    const col3Value = `📁 ${project_name}`;
-
-    const row1Text = `${col1Label}${sep}${col2Label}${sep}${col3Label}\n${col1Value}${sep}${col2Value}${sep}${col3Value}`;
-
-    const row2Col1Label = padRightVisual("*Assignee*", W1);
-    const row2Col2Label = padRightVisual("*Start Date*", W2);
-    const row2Col3Label = "*Due Date*";
-
-    const row2Col1Value = padRightVisual(`👤 ${assignee_name}`, W1);
-    const row2Col2Value = padRightVisual(
-      `📅 ${formatDateMockup(start_date, "No start date")}`,
-      W2,
-    );
-    const row2Col3Value = `⏳ ${formatDateMockup(due_date, "No due date")}`;
-
-    const row2Text = `${row2Col1Label}${sep}${row2Col2Label}${sep}${row2Col3Label}\n${row2Col1Value}${sep}${row2Col2Value}${sep}${row2Col3Value}`;
-
-    const blocks = [
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: ":new: *New task assigned to you*",
-        },
-      },
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: `${titleText}\n\n${displayDesc}`,
-        },
-      },
-      {
-        type: "divider",
-      },
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: row1Text,
-        },
-      },
-      {
-        type: "divider",
-      },
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: row2Text,
-        },
-      },
-      {
-        type: "divider",
-      },
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: `*Labels*\n${displayLabels}`,
-        },
-      },
-      {
-        type: "actions",
-        elements: [
-          {
-            type: "button",
-            text: {
-              type: "plain_text",
-              text: "    🔗 Open in Kaneo    ",
-              emoji: true,
-            },
-            url: task_url,
-            style: "primary",
-            action_id: "view_kaneo_task_btn",
-          },
-          {
-            type: "button",
-            text: {
-              type: "plain_text",
-              text: "    💬 Add Comment    ",
-              emoji: true,
-            },
-            url: `${task_url}#comments`,
-            action_id: "add_comment_btn",
-          },
-          {
-            type: "button",
-            text: {
-              type: "plain_text",
-              text: "        •••        ",
-              emoji: true,
-            },
-            url: task_url,
-            action_id: "more_options_btn",
-          },
-        ],
-      },
-      {
-        type: "divider",
-      },
-      {
-        type: "context",
-        elements: [
-          {
-            type: "mrkdwn",
-            text: `You received this because you are assigned to this task in *${project_slug}* project.`,
-          },
-        ],
-      },
-    ];
-
-    const response = await app.client.chat.postMessage({
-      channel: slackId,
-      text: `🆕 New task assigned to you: ${task_name}`,
-      blocks: blocks,
-    });
-
-    if (response?.ok) {
-      log.info(
-        `[Slack Service] Successfully sent notification to Slack User ID: ${slackId}`,
-      );
-      return true;
-    }
-
-    return false;
+    return await sendSlackDM(slackId, text, app);
   } catch (error) {
     log.error(
       `[Slack Service] Error sending notification to Slack User ID ${slackId}`,
@@ -360,19 +164,184 @@ export async function sendTaskNotification(
   }
 }
 
+export function createTaskPreviewBlocks(
+  taskData: KaneoTask,
+  headerText?: string,
+  customUrl?: string,
+): Record<string, unknown>[] {
+  const title = taskData.title || "";
+  const taskNumber = taskData.number ?? "";
+  const projectSlug = taskData.projectSlug || "KAN";
+  const projectName = taskData.projectName || "";
+  const status = taskData.status || "to-do";
+  const priority = taskData.priority || "no-priority";
+  const type = taskData.type || "task";
+  const assigneeName = taskData.assigneeName || "Unassigned";
+
+  // Task URL resolution
+  let taskUrl = customUrl || "";
+  if (!taskUrl && taskData.id) {
+    taskUrl = `${env.APP_URL}/tasks/${taskData.id}`;
+  }
+
+  const statusMap: Record<string, string> = {
+    "to-do": "To Do",
+    "in-progress": "In Progress",
+    done: "Done",
+    backlog: "Backlog",
+  };
+  const displayStatus = statusMap[status.toLowerCase()] || status;
+
+  const priorityEmojiMap: Record<string, string> = {
+    "no-priority": "⚪ No priority",
+    low: "🟢 Low",
+    medium: "＝ Medium",
+    high: "▲ High",
+    urgent: "🔴 Urgent",
+  };
+  const displayPriority = priorityEmojiMap[priority.toLowerCase()] || priority;
+
+  const displayType = type.charAt(0).toUpperCase() + type.slice(1);
+  const ticketId = taskNumber ? `${projectSlug}-${taskNumber}` : projectSlug;
+
+  const W1 = 20;
+  const W2 = 20;
+  const sep = "       "; // Figure spaces
+
+  const col1Label = padRightVisual("*Status*", W1);
+  const col2Label = padRightVisual("*Priority*", W2);
+  const col3Label = "*Assignee*";
+
+  const col1Value = padRightVisual(`\`${displayStatus}\``, W1);
+  const col2Value = padRightVisual(displayPriority, W2);
+  const col3Value = `👤 ${assigneeName}`;
+
+  const rowText = `${col1Label}${sep}${col2Label}${sep}${col3Label}\n${col1Value}${sep}${col2Value}${sep}${col3Value}`;
+
+  const blocks: Record<string, unknown>[] = [];
+
+  if (headerText) {
+    blocks.push({
+      type: "section",
+      text: {
+        type: "mrkdwn",
+        text: headerText,
+      },
+    });
+  }
+
+  blocks.push(
+    {
+      type: "section",
+      text: {
+        type: "mrkdwn",
+        text: `*${projectName ? `[${projectName}] ` : ""}${title}*\n${displayType} ${ticketId} in Kaneo`,
+      },
+      accessory: {
+        type: "image",
+        image_url:
+          "https://raw.githubusercontent.com/google/material-design-icons/master/png/action/description/materialicons/24dp/1x/baseline_description_black_24dp.png",
+        alt_text: "Kaneo Icon",
+      },
+    },
+    {
+      type: "section",
+      text: {
+        type: "mrkdwn",
+        text: rowText,
+      },
+    },
+    {
+      type: "actions",
+      elements: [
+        {
+          type: "button",
+          text: {
+            type: "plain_text",
+            text: "Open in Kaneo",
+            emoji: true,
+          },
+          url: taskUrl,
+          style: "primary",
+          action_id: "open_in_kaneo_btn",
+        },
+        {
+          type: "button",
+          text: {
+            type: "plain_text",
+            text: "Summarize",
+            emoji: true,
+          },
+          url: taskUrl,
+          action_id: "summarize_btn",
+        },
+      ],
+    },
+    {
+      type: "context",
+      elements: [
+        {
+          type: "mrkdwn",
+          text: `As of today at ${new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}`,
+        },
+      ],
+    },
+  );
+
+  return blocks;
+}
+
 export async function sendSlackDM(
   slackId: string,
   text: string,
   app: App,
-  blocks?: any[],
+  blocks?: Record<string, unknown>[],
 ): Promise<boolean> {
+  if (
+    !slackId ||
+    typeof slackId !== "string" ||
+    !/^[UWCDG][A-Z0-9]+$/.test(slackId.trim())
+  ) {
+    log.warn(
+      `[Slack Service] Skipped sending DM because recipient Slack ID is invalid or empty: "${slackId}"`,
+    );
+    return false;
+  }
+
+  let richBlocks = blocks;
+
+  if (!richBlocks && text) {
+    const match = text.match(/https?:\/\/[^\s]+?\/tasks?\/([a-zA-Z0-9_-]+)/i);
+    if (match) {
+      const taskId = match[1];
+      try {
+        const task = await getKaneoTask(taskId);
+        if (task) {
+          const integration = await getSlackIntegrationByProject(
+            task.projectId,
+          );
+          if (integration?.isActive) {
+            richBlocks = createTaskPreviewBlocks(task, text, match[0]);
+          }
+        }
+      } catch (err) {
+        log.error(
+          "[Slack Service] Error intercepting task URL in sendSlackDM:",
+          err,
+        );
+      }
+    }
+  }
+
   const maxRetries = 3;
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       const response = await app.client.chat.postMessage({
         channel: slackId,
         text,
-        ...(blocks ? { blocks } : {}),
+        ...(richBlocks
+          ? { blocks: richBlocks as unknown as Record<string, unknown>[] }
+          : {}),
       });
       if (response?.ok) {
         log.info(
@@ -400,7 +369,7 @@ export async function sendSlackDM(
 
 export async function sendSlackWebhook(
   webhookUrl: string,
-  payload: any,
+  payload: unknown,
 ): Promise<boolean> {
   const maxRetries = 3;
   for (let attempt = 1; attempt <= maxRetries; attempt++) {

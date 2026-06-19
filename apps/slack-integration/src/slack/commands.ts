@@ -80,9 +80,10 @@ export function registerCommands(app: App): void {
           },
         ],
       });
-    } catch (error: any) {
-      log.error("Error handling /kaneo command", error);
-      await respond(`❌ System error: ${error.message}`);
+    } catch (error) {
+      const err = error as Error;
+      log.error("Error handling /kaneo command", err);
+      await respond(`❌ System error: ${err.message}`);
     }
   });
 }

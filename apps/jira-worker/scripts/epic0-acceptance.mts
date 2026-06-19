@@ -184,8 +184,12 @@ async function testSingleItemNoOp(): Promise<void> {
   console.log("\n=== Test 1: 1 outbox item → no-op → done ===");
   await clearOutbox();
   const fixture = await ensureFixture(1);
-  const id = await insertItem(fixture, fixture.taskIds[0]!);
-  console.log(`  inserted id=${id} task=${fixture.taskIds[0]}`);
+  const taskId = fixture.taskIds[0];
+  if (!taskId) {
+    throw new Error("Fixture has no task IDs");
+  }
+  const id = await insertItem(fixture, taskId);
+  console.log(`  inserted id=${id} task=${taskId}`);
 
   const worker = startWorker("acceptance-worker-a");
   try {
