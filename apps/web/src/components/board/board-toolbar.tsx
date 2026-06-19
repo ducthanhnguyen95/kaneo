@@ -197,6 +197,13 @@ export default function BoardToolbar({
       .some((l) => filters.labels?.includes(l.id));
   };
 
+  // A logical label is denormalized into one row per task, so a single
+  // selected label can contribute several ids to filters.labels. Count unique
+  // label groups instead of raw ids so the chip reflects the real selection.
+  const selectedLabelGroupCount = uniqueLabels.filter((label) =>
+    isLabelGroupSelected(label),
+  ).length;
+
   const toggleStatusFilter = (statusId: string) => {
     const exists = selectedStatusIds.includes(statusId);
     const next = exists
@@ -630,12 +637,12 @@ export default function BoardToolbar({
               />
             )}
 
-            {filters.labels && filters.labels.length > 0 && (
+            {selectedLabelGroupCount > 0 && (
               <ActiveFilterChip
                 subject={t("tasks:boardFilters.subjects.labels")}
                 operator={t("tasks:boardFilters.operators.includeAnyOf")}
                 value={t("tasks:boardFilters.selectedCount", {
-                  count: filters.labels.length,
+                  count: selectedLabelGroupCount,
                 })}
                 onClear={clearLabelFilters}
               />

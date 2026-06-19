@@ -61,11 +61,6 @@ export default function TaskDetailsContent({
     () => activities.filter((activity) => !isCommentActivity(activity)),
     [activities],
   );
-  // Comments read like a chat: oldest first, newest near the input below.
-  const commentsChronological = useMemo(
-    () => [...comments].reverse(),
-    [comments],
-  );
 
   const renderTimeline = (items: typeof activities) => (
     <Timeline>
@@ -169,6 +164,10 @@ export default function TaskDetailsContent({
       <span className="text-sm font-medium text-muted-foreground h-[1px] bg-border w-full block shrink-0" />
       <div className="flex flex-col gap-4">
         <h1 className="text-md font-semibold">{t("tasks:detail.activity")}</h1>
+        {canComment &&
+          (activityTab === "comments" || activityTab === "all") && (
+            <CommentInput taskId={taskId} />
+          )}
         <Tabs
           value={activityTab}
           onValueChange={(value) =>
@@ -185,13 +184,12 @@ export default function TaskDetailsContent({
 
           <TabsPanel value="comments" className="flex flex-col gap-4">
             {comments.length > 0 ? (
-              renderTimeline(commentsChronological)
+              renderTimeline(comments)
             ) : (
               <p className="text-sm font-medium text-muted-foreground">
                 {t("tasks:detail.noComments")}
               </p>
             )}
-            {canComment && <CommentInput taskId={taskId} />}
           </TabsPanel>
 
           <TabsPanel value="history" className="flex flex-col gap-4">
@@ -205,7 +203,6 @@ export default function TaskDetailsContent({
           </TabsPanel>
 
           <TabsPanel value="all" className="flex flex-col gap-4">
-            {canComment && <CommentInput taskId={taskId} />}
             {activities.length > 0 ? (
               renderTimeline(activities)
             ) : (
