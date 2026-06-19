@@ -87,6 +87,12 @@ type CommentEditorProps = {
   showBubbleMenu?: boolean;
   slashMenuPosition?: "absolute" | "fixed";
   onSubmitShortcut?: () => void;
+  /**
+   * When true, a plain Enter triggers `onSubmitShortcut` (chat-style submit),
+   * while Shift+Enter inserts a newline. Used by the comment composer; the
+   * description editor leaves this off so Enter behaves as a normal newline.
+   */
+  submitOnEnter?: boolean;
   onCancelShortcut?: () => void;
   taskId?: string;
   uploadSurface?: "description" | "comment";
@@ -314,6 +320,7 @@ MentionList.displayName = "MentionList";
 
 const createSuggestionConfig = (
   workspaceUsersRef: React.MutableRefObject<any>,
+  mentionOpenRef: React.MutableRefObject<boolean>,
 ) => ({
   char: "@",
   items: ({ query }: { query: string }) => {
@@ -355,6 +362,7 @@ const createSuggestionConfig = (
 
     return {
       onStart: (props: any) => {
+        mentionOpenRef.current = true;
         component = new ReactRenderer(MentionList, {
           props,
           editor: props.editor,
@@ -398,6 +406,7 @@ const createSuggestionConfig = (
       },
 
       onExit() {
+        mentionOpenRef.current = false;
         popup[0].destroy();
         component.destroy();
       },
@@ -418,6 +427,7 @@ export default function CommentEditor({
   showBubbleMenu = true,
   slashMenuPosition = "absolute",
   onSubmitShortcut,
+  submitOnEnter = false,
   onCancelShortcut,
   taskId,
   uploadSurface = "comment",
@@ -431,6 +441,7 @@ export default function CommentEditor({
     activeWorkspace?.id ?? "",
   );
   const workspaceUsersRef = useRef<any>(null);
+  const mentionOpenRef = useRef(false);
   useEffect(() => {
     workspaceUsersRef.current = workspaceUsers;
   }, [workspaceUsers]);
@@ -862,7 +873,7 @@ export default function CommentEditor({
           HTMLAttributes: {
             class: "mention",
           },
-          suggestion: createSuggestionConfig(workspaceUsersRef),
+          suggestion: createSuggestionConfig(workspaceUsersRef, mentionOpenRef),
         }),
         Image.configure({
           HTMLAttributes: {
@@ -1073,6 +1084,27 @@ export default function CommentEditor({
             if (event.key === "Escape") {
               event.preventDefault();
               setSlashMenu(null);
+              return true;
+            }
+          }
+
+          // Chat-style submit: a plain Enter posts the comment, while
+          // Shift+Enter inserts a newline. Skipped while the slash or mention
+          // popup is open so Enter still picks the highlighted suggestion.
+          if (
+            submitOnEnter &&
+            event.key === "Enter" &&
+            !event.shiftKey &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            !slashMenu &&
+            !mentionOpenRef.current
+          ) {
+            const submit = onSubmitShortcutRef.current;
+            if (!readOnly && !disabled && submit) {
+              event.preventDefault();
+              submit();
               return true;
             }
           }

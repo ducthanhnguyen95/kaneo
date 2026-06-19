@@ -12,7 +12,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import useCreateComment from "@/hooks/mutations/comment/use-create-comment";
-import { getModifierKeyText } from "@/hooks/use-keyboard-shortcuts";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
 
@@ -69,6 +68,7 @@ export default function CommentInput({ taskId }: CommentInputProps) {
           onAttachActionChange={handleAttachActionChange}
           className="[&_.kaneo-comment-editor-content_.ProseMirror]:min-h-[3rem] [&_.kaneo-comment-editor-content_.ProseMirror]:max-h-none [&_.kaneo-comment-editor-content_.ProseMirror]:overflow-visible [&_.kaneo-comment-editor-content_.ProseMirror]:px-3 [&_.kaneo-comment-editor-content_.ProseMirror]:pt-3 [&_.kaneo-comment-editor-content_.ProseMirror]:pb-2"
           onSubmitShortcut={handleSubmit}
+          submitOnEnter
         />
         <div className="flex items-center justify-end gap-2 border-border/70 border-t px-2 py-2">
           <Button
@@ -101,7 +101,7 @@ export default function CommentInput({ taskId }: CommentInputProps) {
               </TooltipTrigger>
               <TooltipContent>
                 <KbdSequence
-                  keys={[getModifierKeyText(), "Enter"]}
+                  keys={["Enter"]}
                   description={t("activity:comment.submitShortcut")}
                 />
               </TooltipContent>
