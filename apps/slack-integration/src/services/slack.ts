@@ -346,7 +346,11 @@ export async function sendSlackDM(
         channel: slackId,
         text,
         ...(richBlocks
-          ? { blocks: richBlocks as unknown as Record<string, unknown>[] }
+          ? {
+              blocks: richBlocks as unknown as Record<string, unknown>[],
+              unfurl_links: false,
+              unfurl_media: false,
+            }
           : {}),
       });
       if (response?.ok) {
