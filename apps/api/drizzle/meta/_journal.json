@@ -274,6 +274,13 @@
 			"when": 1781578794403,
 			"tag": "0038_graceful_gamora",
 			"breakpoints": true
+		},
+		{
+			"idx": 39,
+			"version": "7",
+			"when": 1782179775834,
+			"tag": "0039_steady_squadron_supreme",
+			"breakpoints": true
 		}
 	]
 }

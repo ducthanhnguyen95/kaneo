@@ -36,6 +36,7 @@ import { Route as LayoutAuthenticatedDashboardSettingsWorkspaceRouteImport } fro
 import { Route as LayoutAuthenticatedDashboardSettingsProjectsRouteImport } from './routes/_layout/_authenticated/dashboard/settings/projects'
 import { Route as LayoutAuthenticatedDashboardSettingsAccountRouteImport } from './routes/_layout/_authenticated/dashboard/settings/account'
 import { Route as LayoutAuthenticatedDashboardWorkspaceWorkspaceIdIndexRouteImport } from './routes/_layout/_authenticated/dashboard/workspace/$workspaceId/index'
+import { Route as LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTimesheetRouteImport } from './routes/_layout/_authenticated/dashboard/workspace/$workspaceId/timesheet'
 import { Route as LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTeamsRouteImport } from './routes/_layout/_authenticated/dashboard/workspace/$workspaceId/teams'
 import { Route as LayoutAuthenticatedDashboardWorkspaceWorkspaceIdSearchRouteImport } from './routes/_layout/_authenticated/dashboard/workspace/$workspaceId/search'
 import { Route as LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTimeLogsRouteImport } from './routes/_layout/_authenticated/dashboard/workspace/$workspaceId/my-time-logs'
@@ -203,6 +204,12 @@ const LayoutAuthenticatedDashboardWorkspaceWorkspaceIdIndexRoute =
   LayoutAuthenticatedDashboardWorkspaceWorkspaceIdIndexRouteImport.update({
     id: '/',
     path: '/',
+    getParentRoute: () => LayoutAuthenticatedDashboardWorkspaceWorkspaceIdRoute,
+  } as any)
+const LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTimesheetRoute =
+  LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTimesheetRouteImport.update({
+    id: '/timesheet',
+    path: '/timesheet',
     getParentRoute: () => LayoutAuthenticatedDashboardWorkspaceWorkspaceIdRoute,
   } as any)
 const LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTeamsRoute =
@@ -394,6 +401,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/workspace/$workspaceId/my-time-logs': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTimeLogsRoute
   '/dashboard/workspace/$workspaceId/search': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdSearchRoute
   '/dashboard/workspace/$workspaceId/teams': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTeamsRoute
+  '/dashboard/workspace/$workspaceId/timesheet': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTimesheetRoute
   '/dashboard/workspace/$workspaceId/': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdIndexRoute
   '/dashboard/settings/projects/$projectId/general': typeof LayoutAuthenticatedDashboardSettingsProjectsProjectIdGeneralRoute
   '/dashboard/settings/projects/$projectId/integrations': typeof LayoutAuthenticatedDashboardSettingsProjectsProjectIdIntegrationsRoute
@@ -439,6 +447,7 @@ export interface FileRoutesByTo {
   '/dashboard/workspace/$workspaceId/my-time-logs': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTimeLogsRoute
   '/dashboard/workspace/$workspaceId/search': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdSearchRoute
   '/dashboard/workspace/$workspaceId/teams': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTeamsRoute
+  '/dashboard/workspace/$workspaceId/timesheet': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTimesheetRoute
   '/dashboard/workspace/$workspaceId': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdIndexRoute
   '/dashboard/settings/projects/$projectId/general': typeof LayoutAuthenticatedDashboardSettingsProjectsProjectIdGeneralRoute
   '/dashboard/settings/projects/$projectId/integrations': typeof LayoutAuthenticatedDashboardSettingsProjectsProjectIdIntegrationsRoute
@@ -490,6 +499,7 @@ export interface FileRoutesById {
   '/_layout/_authenticated/dashboard/workspace/$workspaceId/my-time-logs': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTimeLogsRoute
   '/_layout/_authenticated/dashboard/workspace/$workspaceId/search': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdSearchRoute
   '/_layout/_authenticated/dashboard/workspace/$workspaceId/teams': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTeamsRoute
+  '/_layout/_authenticated/dashboard/workspace/$workspaceId/timesheet': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTimesheetRoute
   '/_layout/_authenticated/dashboard/workspace/$workspaceId/': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdIndexRoute
   '/_layout/_authenticated/dashboard/settings/projects/$projectId/general': typeof LayoutAuthenticatedDashboardSettingsProjectsProjectIdGeneralRoute
   '/_layout/_authenticated/dashboard/settings/projects/$projectId/integrations': typeof LayoutAuthenticatedDashboardSettingsProjectsProjectIdIntegrationsRoute
@@ -540,6 +550,7 @@ export interface FileRouteTypes {
     | '/dashboard/workspace/$workspaceId/my-time-logs'
     | '/dashboard/workspace/$workspaceId/search'
     | '/dashboard/workspace/$workspaceId/teams'
+    | '/dashboard/workspace/$workspaceId/timesheet'
     | '/dashboard/workspace/$workspaceId/'
     | '/dashboard/settings/projects/$projectId/general'
     | '/dashboard/settings/projects/$projectId/integrations'
@@ -585,6 +596,7 @@ export interface FileRouteTypes {
     | '/dashboard/workspace/$workspaceId/my-time-logs'
     | '/dashboard/workspace/$workspaceId/search'
     | '/dashboard/workspace/$workspaceId/teams'
+    | '/dashboard/workspace/$workspaceId/timesheet'
     | '/dashboard/workspace/$workspaceId'
     | '/dashboard/settings/projects/$projectId/general'
     | '/dashboard/settings/projects/$projectId/integrations'
@@ -635,6 +647,7 @@ export interface FileRouteTypes {
     | '/_layout/_authenticated/dashboard/workspace/$workspaceId/my-time-logs'
     | '/_layout/_authenticated/dashboard/workspace/$workspaceId/search'
     | '/_layout/_authenticated/dashboard/workspace/$workspaceId/teams'
+    | '/_layout/_authenticated/dashboard/workspace/$workspaceId/timesheet'
     | '/_layout/_authenticated/dashboard/workspace/$workspaceId/'
     | '/_layout/_authenticated/dashboard/settings/projects/$projectId/general'
     | '/_layout/_authenticated/dashboard/settings/projects/$projectId/integrations'
@@ -847,6 +860,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/dashboard/workspace/$workspaceId/'
       preLoaderRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdIndexRouteImport
+      parentRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdRoute
+    }
+    '/_layout/_authenticated/dashboard/workspace/$workspaceId/timesheet': {
+      id: '/_layout/_authenticated/dashboard/workspace/$workspaceId/timesheet'
+      path: '/timesheet'
+      fullPath: '/dashboard/workspace/$workspaceId/timesheet'
+      preLoaderRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTimesheetRouteImport
       parentRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdRoute
     }
     '/_layout/_authenticated/dashboard/workspace/$workspaceId/teams': {
@@ -1092,6 +1112,7 @@ interface LayoutAuthenticatedDashboardWorkspaceWorkspaceIdRouteChildren {
   LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTimeLogsRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTimeLogsRoute
   LayoutAuthenticatedDashboardWorkspaceWorkspaceIdSearchRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdSearchRoute
   LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTeamsRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTeamsRoute
+  LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTimesheetRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTimesheetRoute
   LayoutAuthenticatedDashboardWorkspaceWorkspaceIdIndexRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdIndexRoute
   LayoutAuthenticatedDashboardWorkspaceWorkspaceIdProjectProjectIdBacklogRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdProjectProjectIdBacklogRoute
   LayoutAuthenticatedDashboardWorkspaceWorkspaceIdProjectProjectIdBoardRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdProjectProjectIdBoardRoute
@@ -1113,6 +1134,8 @@ const LayoutAuthenticatedDashboardWorkspaceWorkspaceIdRouteChildren: LayoutAuthe
       LayoutAuthenticatedDashboardWorkspaceWorkspaceIdSearchRoute,
     LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTeamsRoute:
       LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTeamsRoute,
+    LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTimesheetRoute:
+      LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTimesheetRoute,
     LayoutAuthenticatedDashboardWorkspaceWorkspaceIdIndexRoute:
       LayoutAuthenticatedDashboardWorkspaceWorkspaceIdIndexRoute,
     LayoutAuthenticatedDashboardWorkspaceWorkspaceIdProjectProjectIdBacklogRoute:

@@ -417,26 +417,34 @@ export const taskReminderSentTable = pgTable(
   ],
 );
 
-export const timeEntryTable = pgTable("time_entry", {
-  id: text("id")
-    .$defaultFn(() => createId())
-    .primaryKey(),
-  taskId: text("task_id")
-    .notNull()
-    .references(() => taskTable.id, {
+export const timeEntryTable = pgTable(
+  "time_entry",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    taskId: text("task_id")
+      .notNull()
+      .references(() => taskTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    userId: text("user_id").references(() => userTable.id, {
       onDelete: "cascade",
       onUpdate: "cascade",
     }),
-  userId: text("user_id").references(() => userTable.id, {
-    onDelete: "cascade",
-    onUpdate: "cascade",
-  }),
-  description: text("description"),
-  startTime: timestamp("start_time", { mode: "date" }).notNull(),
-  endTime: timestamp("end_time", { mode: "date" }),
-  duration: integer("duration").default(0),
-  createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
-});
+    description: text("description"),
+    startTime: timestamp("start_time", { mode: "date" }).notNull(),
+    endTime: timestamp("end_time", { mode: "date" }),
+    duration: integer("duration").default(0),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("time_entry_taskId_idx").on(table.taskId),
+    index("time_entry_userId_idx").on(table.userId),
+    index("time_entry_startTime_idx").on(table.startTime),
+  ],
+);
 
 export const activityTable = pgTable(
   "activity",
