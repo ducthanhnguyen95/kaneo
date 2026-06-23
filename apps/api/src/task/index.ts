@@ -978,25 +978,27 @@ const task = new Hono<{
               id: assetTable.id,
             });
 
-      const [task] = await db
-        .select({ title: taskTable.title, status: taskTable.status })
-        .from(taskTable)
-        .where(eq(taskTable.id, taskContext.taskId))
-        .limit(1);
+      if (surface !== "description") {
+        const [task] = await db
+          .select({ title: taskTable.title, status: taskTable.status })
+          .from(taskTable)
+          .where(eq(taskTable.id, taskContext.taskId))
+          .limit(1);
 
-      await publishEvent("task.updated", {
-        taskId: taskContext.taskId,
-        projectId: taskContext.projectId,
-        title: task?.title || "",
-        status: task?.status || "",
-        userId: userId || "",
-        changes: {
-          attachments: {
-            oldValue: existingAsset?.filename || "",
-            newValue: filename,
+        await publishEvent("task.updated", {
+          taskId: taskContext.taskId,
+          projectId: taskContext.projectId,
+          title: task?.title || "",
+          status: task?.status || "",
+          userId: userId || "",
+          changes: {
+            attachments: {
+              oldValue: existingAsset?.filename || "",
+              newValue: filename,
+            },
           },
-        },
-      });
+        });
+      }
 
       return c.json({
         id: asset.id,

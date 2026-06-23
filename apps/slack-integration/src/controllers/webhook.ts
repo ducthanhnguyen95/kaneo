@@ -29,14 +29,127 @@ function formatEstimate(value: string | number | null | undefined): string {
   return `${minutes}m`;
 }
 
+async function formatCommentAssets(comment: string): Promise<string> {
+  if (!comment) return "";
+
+  const imageRegex =
+    /!\[([^\]]*)\]\((?:https?:\/\/[^/]+)?\/api\/asset\/([a-zA-Z0-9_-]+)\)/g;
+  const attachmentRegex = /<kaneo-attachment\s+[^>]*url="([^"]+)"[^>]*>/g;
+
+  let formatted = comment;
+
+  // 1. Process images
+  const imageMatches = [...comment.matchAll(imageRegex)];
+  for (const match of imageMatches) {
+    const fullMatch = match[0];
+    const altText = match[1];
+    const assetId = match[2];
+
+    let filename = altText || "image";
+    let url = "";
+
+    try {
+      const res = await pool.query(
+        'SELECT filename FROM "asset" WHERE id = $1',
+        [assetId],
+      );
+      if (res.rows.length > 0) {
+        filename = res.rows[0].filename;
+      }
+    } catch (err) {
+      log.error(`[Webhook] Error resolving asset for id ${assetId}:`, err);
+    }
+
+    const apiUrl = process.env.KANEO_API_URL || "http://localhost:1337";
+    const base = apiUrl.endsWith("/api") ? apiUrl : `${apiUrl}/api`;
+    url = `${base}/asset/${assetId}`;
+
+    formatted = formatted.replace(fullMatch, `<${url}|${filename}>`);
+  }
+
+  // 2. Process kaneo-attachment tags
+  const attachmentMatches = [...comment.matchAll(attachmentRegex)];
+  for (const match of attachmentMatches) {
+    const fullMatch = match[0];
+    const fullUrl = match[1];
+
+    const assetIdMatch = fullUrl.match(/\/api\/asset\/([a-zA-Z0-9_-]+)/);
+    const assetId = assetIdMatch ? assetIdMatch[1] : null;
+
+    let filename = "";
+    const filenameAttrMatch = fullMatch.match(/filename="([^"]+)"/);
+    if (filenameAttrMatch) {
+      filename = filenameAttrMatch[1];
+    }
+
+    if (assetId) {
+      try {
+        const res = await pool.query(
+          'SELECT filename FROM "asset" WHERE id = $1',
+          [assetId],
+        );
+        if (res.rows.length > 0) {
+          filename = res.rows[0].filename;
+        }
+      } catch (err) {
+        log.error(`[Webhook] Error resolving asset for id ${assetId}:`, err);
+      }
+    }
+
+    if (!filename) filename = "attachment";
+
+    const apiUrl = process.env.KANEO_API_URL || "http://localhost:1337";
+    const base = apiUrl.endsWith("/api") ? apiUrl : `${apiUrl}/api`;
+    const finalUrl = assetId ? `${base}/asset/${assetId}` : fullUrl;
+
+    formatted = formatted.replace(fullMatch, `<${finalUrl}|${filename}>`);
+  }
+
+  return formatted;
+}
+
+function formatSlackCommentBody(formattedComment: string): string {
+  if (!formattedComment) return "";
+
+  const assetMatches = [
+    ...formattedComment.matchAll(
+      /<(https?:\/\/[^/]+)?\/api\/asset\/([a-zA-Z0-9_-]+)\|([^>]+)>/g,
+    ),
+  ];
+
+  let cleanText = formattedComment;
+  const files: string[] = [];
+
+  for (const match of assetMatches) {
+    cleanText = cleanText.replace(match[0], "");
+    files.push(match[0]);
+  }
+
+  // Clean up whitespace & multiple newlines
+  cleanText = cleanText.replace(/\n{3,}/g, "\n\n").trim();
+
+  let finalBody = cleanText ? `"${cleanText}"` : "";
+  if (files.length > 0) {
+    const filesList = files.map((file) => `📎 ${file}`).join("\n");
+    if (finalBody) {
+      finalBody += `\n${filesList}`;
+    } else {
+      finalBody = filesList;
+    }
+  }
+
+  return finalBody;
+}
+
 async function formatCommentMentions(comment: string | null): Promise<string> {
   if (!comment) return "";
 
-  const mentionRegex = /<mention\s+id="([^"]+)">([^<]+)<\/mention>/g;
-  const matches = [...comment.matchAll(mentionRegex)];
-  if (matches.length === 0) return comment;
+  // Format inline files & images first
+  let formatted = await formatCommentAssets(comment);
 
-  let formatted = comment;
+  const mentionRegex = /<mention\s+id="([^"]+)">([^<]+)<\/mention>/g;
+  const matches = [...formatted.matchAll(mentionRegex)];
+  if (matches.length === 0) return formatted;
 
   for (const match of matches) {
     const fullTag = match[0];
@@ -415,11 +528,12 @@ export function handleKaneoWebhook(app: App) {
         const mentionSlackIds = await getSlackIdsForEmails(mentionEmails);
 
         const formattedComment = await formatCommentMentions(comment);
+        const formattedBody = formatSlackCommentBody(formattedComment);
 
         // Send mention DMs
         for (const slackId of mentionSlackIds) {
           try {
-            const text = `💬 ${actorSlackTag} đã nhắc tên bạn trong một bình luận tại ticket *<${task_url}|[${project_slug}-${task_number}] ${task_name}>*:\n"${formattedComment}"`;
+            const text = `💬 ${actorSlackTag} đã nhắc tên bạn trong một bình luận tại ticket *<${task_url}|[${project_slug}-${task_number}] ${task_name}>*:\n${formattedBody}`;
             await sendSlackDM(slackId, text, app);
           } catch (err) {
             log.error(`[Webhook] Error sending mention DM to ${slackId}:`, err);
@@ -440,7 +554,7 @@ export function handleKaneoWebhook(app: App) {
 
         if (otherEmails.size > 0) {
           const otherSlackIds = await getSlackIdsForEmails([...otherEmails]);
-          const text = `💬 Có bình luận mới tại ticket bạn đang theo dõi/xử lý *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* từ *${actor_name || "Hệ thống"}*:\n"${formattedComment}"`;
+          const text = `💬 Có bình luận mới tại ticket bạn đang theo dõi/xử lý *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* từ *${actor_name || "Hệ thống"}*:\n${formattedBody}`;
           for (const slackId of otherSlackIds) {
             try {
               await sendSlackDM(slackId, text, app);
@@ -464,7 +578,9 @@ export function handleKaneoWebhook(app: App) {
           const [slackId] = await getSlackIdsForEmails([assignee_email]);
           if (slackId) {
             const formattedDueDate = due_date
-              ? new Date(due_date).toLocaleDateString("vi-VN")
+              ? new Date(due_date).toLocaleDateString("vi-VN", {
+                  timeZone: "Asia/Ho_Chi_Minh",
+                })
               : "chưa xác định";
             try {
               const text = `⚠️ *[Nhắc nhở hạn chót]* Ticket của bạn *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* sắp đến hạn vào ngày *${formattedDueDate}*. Vui lòng cập nhật tiến độ công việc.`;

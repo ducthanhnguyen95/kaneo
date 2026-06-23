@@ -110,22 +110,29 @@ async function updateTask(
       newValue: updatedTask.priority || "",
     };
   }
-
   const oldStartDate = existingTask.startDate
-    ? new Date(existingTask.startDate).toLocaleDateString("vi-VN")
+    ? new Date(existingTask.startDate).toLocaleDateString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+      })
     : "";
   const newStartDate = updatedTask.startDate
-    ? new Date(updatedTask.startDate).toLocaleDateString("vi-VN")
+    ? new Date(updatedTask.startDate).toLocaleDateString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+      })
     : "";
   if (oldStartDate !== newStartDate) {
     changes.startDate = { oldValue: oldStartDate, newValue: newStartDate };
   }
 
   const oldDueDate = existingTask.dueDate
-    ? new Date(existingTask.dueDate).toLocaleDateString("vi-VN")
+    ? new Date(existingTask.dueDate).toLocaleDateString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+      })
     : "";
   const newDueDate = updatedTask.dueDate
-    ? new Date(updatedTask.dueDate).toLocaleDateString("vi-VN")
+    ? new Date(updatedTask.dueDate).toLocaleDateString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+      })
     : "";
   if (oldDueDate !== newDueDate) {
     changes.dueDate = { oldValue: oldDueDate, newValue: newDueDate };
