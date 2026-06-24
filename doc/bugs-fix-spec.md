@@ -153,3 +153,24 @@ Chúng ta sẽ tinh chỉnh logic định dạng nội dung bình luận tại m
 3. **Định dạng lại thành Slack Link**: Thay thế toàn bộ thẻ thô bằng Slack Hyperlink dạng `<url|tên_tệp>`. Nhờ đó, tin nhắn gửi đi sẽ cực kỳ sạch đẹp (chỉ hiển thị tên file có màu xanh liên kết) và người dùng có thể nhấp chuột trực tiếp vào đó để mở tệp.
 
 
+
+---
+
+## 7. Khắc phục Lỗi Hiển thị Markdown URL truyền trực tiếp trong Slack (Description & Comments)
+
+### 7.1. Nguyên nhân Gây lỗi (Root Cause)
+
+1. **Editor định dạng URL thành Markdown Link**: Khi người dùng nhập trực tiếp một đường dẫn URL (ví dụ: link Google Sheets) vào phần Mô tả (Description) hoặc Bình luận (Comment), trình soạn thảo (Editor) ở frontend tự động chuyển đổi nó thành định dạng Markdown Link dạng `[URL](URL)`.
+2. **Slack không hỗ trợ định dạng Markdown Link**: Slack không hỗ trợ định dạng markdown `[text](url)` thông thường. Khi nhận được chuỗi `[URL](URL)`, Slack sẽ hiển thị thô toàn bộ chuỗi này trên khung chat.
+3. **Hiện tượng tự động xuống dòng và bóc tách**: Vì URL thường rất dài và không chứa khoảng trắng, Slack coi chuỗi `[URL](URL)` là một từ dài. Do đó, khi hiển thị trên màn hình chat hẹp, Slack sẽ tự động ngắt dòng và bóc tách phần `[URL]` (hiển thị dạng text) và `(URL)` (hiển thị dạng link click được) thành các dòng khác nhau, khiến người dùng hiểu nhầm rằng hệ thống tự động bóc tách link ra như file đính kèm.
+
+### 7.2. Giải pháp Thực hiện
+
+Chúng ta sẽ bổ sung một hàm chuyển đổi định dạng markdown links sang định dạng Slack chuẩn (`convertMarkdownLinksToSlack`) tại máy chủ Slack Integration (`apps/slack-integration/src/controllers/webhook.ts`):
+
+1. **Nhận diện Markdown Link**: Sử dụng biểu thức chính quy (Regex) `(?<!\!)\[([^\]]+)\]\((https?:\/\/[^\s]+)\)` để quét toàn bộ văn bản và tìm các link dạng `[text](url)` (đồng thời loại trừ hình ảnh `![alt](url)`).
+2. **Xử lý URL truyền trực tiếp và dấu ngoặc cân bằng**:
+   - Để tránh làm mất dấu ngoặc đóng `)` khi URL chứa dấu ngoặc (như link Wikipedia hoặc tham số URL lồng nhau), ta thực hiện duyệt kiểm tra và cắt bỏ dấu ngoặc đóng dư thừa ở cuối URL bằng cách so sánh số lượng ngoặc đóng và ngoặc mở.
+   - Nếu phần hiển thị `text` trùng khớp với `url`, hoặc nếu phần hiển thị `text` bắt đầu bằng `http://` hoặc `https://` (tức là người dùng dán link thô trực tiếp), ta sẽ chuyển đổi nó về dạng **URL thô (Raw URL)** mà không có dấu ngoặc vuông/tròn bao quanh. Slack sẽ tự động nhận diện và hiển thị link click được trên cùng một dòng cùng với văn bản gốc.
+   - Nếu phần hiển thị `text` là một mô tả tùy chỉnh (ví dụ: `[Google](https://google.com)`), ta sẽ chuyển đổi sang định dạng Slack chuẩn dạng `<url|text>`.
+3. **Áp dụng**: Hàm helper này sẽ được áp dụng cho cả nội dung mô tả của task trong sự kiện cập nhật (`task.updated`) và nội dung bình luận (`task.comment_created`).
