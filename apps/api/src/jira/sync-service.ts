@@ -6,6 +6,7 @@ import {
   jiraLookupRequestTable,
   jiraSyncOutboxTable,
   jiraUserCredentialTable,
+  userTable,
 } from "../database/schema";
 import { decryptSecret } from "../notification-preferences/secrets";
 import type { JiraConfig } from "../plugins/jira/config";
@@ -39,6 +40,35 @@ const DEFAULT_RETRY_DELAY_MS = 5000;
 export type OutboxItemDto = typeof jiraSyncOutboxTable.$inferSelect;
 
 /**
+ * The actor (Kaneo user) who triggered the change, resolved server-side so the
+ * DB-less worker can show a human-friendly identity (e.g. in dead-letter Slack
+ * alerts) instead of an opaque user id. `null` when the item has no actor or
+ * the user has been deleted.
+ */
+export type OutboxActor = {
+  id: string;
+  name: string;
+  email: string;
+};
+
+export type ClaimedOutboxItem = OutboxItemDto & {
+  actor: OutboxActor | null;
+};
+
+async function resolveActor(
+  userId: string | null,
+): Promise<OutboxActor | null> {
+  if (!userId) {
+    return null;
+  }
+  const user = await db.query.userTable.findFirst({
+    where: eq(userTable.id, userId),
+    columns: { id: true, name: true, email: true },
+  });
+  return user ?? null;
+}
+
+/**
  * Atomically claim the next due outbox item.
  *
  * Concurrency safety (DoD: "nhiều worker không xử lý trùng"):
@@ -50,8 +80,8 @@ export type OutboxItemDto = typeof jiraSyncOutboxTable.$inferSelect;
  */
 export async function claimNextOutboxItem(
   workerId: string,
-): Promise<OutboxItemDto | null> {
-  return db.transaction(async (tx) => {
+): Promise<ClaimedOutboxItem | null> {
+  const claimedItem = await db.transaction(async (tx) => {
     const [candidate] = await tx
       .select({ id: jiraSyncOutboxTable.id })
       .from(jiraSyncOutboxTable)
@@ -89,6 +119,15 @@ export async function claimNextOutboxItem(
 
     return claimed ?? null;
   });
+
+  if (!claimedItem) {
+    return null;
+  }
+
+  // Enrich with the actor's display identity so the worker can show
+  // "Name (email)" in alerts without touching the database itself.
+  const actor = await resolveActor(claimedItem.actorUserId);
+  return { ...claimedItem, actor };
 }
 
 export async function completeOutboxItem(id: string): Promise<boolean> {

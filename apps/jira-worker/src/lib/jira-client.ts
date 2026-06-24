@@ -1,3 +1,4 @@
+import { workerConfig } from "../config";
 import type { SyncCredential } from "../types";
 
 /**
@@ -51,6 +52,8 @@ async function jiraFetch<T>(
         : { "Content-Type": "application/json" }),
     },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    // A timed-out request aborts and throws, which handlers treat as transient.
+    signal: AbortSignal.timeout(workerConfig.httpTimeoutMs),
   });
 
   const text = await response.text();
@@ -148,6 +151,28 @@ export function getProjectDetail(
     credential.siteUrl,
     credential,
     `/rest/api/3/project/${encodeURIComponent(projectKey)}?expand=issueTypes`,
+    { method: "GET" },
+  );
+}
+
+export type JiraProjectStatuses = Array<{
+  statuses?: Array<{ name?: string }>;
+}>;
+
+/**
+ * List every status defined in a project's workflows (grouped by issue type).
+ * Used only on the transition failure path to distinguish "target status does
+ * not exist in the project" from "exists but is not reachable from the issue's
+ * current status".
+ */
+export function getProjectStatuses(
+  credential: SyncCredential,
+  projectKey: string,
+): Promise<JiraResponse<JiraProjectStatuses>> {
+  return jiraFetch<JiraProjectStatuses>(
+    credential.siteUrl,
+    credential,
+    `/rest/api/3/project/${encodeURIComponent(projectKey)}/statuses`,
     { method: "GET" },
   );
 }

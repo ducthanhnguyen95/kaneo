@@ -1,3 +1,4 @@
+import type { AlertCode } from "../lib/slack-alert";
 import type { OutboxItem } from "../types";
 import { createIssueHandler } from "./create-issue";
 import { transitionHandler } from "./transition";
@@ -9,8 +10,9 @@ import { validateCredential } from "./validate-credential";
  * - `done`: operation succeeded, mark item done.
  * - `retry`: transient failure, schedule another attempt (backoff). An optional
  *   `retryDelayMs` overrides the default backoff (e.g. honoring Retry-After).
- * - `dead`: permanent failure, move to dead-letter. `issueKey` is included when
- *   known so the Slack alert can reference it.
+ * - `dead`: permanent failure, move to dead-letter. `issueKey`/`issueUrl` are
+ *   included when known so the Slack alert can link the Jira issue, and `code`
+ *   classifies the failure for the operator-facing alert catalog.
  *
  * EPIC 2 implements create_issue + transition; update_field syncs
  * title/description. comment/assign/link_validate land in later epics.
@@ -18,7 +20,13 @@ import { validateCredential } from "./validate-credential";
 export type HandlerResult =
   | { status: "done" }
   | { status: "retry"; error: string; retryDelayMs?: number }
-  | { status: "dead"; error: string; issueKey?: string | null };
+  | {
+      status: "dead";
+      error: string;
+      issueKey?: string | null;
+      issueUrl?: string | null;
+      code?: AlertCode;
+    };
 
 export type OperationHandler = (item: OutboxItem) => Promise<HandlerResult>;
 

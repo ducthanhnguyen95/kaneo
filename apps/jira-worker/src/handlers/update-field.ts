@@ -1,6 +1,7 @@
 import { updateIssueFields } from "../lib/jira-client";
 import { resolveSyncContext } from "../lib/resolve-context";
 import { isTransientStatus } from "../lib/retry";
+import { httpErrorCode } from "../lib/slack-alert";
 import type { OutboxItem } from "../types";
 import type { HandlerResult } from "./index";
 
@@ -84,6 +85,8 @@ export const updateFieldHandler = async (
       status: "dead",
       error: "update_field: missing field in payload",
       issueKey: issueLink.externalId,
+      issueUrl: issueLink.url,
+      code: "unknown",
     };
   }
 
@@ -93,10 +96,13 @@ export const updateFieldHandler = async (
       status: "dead",
       error: `update_field: unsupported field "${field}"`,
       issueKey: issueLink.externalId,
+      issueUrl: issueLink.url,
+      code: "unknown",
     };
   }
 
   const issueKey = issueLink.externalId;
+  const issueUrl = issueLink.url;
 
   let response: Awaited<ReturnType<typeof updateIssueFields>>;
   try {
@@ -125,5 +131,7 @@ export const updateFieldHandler = async (
     error:
       `Jira update field failed (HTTP ${response.status}): ${response.errorText ?? ""}`.trim(),
     issueKey,
+    issueUrl,
+    code: httpErrorCode(response.status) ?? "unknown",
   };
 };

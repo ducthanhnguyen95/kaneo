@@ -3,11 +3,22 @@
  * a database schema; these mirror the JSON shapes the API serves.
  */
 
+/**
+ * The Kaneo user who triggered the change, resolved by the API at claim time so
+ * the DB-less worker can show a human identity (name + email) in alerts.
+ */
+export type OutboxActor = {
+  id: string;
+  name: string;
+  email: string;
+};
+
 export type OutboxItem = {
   id: string;
   integrationId: string | null;
   taskId: string | null;
   actorUserId: string | null;
+  actor: OutboxActor | null;
   operation: string;
   payload: Record<string, unknown>;
   dedupeKey: string | null;

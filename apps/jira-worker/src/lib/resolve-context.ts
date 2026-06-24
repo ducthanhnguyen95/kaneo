@@ -29,7 +29,11 @@ export async function resolveSyncContext(
   if (!context) {
     return {
       ok: false,
-      result: { status: "dead", error: "Outbox item context not found" },
+      result: {
+        status: "dead",
+        error: "Outbox item context not found",
+        code: "unknown",
+      },
     };
   }
 
@@ -39,6 +43,7 @@ export async function resolveSyncContext(
       result: {
         status: "dead",
         error: "Jira integration config missing or removed",
+        code: "unknown",
       },
     };
   }
@@ -49,6 +54,7 @@ export async function resolveSyncContext(
       result: {
         status: "dead",
         error: "Missing actor_user_id; cannot resolve a Jira credential",
+        code: "missing_account_mapping",
       },
     };
   }
@@ -59,6 +65,7 @@ export async function resolveSyncContext(
       result: {
         status: "dead",
         error: `Actor has no Jira credential for ${context.config.siteUrl}`,
+        code: "missing_account_mapping",
       },
     };
   }
@@ -69,6 +76,7 @@ export async function resolveSyncContext(
       result: {
         status: "dead",
         error: "Actor's Jira credential is invalid (re-connect required)",
+        code: "missing_account_mapping",
       },
     };
   }
@@ -79,6 +87,7 @@ export async function resolveSyncContext(
       result: {
         status: "dead",
         error: "Failed to decrypt the actor's Jira API token",
+        code: "missing_account_mapping",
       },
     };
   }
