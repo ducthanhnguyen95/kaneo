@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, lte, or, sql } from "drizzle-orm";
 import db from "../database";
 import {
+  assetTable,
   externalLinkTable,
   integrationTable,
   jiraLookupRequestTable,
@@ -14,6 +15,11 @@ import type { JiraConfig } from "../plugins/jira/config";
 // External links created for a Jira issue use this resource type so they can be
 // distinguished from GitHub/Gitea issue links on the same task.
 export const JIRA_ISSUE_RESOURCE_TYPE = "jira_issue";
+
+// External links recording a synced attachment. `externalId` holds the Kaneo
+// asset id (the idempotency key), `metadata` the Jira attachment id. Distinct
+// from JIRA_ISSUE_RESOURCE_TYPE so the two never collide on a task.
+export const JIRA_ATTACHMENT_RESOURCE_TYPE = "jira_attachment";
 
 function normalizeSiteUrl(siteUrl: string): string {
   return siteUrl.trim().replace(/\/+$/, "");
@@ -324,10 +330,24 @@ export type IssueLink = {
  * - `credential`: the actor's decrypted Jira credential for this site, or null
  *   when it is missing (→ dead-letter, no fallback).
  */
+/**
+ * Resolved attachment metadata for an `attachment` operation. `alreadySynced`
+ * is true when this asset already has a recorded Jira attachment link, so the
+ * worker can skip re-uploading (idempotency). Null for non-attachment items or
+ * when the asset no longer exists.
+ */
+export type AttachmentContext = {
+  assetId: string;
+  filename: string;
+  mimeType: string;
+  alreadySynced: boolean;
+};
+
 export type OutboxItemContext = {
   config: JiraConfig | null;
   issueLink: IssueLink | null;
   credential: SyncCredential | null;
+  attachment: AttachmentContext | null;
 };
 
 export async function getOutboxItemContext(
@@ -384,7 +404,40 @@ export async function getOutboxItemContext(
     );
   }
 
-  return { config, issueLink, credential };
+  let attachment: AttachmentContext | null = null;
+  if (item.operation === "attachment") {
+    const assetId = (item.payload as { assetId?: unknown }).assetId;
+    if (typeof assetId === "string" && assetId) {
+      const asset = await db.query.assetTable.findFirst({
+        where: eq(assetTable.id, assetId),
+        columns: { id: true, filename: true, mimeType: true },
+      });
+
+      if (asset) {
+        let alreadySynced = false;
+        if (item.integrationId && item.taskId) {
+          const existing = await db.query.externalLinkTable.findFirst({
+            where: and(
+              eq(externalLinkTable.taskId, item.taskId),
+              eq(externalLinkTable.integrationId, item.integrationId),
+              eq(externalLinkTable.resourceType, JIRA_ATTACHMENT_RESOURCE_TYPE),
+              eq(externalLinkTable.externalId, asset.id),
+            ),
+          });
+          alreadySynced = Boolean(existing);
+        }
+
+        attachment = {
+          assetId: asset.id,
+          filename: asset.filename,
+          mimeType: asset.mimeType,
+          alreadySynced,
+        };
+      }
+    }
+  }
+
+  return { config, issueLink, credential, attachment };
 }
 
 /**
@@ -432,6 +485,104 @@ export async function recordIssueLink(
     externalId: link.externalId,
     url: link.url,
     title: link.title,
+  });
+
+  return true;
+}
+
+/**
+ * The asset bytes pointer + metadata for an `attachment` outbox item, used by
+ * the streaming endpoint to fetch the file from object storage. Null when the
+ * item is not an attachment op or the asset has been deleted.
+ */
+export type OutboxAttachmentAsset = {
+  objectKey: string;
+  filename: string;
+  mimeType: string;
+};
+
+export async function getOutboxAttachmentAsset(
+  itemId: string,
+): Promise<OutboxAttachmentAsset | null> {
+  const item = await db.query.jiraSyncOutboxTable.findFirst({
+    where: eq(jiraSyncOutboxTable.id, itemId),
+  });
+
+  if (!item || item.operation !== "attachment") {
+    return null;
+  }
+
+  const assetId = (item.payload as { assetId?: unknown }).assetId;
+  if (typeof assetId !== "string" || !assetId) {
+    return null;
+  }
+
+  const asset = await db.query.assetTable.findFirst({
+    where: eq(assetTable.id, assetId),
+    columns: { objectKey: true, filename: true, mimeType: true },
+  });
+
+  return asset
+    ? {
+        objectKey: asset.objectKey,
+        filename: asset.filename,
+        mimeType: asset.mimeType,
+      }
+    : null;
+}
+
+/**
+ * Persist the Jira attachment created for the item's asset. Idempotent: a
+ * retried upload (same asset id) updates the existing link instead of inserting
+ * a duplicate, so the recorded link never doubles up.
+ */
+export async function recordAttachmentLink(
+  itemId: string,
+  link: { jiraAttachmentId: string; url: string; filename: string },
+): Promise<boolean> {
+  const item = await db.query.jiraSyncOutboxTable.findFirst({
+    where: eq(jiraSyncOutboxTable.id, itemId),
+  });
+
+  if (!item?.taskId || !item.integrationId) {
+    return false;
+  }
+
+  const assetId = (item.payload as { assetId?: unknown }).assetId;
+  if (typeof assetId !== "string" || !assetId) {
+    return false;
+  }
+
+  const existing = await db.query.externalLinkTable.findFirst({
+    where: and(
+      eq(externalLinkTable.taskId, item.taskId),
+      eq(externalLinkTable.integrationId, item.integrationId),
+      eq(externalLinkTable.resourceType, JIRA_ATTACHMENT_RESOURCE_TYPE),
+      eq(externalLinkTable.externalId, assetId),
+    ),
+  });
+
+  if (existing) {
+    await db
+      .update(externalLinkTable)
+      .set({
+        url: link.url,
+        title: link.filename,
+        metadata: link.jiraAttachmentId,
+        updatedAt: new Date(),
+      })
+      .where(eq(externalLinkTable.id, existing.id));
+    return true;
+  }
+
+  await db.insert(externalLinkTable).values({
+    taskId: item.taskId,
+    integrationId: item.integrationId,
+    resourceType: JIRA_ATTACHMENT_RESOURCE_TYPE,
+    externalId: assetId,
+    url: link.url,
+    title: link.filename,
+    metadata: link.jiraAttachmentId,
   });
 
   return true;

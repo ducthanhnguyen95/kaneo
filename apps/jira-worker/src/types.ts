@@ -51,7 +51,22 @@ export type JiraSyncConfig = {
   defaultIssueType: string;
   createIssueOnTaskCreated?: boolean;
   statusMapping?: Record<string, string>;
-  syncFields?: { status?: boolean };
+  priorityMapping?: Record<string, string>;
+  // Jira custom field id used to store the start date (e.g. "customfield_10015").
+  // When absent, start date updates are soft-skipped.
+  startDateFieldId?: string;
+  syncFields?: {
+    status?: boolean;
+    assignee?: boolean;
+    title?: boolean;
+    description?: boolean;
+    priority?: boolean;
+    comment?: boolean;
+    dueDate?: boolean;
+    startDate?: boolean;
+    estimate?: boolean;
+    attachment?: boolean;
+  };
 };
 
 export type IssueLink = {
@@ -61,14 +76,28 @@ export type IssueLink = {
 };
 
 /**
+ * Resolved attachment metadata for an `attachment` operation. `alreadySynced`
+ * is true when the asset already has a recorded Jira attachment link, letting
+ * the worker skip a duplicate upload on retry.
+ */
+export type AttachmentContext = {
+  assetId: string;
+  filename: string;
+  mimeType: string;
+  alreadySynced: boolean;
+};
+
+/**
  * Resolved server-side context for a project-scoped sync operation: the
- * project's Jira config, the existing issue link (if any), and the actor's
- * decrypted credential (or null when missing → dead-letter).
+ * project's Jira config, the existing issue link (if any), the actor's
+ * decrypted credential (or null when missing → dead-letter), and attachment
+ * metadata (only for `attachment` operations).
  */
 export type OutboxItemContext = {
   config: JiraSyncConfig | null;
   issueLink: IssueLink | null;
   credential: SyncCredential | null;
+  attachment: AttachmentContext | null;
 };
 
 export type LookupType = "projects" | "issue_types";

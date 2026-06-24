@@ -120,6 +120,95 @@ export function updateIssueFields(
   );
 }
 
+/**
+ * Set (or clear) the assignee on an issue (PUT /issue/{key}/assignee). Pass an
+ * accountId to assign, or `null` to unassign. A successful PUT returns 204.
+ */
+export function assignIssue(
+  credential: SyncCredential,
+  issueKey: string,
+  accountId: string | null,
+): Promise<JiraResponse<unknown>> {
+  return jiraFetch<unknown>(
+    credential.siteUrl,
+    credential,
+    `/rest/api/3/issue/${encodeURIComponent(issueKey)}/assignee`,
+    { method: "PUT", body: { accountId } },
+  );
+}
+
+/**
+ * Add a comment to an issue (POST /issue/{key}/comment). `body` must be an ADF
+ * document. A successful POST returns 201 Created.
+ */
+export function addComment(
+  credential: SyncCredential,
+  issueKey: string,
+  body: Record<string, unknown>,
+): Promise<JiraResponse<{ id?: string }>> {
+  return jiraFetch<{ id?: string }>(
+    credential.siteUrl,
+    credential,
+    `/rest/api/3/issue/${encodeURIComponent(issueKey)}/comment`,
+    { method: "POST", body: { body } },
+  );
+}
+
+export type JiraAttachmentResult = {
+  id: string;
+  filename?: string;
+  content?: string;
+};
+
+/**
+ * Upload a file as an issue attachment (POST /issue/{key}/attachments). Unlike
+ * the JSON calls, this sends `multipart/form-data` and requires the
+ * `X-Atlassian-Token: no-check` header (XSRF guard). The `Content-Type` is left
+ * for fetch to set so the multipart boundary is generated correctly. Jira
+ * returns an array of the created attachments (we use the first).
+ */
+export async function addAttachment(
+  credential: SyncCredential,
+  issueKey: string,
+  file: { blob: Blob; filename: string },
+  timeoutMs: number,
+): Promise<JiraResponse<JiraAttachmentResult[]>> {
+  const url = `${credential.siteUrl.replace(/\/+$/, "")}/rest/api/3/issue/${encodeURIComponent(issueKey)}/attachments`;
+
+  const form = new FormData();
+  form.append("file", file.blob, file.filename);
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: buildAuthHeader(credential),
+      Accept: "application/json",
+      // Required by Jira's attachment endpoint to bypass its XSRF check.
+      "X-Atlassian-Token": "no-check",
+    },
+    body: form,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+
+  const text = await response.text();
+  let data: JiraAttachmentResult[] | null = null;
+  if (text) {
+    try {
+      data = JSON.parse(text) as JiraAttachmentResult[];
+    } catch {
+      data = null;
+    }
+  }
+
+  return {
+    ok: response.ok,
+    status: response.status,
+    retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
+    data,
+    errorText: response.ok ? null : text.slice(0, 300),
+  };
+}
+
 export type JiraProjectSearchResult = {
   values?: Array<{ id?: string; key?: string; name?: string }>;
   isLast?: boolean;
@@ -173,6 +262,28 @@ export function getProjectStatuses(
     credential.siteUrl,
     credential,
     `/rest/api/3/project/${encodeURIComponent(projectKey)}/statuses`,
+    { method: "GET" },
+  );
+}
+
+export type JiraIssueStatus = {
+  fields?: { status?: { name?: string } };
+};
+
+/**
+ * Fetch just the current status of an issue (GET /issue/{key}?fields=status).
+ * Used to detect a no-op transition: Jira has no self-transition, so asking to
+ * "move" to the status the issue already has would otherwise look like an
+ * invalid transition.
+ */
+export function getIssue(
+  credential: SyncCredential,
+  issueKey: string,
+): Promise<JiraResponse<JiraIssueStatus>> {
+  return jiraFetch<JiraIssueStatus>(
+    credential.siteUrl,
+    credential,
+    `/rest/api/3/issue/${encodeURIComponent(issueKey)}?fields=status`,
     { method: "GET" },
   );
 }

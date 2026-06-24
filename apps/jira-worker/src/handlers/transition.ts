@@ -1,6 +1,7 @@
 import type { JiraTransition } from "../lib/jira-client";
 import {
   doTransition,
+  getIssue,
   getProjectStatuses,
   getTransitions,
 } from "../lib/jira-client";
@@ -125,6 +126,34 @@ export const transitionHandler = async (
   const targetName = resolveTargetStatusName(slug, config.statusMapping);
   const issueKey = issueLink.externalId;
   const issueUrl = issueLink.url;
+
+  // Short-circuit when the issue is already at the target status. Jira exposes
+  // no self-transition, so a "move" to the current status would otherwise be
+  // misread as an invalid transition and dead-lettered. This is the common case
+  // right after create_issue (the new issue often starts in the target status).
+  let issueResponse: Awaited<ReturnType<typeof getIssue>>;
+  try {
+    issueResponse = await getIssue(credential, issueKey);
+  } catch (error) {
+    return {
+      status: "retry",
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+  if (issueResponse.ok && issueResponse.data) {
+    const currentName = issueResponse.data.fields?.status?.name;
+    if (currentName && currentName.toLowerCase() === targetName.toLowerCase()) {
+      return { status: "done" };
+    }
+  } else if (isTransientStatus(issueResponse.status)) {
+    return {
+      status: "retry",
+      error: `Jira get issue transient error (HTTP ${issueResponse.status})`,
+      retryDelayMs: issueResponse.retryAfterMs ?? undefined,
+    };
+  }
+  // A non-transient failure to read the status falls through to the transition
+  // listing below, which produces a precise, classified error.
 
   let listResponse: Awaited<ReturnType<typeof getTransitions>>;
   try {

@@ -3,6 +3,7 @@ import db from "../../../database";
 import {
   externalLinkTable,
   jiraSyncOutboxTable,
+  jiraUserCredentialTable,
 } from "../../../database/schema";
 import { JIRA_ISSUE_RESOURCE_TYPE } from "../../../jira/sync-service";
 
@@ -10,7 +11,13 @@ type EnqueueParams = {
   integrationId: string;
   taskId: string;
   actorUserId: string | null;
-  operation: "create_issue" | "transition" | "update_field";
+  operation:
+    | "create_issue"
+    | "transition"
+    | "update_field"
+    | "comment"
+    | "assign"
+    | "attachment";
   payload: Record<string, unknown>;
   dedupeKey: string;
 };
@@ -32,6 +39,31 @@ export async function enqueueOutboxItem(params: EnqueueParams): Promise<void> {
     payload: params.payload,
     dedupeKey: params.dedupeKey,
   });
+}
+
+/**
+ * Resolve the Jira accountId for a Kaneo user on a given site. Jira's assignee
+ * API needs an accountId, not an email/name, so we look it up from the user's
+ * own connected Jira credential. Returns null when the user hasn't connected
+ * Jira for this site (the worker then soft-skips the assignment).
+ *
+ * Resolved here (API side, with DB access) and embedded in the outbox payload
+ * so the DB-less worker never has to map identities itself.
+ */
+export async function resolveJiraAccountId(
+  userId: string,
+  siteUrl: string,
+): Promise<string | null> {
+  const normalizedSite = siteUrl.trim().replace(/\/+$/, "");
+  const credential = await db.query.jiraUserCredentialTable.findFirst({
+    where: and(
+      eq(jiraUserCredentialTable.userId, userId),
+      eq(jiraUserCredentialTable.siteUrl, normalizedSite),
+    ),
+    columns: { jiraAccountId: true },
+  });
+
+  return credential?.jiraAccountId ?? null;
 }
 
 export async function hasJiraIssueLink(

@@ -998,6 +998,18 @@ const task = new Hono<{
         },
       });
 
+      // Only a brand-new asset is a new attachment to sync; re-finalizing an
+      // existing object key (same asset) must not re-enqueue a Jira upload.
+      if (!existingAsset) {
+        await publishEvent("task.attachment_added", {
+          taskId: taskContext.taskId,
+          projectId: taskContext.projectId,
+          userId: userId || "",
+          assetId: asset.id,
+          filename,
+        });
+      }
+
       return c.json({
         id: asset.id,
         url: new URL(`/api/asset/${asset.id}`, c.req.url).toString(),

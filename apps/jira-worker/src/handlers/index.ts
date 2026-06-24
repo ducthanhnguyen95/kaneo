@@ -1,5 +1,8 @@
 import type { AlertCode } from "../lib/slack-alert";
 import type { OutboxItem } from "../types";
+import { assignHandler } from "./assign";
+import { attachmentHandler } from "./attachment";
+import { commentHandler } from "./comment";
 import { createIssueHandler } from "./create-issue";
 import { transitionHandler } from "./transition";
 import { updateFieldHandler } from "./update-field";
@@ -14,8 +17,9 @@ import { validateCredential } from "./validate-credential";
  *   included when known so the Slack alert can link the Jira issue, and `code`
  *   classifies the failure for the operator-facing alert catalog.
  *
- * EPIC 2 implements create_issue + transition; update_field syncs
- * title/description. comment/assign/link_validate land in later epics.
+ * Implemented: create_issue, transition, update_field (title/description/
+ * priority/dueDate/startDate/estimate), comment, assign, attachment.
+ * link_validate lands in a later epic.
  */
 export type HandlerResult =
   | { status: "done" }
@@ -42,8 +46,9 @@ export const handlers: Record<string, OperationHandler> = {
   create_issue: createIssueHandler,
   transition: transitionHandler,
   update_field: updateFieldHandler,
-  comment: noop,
-  assign: noop,
+  comment: commentHandler,
+  assign: assignHandler,
+  attachment: attachmentHandler,
   link_validate: noop,
 };
 
