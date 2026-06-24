@@ -16,17 +16,35 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
 8. **[TASK-08] Giao diện Sidebar Properties & Nút Theo Dõi** (Frontend)
 9. **[TASK-09] Ô Nhập Bình Luận `@mention` & Cấu trúc XML** (Frontend)
 10. **[TASK-10] Kiểm thử Tích hợp & Kiểm chứng End-to-End** (Verification)
+11. **[TASK-11] Giao diện Quản trị cấu hình (Admin UI Settings)** (Frontend)
 
 ---
 
 ## CHI TIẾT LOGIC THỰC HIỆN TỪNG TASK
 
 ### 1. Database Schema & Migration [TASK-01]
-- **Mục tiêu**: Hỗ trợ lưu trữ thông tin Reporter và danh sách Followers của từng ticket trong cơ sở dữ liệu PostgreSQL.
+- **Mục tiêu**: Hỗ trợ lưu trữ thông tin Reporter và danh sách Followers của từng ticket, đồng thời triển khai cấu hình nhắc nhở Slack động cho từng dự án sử dụng mô hình Bể cấu hình dùng chung (Shared Settings Pool).
 - **Các file cần thay đổi**:
   - `apps/api/src/database/schema.ts`
   - `apps/api/src/database/relations.ts`
 - **Logic thực hiện**:
+  **Đánh giá phương án thiết kế cơ sở dữ liệu (Shared Settings Pool)**:
+  Bạn đề xuất thiết kế trong đó:
+  1. Tạo bảng `slack_reminder_setting` với các giá trị mặc định cho từng cột.
+  2. Khi tạo project mới, gán ID cấu hình mặc định (bản ghi có `createdAt` nhỏ nhất trong `slack_reminder_setting`) cho project đó.
+  3. Khi project cập nhật cài đặt, backend check xem cấu hình đó đã tồn tại trong `slack_reminder_setting` chưa:
+     - Nếu chưa: Tạo mới bản ghi cấu hình trong bảng, lấy ID gán vào project.
+     - Nếu đã có: Lấy ID cấu hình có sẵn gán vào project.
+  4. UI/UX cấu hình sẽ tích hợp trong trang Project Settings -> Project Integrations -> Slack Integration.
+
+  *Đánh giá của chúng tôi về phương án của bạn*:
+  - **Ưu điểm cực lớn**:
+    - **Khử trùng lặp dữ liệu (Deduplication)**: Tránh việc lưu trữ lặp đi lặp lại hàng trăm hàng cấu hình giống hệt nhau khi đa số dự án sử dụng cấu hình mặc định (3 ngày trước hạn chót lúc 00:05, trễ 1 ngày lúc 06:00).
+    - **Cập nhật mặc định thông minh**: Nếu Workspace Admin muốn thay đổi cài đặt mặc định cho TẤT CẢ dự án chưa tùy chỉnh, họ chỉ cần update bản ghi mặc định gốc (bản ghi có `createdAt` nhỏ nhất) trong bảng `slack_reminder_setting`. Mọi dự án đang tham chiếu tới ID này sẽ lập tức nhận cấu hình mới mà không cần chạy cập nhật vòng lặp DB từng dự án.
+  - **Lưu ý & Điểm cần xử lý**:
+    - **Seeding ban đầu & Bù dữ liệu (Chạy 1 lần duy nhất)**: Cần chạy migration/seed ít nhất một bản ghi mặc định vào bảng `slack_reminder_setting` đầu tiên để làm mốc cấu hình mặc định (tạo ra bản ghi có `createdAt` nhỏ nhất). Khi thực hiện seeding lần đầu tiên này, backend sẽ chạy câu lệnh update tất cả các project hiện có có `slack_reminder_setting_id` là NULL sang ID mặc định đó. Các lần khởi động ứng dụng sau đó sẽ không chạy cập nhật lại nữa vì dữ liệu cài đặt mặc định đã tồn tại.
+    - **Dọn dẹp rác (Garbage Collection)**: Khi các project cập nhật, các bản ghi cấu hình cũ có thể không còn project nào trỏ tới nữa (bản ghi mồ côi). Ta sẽ thiết lập một cron job dọn dẹp định kỳ để xóa các bản ghi trong `slack_reminder_setting` không có project nào tham chiếu (ngoại trừ bản ghi mặc định đầu tiên).
+
   1. Trong [schema.ts](file:///Users/glenfiddich.be.victor/Documents/projects/kaneo/apps/api/src/database/schema.ts):
      - Thêm cột `reporterId` vào `taskTable` dạng `text("reporter_id").references(() => userTable.id, { onDelete: "set null", onUpdate: "cascade" })`.
      - Tạo bảng `taskFollowerTable` lưu trữ danh sách followers:
@@ -49,10 +67,47 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
          ],
        );
        ```
+     - Tạo bảng `slackReminderSettingTable` độc lập chứa các tổ hợp cấu hình nhắc nhở duy nhất (Shared Pool):
+       ```typescript
+       export const slackReminderSettingTable = pgTable(
+         "slack_reminder_setting",
+         {
+           id: text("id")
+             .$defaultFn(() => createId())
+             .primaryKey(),
+           dueDateReminderTime: text("due_date_reminder_time").notNull().default("00:05"),
+           dueDateReminderDays: integer("due_date_reminder_days").notNull().default(3),
+           overdueWarningTime: text("overdue_warning_time").notNull().default("06:00"),
+           overdueWarningDays: integer("overdue_warning_days").notNull().default(1),
+           dailyDigestTime: text("daily_digest_time").notNull().default("09:00"),
+           dailyDigestDaysOfWeek: jsonb("daily_digest_days_of_week").notNull().default([1, 2, 3, 4, 5]),
+           createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+           updatedAt: timestamp("updated_at", { mode: "date" }).defaultNow().$onUpdate(() => new Date()).notNull(),
+         }
+       );
+       ```
+     - Bổ sung cột khóa ngoại `slackReminderSettingId` vào bảng `projectTable` trỏ tới bảng cấu hình dùng chung trên:
+       ```typescript
+       // Trong định nghĩa projectTable
+       slackReminderSettingId: text("slack_reminder_setting_id")
+         .references(() => slackReminderSettingTable.id, { onDelete: "set null", onUpdate: "cascade" }),
+       ```
   2. Trong [relations.ts](file:///Users/glenfiddich.be.victor/Documents/projects/kaneo/apps/api/src/database/relations.ts):
      - Đăng ký `taskTableRelations` có `reporter: one(userTable, ...)` và `followers: many(taskFollowerTable)`.
      - Đăng ký `taskFollowerTableRelations` liên kết hai chiều ngược lại cho `task` và `user`.
-  3. Chạy `pnpm --filter @kaneo/api db:generate` để tạo file migration SQL trong thư mục `apps/api/drizzle/` (đã tạo thành công file [0038_peaceful_the_spike.sql](file:///Users/glenfiddich.be.victor/Documents/projects/kaneo/apps/api/drizzle/0038_peaceful_the_spike.sql)).
+     - Đăng ký quan hệ 1 chiều `project: one(slackReminderSettingTable)` trong `projectRelations`.
+  3. Cài đặt logic khi tạo Project mới (Create Project):
+     - Query bản ghi có `createdAt` nhỏ nhất trong `slackReminderSettingTable`:
+       ```typescript
+       const defaultSetting = await db
+         .select()
+         .from(slackReminderSettingTable)
+         .orderBy(asc(slackReminderSettingTable.createdAt))
+         .limit(1);
+       const defaultSettingId = defaultSetting[0]?.id;
+       ```
+     - Gán `slackReminderSettingId: defaultSettingId` khi thực hiện `insert` vào bảng `projectTable`.
+  4. Chạy `pnpm --filter @kaneo/api db:generate` để tạo file migration SQL trong thư mục `apps/api/drizzle/`.
 
 ---
 
@@ -125,26 +180,78 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
 ---
 
 ### 5. Daily Sweeps & Báo cáo Daily Digest (Cron Schedulers) [TASK-05]
-- **Mục tiêu**: Quét cơ sở dữ liệu định kỳ để gửi cảnh báo hạn chót, quá hạn, và báo cáo Daily Digest vào các khung giờ quy định.
+- **Mục tiêu**: Quét cơ sở dữ liệu định kỳ để gửi cảnh báo hạn chót, quá hạn, và báo cáo Daily Digest theo cấu hình động từ bảng cấu hình dùng chung `slack_reminder_setting` được tham chiếu bởi từng Project.
 - **Các file cần thay đổi**:
-  - `apps/api/src/scheduler/due-date-reminders.ts` (Sửa đổi/Tạo mới các hàm quét)
+  - `apps/api/src/scheduler/slack-sweeps.ts` (Sửa đổi/Tạo mới các hàm quét)
   - `apps/api/src/scheduler/index.ts` (Đăng ký lịch trình)
 - **Logic thực hiện**:
-  1. **Nhắc nhở sắp đến hạn (00:05 AM hằng ngày)**:
-     - Câu lệnh SQL quét tìm các task có `status != 'done'` (hoặc cột `isFinal` của cột tương ứng khác true), có assignee (`userId` không null) và có hạn chót (`dueDate`) cách thời điểm hiện tại đúng 3 ngày (tính theo ngày).
-     - Với mỗi task tìm thấy, gọi `sendToTaskBot` gửi event `task.due_date_reminder` tới Assignee.
-  2. **Cảnh báo quá hạn (06:00 AM hằng ngày)**:
-     - Quét tìm các task chưa hoàn thành có `dueDate` trễ hơn hiện tại đúng 1 ngày (BR-05).
-     - Với mỗi task, lấy danh sách email của cả Assignee và các Followers, gọi `sendToTaskBot` gửi event `task.overdue_warning`.
-  3. **Daily Digest (09:00 AM, Thứ 2 - Thứ 6)**:
+  1. **Cơ chế tải cấu hình nhắc nhở của Project (Shared Pool Resolver Logic)**:
+     - Khi thực hiện quét hoặc tính toán thời gian chạy của một dự án cụ thể:
+       1. Thực hiện `leftJoin` bảng `projectTable` với `slackReminderSettingTable` thông qua cột `project.slackReminderSettingId`.
+       2. Nếu liên kết trả về null (trường hợp ngoại lệ), hệ thống sẽ sử dụng các giá trị mặc định của hệ thống (System Fallback hoặc bản ghi có `createdAt` nhỏ nhất).
+       3. Lấy cấu hình các trường: `dueDateReminderTime`, `dueDateReminderDays`, `overdueWarningTime`, `overdueWarningDays`, `dailyDigestTime`, `dailyDigestDaysOfWeek` để áp dụng.
+     - **Lưu ý quan trọng về Webhook URL**: webhookUrl (dùng để bắn tin nhắn vào Slack Channel chung) chỉ bắt buộc đối với Use Case 6.8 (Daily Digest). Đối với Use Case 6.6 và 6.7, thông báo được gửi trực tiếp qua DM (Direct Message) cho Assignee/Followers nhờ Bot, do đó không được đặt guard kiểm tra webhookUrl chung ở đầu vòng lặp quét của project.
+
+  2. **Nhắc nhở sắp đến hạn (Due Date Reminder)**:
+     - **Tần suất & Thời gian chạy**: Quét ngầm hằng ngày dựa trên cấu hình `dueDateReminderTime` liên kết với từng dự án (Ví dụ mặc định: `00:05 AM`).
+     - **Logic & Thuật toán ngày**:
+       - Tìm các task có:
+         - Trạng thái chưa hoàn thành (`status != 'done'`).
+         - Có Assignee (`userId` không null).
+         - Có hạn chót (`dueDate` không null).
+         - Thời gian hạn chót nằm trong phạm vi từ ngày mai (`today + 1` ngày) tới cách hạn chót `x` ngày (`today + x` ngày, với `x` lấy từ `dueDateReminderDays`, mặc định `3` ngày).
+         - Công thức toán học: `today + 1 <= dueDate <= today + x` (ngày tính theo múi giờ `Asia/Ho_Chi_Minh`).
+       - **Ví dụ**: Nếu ngày hôm nay là ngày 18/06/2026:
+         - Khoảng ngày tìm kiếm: `18 + 1 = 19` đến `18 + 3 = 21` (gồm các ngày 19, 20, 21).
+         - Tất cả ticket chưa Done có `dueDate` rơi vào ngày 19, 20, hoặc 21 sẽ được gửi thông báo đến Assignee.
+         - Giờ gửi thông báo: Vào lúc `00:05 AM` ngày 18/06/2026 (hoặc giờ được cấu hình cụ thể).
+       - Với mỗi task tìm thấy, gọi `sendToTaskBot` gửi event `task.due_date_reminder` tới Assignee.
+
+  3. **Cảnh báo quá hạn (Overdue Warning)**:
+     - **Tần suất & Thời gian chạy**: Quét ngầm hằng ngày dựa trên cấu hình `overdueWarningTime` liên kết với từng dự án (Ví dụ mặc định: `06:00 AM`).
+     - **Logic & Thuật toán ngày**:
+       - Tìm các task chưa hoàn thành (`status != 'done'`), có assignee hoặc followers và đã quá hạn đúng `y` ngày (với `y` lấy từ `overdueWarningDays`, mặc định `1` ngày).
+       - Hệ thống sẽ lọc các task có ngày hạn chót đúng bằng `today - y` ngày.
+         - Công thức toán học: `dueDate = today - y` (ngày tính theo múi giờ `Asia/Ho_Chi_Minh`).
+       - **Ví dụ**: Nếu ngày hôm nay là ngày 18/06/2026:
+         - Ngày hạn chót cần quét: Đúng bằng `18 - 1 = 17` (ngày 17/06/2026).
+         - Tất cả ticket chưa Done có `dueDate` là ngày 17 sẽ được gửi thông báo.
+         - Giờ gửi thông báo: Vào lúc `06:00 AM` ngày 18/06/2026 (hoặc giờ được cấu hình cụ thể).
+       - Với mỗi task, lấy danh sách email của cả Assignee và các Followers, gọi `sendToTaskBot` gửi event `task.overdue_warning`.
+
+  4. **Daily Digest**:
      - Lấy danh sách dự án có active Slack integration (tìm trong `integrationTable` nơi `type = 'slack'`).
-     - Với mỗi dự án, tìm các ticket thuộc Sprint đang có trạng thái `Active`.
+     - Tải cấu hình lịch gửi Daily Digest bằng cách join bảng `slack_reminder_setting` qua trường `project.slackReminderSettingId` (mặc định: gửi lúc `09:00` từ Thứ 2 đến Thứ 6).
+     - Khi đến thời điểm quy định của từng dự án (ví dụ `09:00` ngày thứ Hai), tìm các ticket thuộc Sprint đang có trạng thái `Active`.
      - Sắp xếp danh sách ticket tăng dần theo Status (To Do -> In Progress -> Done). Các ticket cùng Status thì xếp theo `updatedAt` mới nhất (BR-05).
      - Đóng gói toàn bộ thông tin và gọi webhook sang Middleware cùng `webhook_url` để middleware format Block Kit và bắn vào Slack Channel của dự án.
-  4. Đăng ký các jobs vào Croner trong `apps/api/src/scheduler/index.ts`:
-     - Lịch nhắc nhở đến hạn: `5 0 * * *`
-     - Lịch nhắc nhở quá hạn: `0 6 * * *`
-     - Báo cáo Daily Digest: `0 9 * * 1-5`
+
+  5. **Đăng ký các jobs vào Scheduler**:
+     - Lịch trình quét (cron daemon) sẽ chạy mỗi phút/mỗi giờ để kiểm tra xem có Project nào có giờ quét (`dueDateReminderTime`, `overdueWarningTime`, `dailyDigestTime`) khớp với thời gian hiện tại hay không, hoặc thiết lập lập lịch cron động cho từng cấu hình khi cập nhật cơ sở dữ liệu.
+
+  6. **Tối ưu hóa hiệu năng & Độ trễ (Performance Optimization)**:
+     - **Lý do xử lý chậm (Latency Bottleneck)**:
+       - **Quét dự án tuần tự ở Backend**: Hàm `runDynamicSlackSweeps` lặp qua danh sách integration bằng `for...of` và `await` tuần tự kết quả xử lý của từng dự án. Các dự án phải chờ nhau để hoàn thành.
+       - **Gửi tin nhắn tuần tự**: Trong mỗi dự án, việc gửi webhook URL hay thông báo qua `sendToTaskBot` (đặc biệt là đối với Daily Digest) phải chờ các cuộc gọi HTTP POST hoàn tất tuần tự.
+       - **Xử lý API Slack tuần tự ở Middleware**:
+         - Khi nhận webhook, hàm `getSlackIdsForEmails` ở middleware thực hiện tìm kiếm Slack ID tuần tự từng email một bằng cách `await` từng cuộc gọi `getSlackIdByEmail` (gọi API Slack `users.lookupByEmail` để lấy Slack ID).
+         - Khi gửi tin nhắn DM cho các user nhận tin (Assignee và Followers), middleware sử dụng vòng lặp `for...of` để gửi DM tuần tự bằng cách `await sendSlackDM(...)`.
+       - Mỗi kết nối mạng (Network Call) đến API Slack hay HTTP POST webhook thường mất từ 300ms đến 3 giây. Khi có nhiều dự án, nhiều ticket và nhiều follower, việc xử lý tuần tự này làm thời gian trễ cộng dồn lên tới vài phút.
+     - **Phương pháp xử lý (Solution)**:
+       - **Song song hóa cấp Project ở Backend**: Chuyển đổi vòng lặp `for...of` của các dự án tích hợp Slack trong `runDynamicSlackSweeps` thành `Promise.all` để xử lý quét và gửi thông báo song song cho tất cả các dự án cùng lúc.
+       - **Song song hóa cấp Message & User Lookup ở Middleware**:
+         - Chuyển đổi hàm `getSlackIdsForEmails` tại `webhook.ts` của middleware sang sử dụng `Promise.all` để tìm kiếm Slack ID cho tất cả email cùng lúc.
+         - Chuyển đổi các vòng lặp gửi tin nhắn DM cho nhiều người nhận (`slackIds.map(...)`) tại `webhook.ts` của middleware sang sử dụng `Promise.all` để gửi DM song song thay vì gửi tuần tự.
+       - **Xác minh chỉ mục DB (Database Index Verification)**:
+         - Đã kiểm tra và chỉ ra các index đang được áp dụng trong cơ sở dữ liệu để tối ưu tốc độ truy vấn:
+           - Bảng `task`: Có index `task_projectId_idx` (cột `project_id`), `task_dueDate_idx` (cột `due_date`), `task_parentId_idx` (cột `parent_id`), và unique index `task_project_number_unique` (cột `project_id, number`).
+           - Bảng `task_follower`: Có index `task_follower_taskId_idx` (cột `task_id`), `task_follower_userId_idx` (cột `user_id`), và primary key `(task_id, user_id)`.
+           - Bảng `integration`: Có index `integration_projectId_idx` (cột `project_id`), `integration_type_idx` (cột `type`), và unique index `integration_project_type_unique` (cột `project_id, type`).
+           - Bảng `column`: Có index `column_projectId_idx` (cột `project_id`).
+           - Bảng `sprint`: Có index `sprint_projectId_idx` (cột `project_id`).
+           - Bảng `user`: Có index `user_email_unique` (cột `email`).
+           - Bảng `user_mapping` (ở Middleware): Cột `email` là khóa chính (Primary Key - tự động đánh index), giúp tìm kiếm Slack ID cực nhanh.
+         - **Kết luận về Index**: Tất cả các bảng và cột dùng để truy vấn, lọc dữ liệu đều đã được đánh chỉ mục đầy đủ và tối ưu. Nút thắt hiệu năng nằm hoàn toàn ở I/O mạng tuần tự và sẽ được giải quyết triệt để bằng phương pháp song song hóa (Parallelization).
 
 ---
 
@@ -266,3 +373,30 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
      - Cập nhật thông tin chi tiết của task (Title, Description, Priority, Start/Due Date, Attachments) -> Slack Bot gửi DM thông báo cập nhật, hiển thị các trường thay đổi tương ứng cho Assignee và Followers.
      - Paste link task vào Slack chat -> Card unfurl hiển thị đủ thông tin chi tiết.
      - Kiểm thử truy cập thẻ xem trước với project chưa tích hợp Slack -> Hiển thị cảnh báo bảo mật.
+
+---
+
+### 11. Giao Diện Cấu Hình Admin Cho Slack Integration [TASK-11]
+- **Mục tiêu**: Xây dựng màn hình cấu hình các tham số nhắc nhở tự động (quét due date, quá hạn, và lịch Daily Digest) dành cho Admin/Project Manager trực tiếp trong Project Settings.
+- **Vị trí thiết kế**:
+  - Tích hợp trực tiếp tại giao diện cài đặt: **Project Settings -> Project Integrations -> Slack Integration** (Bổ sung thêm 1 phân mục quản lý các tham số nhắc nhở tự động bên dưới phần cấu hình webhook Slack hiện tại).
+- **Các file cần thay đổi**:
+  - `apps/web/src/components/project/slack-integration-settings.tsx`
+  - `apps/api/src/database/schema.ts`
+- **Logic thực hiện**:
+  1. **Khi tải giao diện Project Settings (Load data)**:
+     - Frontend gọi API lấy chi tiết cấu hình Slack reminder của project hiện tại (thông qua JOIN giữa `project` và `slack_reminder_setting` bằng `slackReminderSettingId`).
+     - Đổ các giá trị lấy được vào các trường của form (chắc chắn có giá trị do khi tạo project mới đã gán ID bản ghi mặc định ban đầu).
+
+  2. **Khi người dùng chỉnh sửa cấu hình và nhấn Lưu (Save changes)**:
+     - Frontend gửi payload gồm đầy đủ các giá trị cài đặt mới: `dueDateReminderTime`, `dueDateReminderDays`, `overdueWarningTime`, `overdueWarningDays`, `dailyDigestTime`, `dailyDigestDaysOfWeek` lên API backend.
+     - Backend thực hiện các bước kiểm tra (Deduplication Check):
+       1. Tìm kiếm trong bảng `slack_reminder_setting` xem có bản ghi nào khớp hoàn toàn với các trường giá trị trong payload hay chưa.
+       2. **Trường hợp đã tồn tại**:
+          - Lấy `id` của bản ghi trùng khớp đó.
+          - Cập nhật trường `slackReminderSettingId` của project hiện tại thành ID này.
+       3. **Trường hợp chưa tồn tại**:
+          - Chèn (Insert) một bản ghi cấu hình mới vào bảng `slack_reminder_setting` với các giá trị từ payload.
+          - Lấy `id` của bản ghi mới tạo đó.
+          - Cập nhật trường `slackReminderSettingId` của project hiện tại thành ID mới này.
+     - Phản hồi kết quả thành công về client và cập nhật lại cache client.

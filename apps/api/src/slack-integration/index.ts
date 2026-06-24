@@ -1,9 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
-import db from "../database";
+import db, { schema } from "../database";
 import { integrationTable } from "../database/schema";
 import {
   defaultSlackEvents,
@@ -39,14 +39,24 @@ function maskWebhookUrl(value: string): string {
   }
 }
 
-function toResponse(integration: {
-  id: string;
-  projectId: string;
-  config: string;
-  isActive: boolean | null;
-  createdAt: Date;
-  updatedAt: Date;
-}) {
+function toResponse(
+  integration: {
+    id: string;
+    projectId: string;
+    config: string;
+    isActive: boolean | null;
+    createdAt: Date;
+    updatedAt: Date;
+  },
+  reminderSetting?: {
+    dueDateReminderTime: string;
+    dueDateReminderDays: number;
+    overdueWarningTime: string;
+    overdueWarningDays: number;
+    dailyDigestTime: string;
+    dailyDigestDaysOfWeek: unknown;
+  },
+) {
   const config = normalizeSlackConfig(
     JSON.parse(integration.config) as SlackConfig,
   );
@@ -62,6 +72,13 @@ function toResponse(integration: {
       ...(config.events ?? {}),
     },
     isActive: integration.isActive,
+    dueDateReminderTime: reminderSetting?.dueDateReminderTime ?? "00:05",
+    dueDateReminderDays: reminderSetting?.dueDateReminderDays ?? 3,
+    overdueWarningTime: reminderSetting?.overdueWarningTime ?? "06:00",
+    overdueWarningDays: reminderSetting?.overdueWarningDays ?? 1,
+    dailyDigestTime: reminderSetting?.dailyDigestTime ?? "09:00",
+    dailyDigestDaysOfWeek:
+      (reminderSetting?.dailyDigestDaysOfWeek as number[]) ?? [1, 2, 3, 4, 5],
     createdAt: integration.createdAt,
     updatedAt: integration.updatedAt,
   };
@@ -79,7 +96,144 @@ async function getSlackIntegration(projectId: string) {
     return null;
   }
 
-  return toResponse(integration);
+  const project = await db.query.projectTable.findFirst({
+    where: eq(schema.projectTable.id, projectId),
+    with: {
+      slackReminderSetting: true,
+    },
+  });
+
+  let reminderSetting = project?.slackReminderSetting;
+  if (!reminderSetting) {
+    const oldest = await db
+      .select()
+      .from(schema.slackReminderSettingTable)
+      .orderBy(asc(schema.slackReminderSettingTable.createdAt))
+      .limit(1);
+    reminderSetting = oldest[0];
+  }
+
+  return toResponse(integration, reminderSetting);
+}
+
+async function upsertSlackReminderSetting(
+  projectId: string,
+  updates: {
+    dueDateReminderTime?: string;
+    dueDateReminderDays?: number;
+    overdueWarningTime?: string;
+    overdueWarningDays?: number;
+    dailyDigestTime?: string;
+    dailyDigestDaysOfWeek?: number[];
+  },
+) {
+  const project = await db.query.projectTable.findFirst({
+    where: eq(schema.projectTable.id, projectId),
+    with: {
+      slackReminderSetting: true,
+    },
+  });
+
+  const oldestSettingRes = await db
+    .select()
+    .from(schema.slackReminderSettingTable)
+    .orderBy(asc(schema.slackReminderSettingTable.createdAt))
+    .limit(1);
+  const oldestSetting = oldestSettingRes[0] || {
+    dueDateReminderTime: "00:05",
+    dueDateReminderDays: 3,
+    overdueWarningTime: "06:00",
+    overdueWarningDays: 1,
+    dailyDigestTime: "09:00",
+    dailyDigestDaysOfWeek: [1, 2, 3, 4, 5],
+  };
+
+  const baseline = project?.slackReminderSetting || oldestSetting;
+
+  let days = updates.dailyDigestDaysOfWeek;
+  if (days) {
+    days = [...days].sort((a, b) => a - b);
+  }
+
+  const merged = {
+    dueDateReminderTime:
+      updates.dueDateReminderTime ?? baseline.dueDateReminderTime,
+    dueDateReminderDays:
+      updates.dueDateReminderDays ?? baseline.dueDateReminderDays,
+    overdueWarningTime:
+      updates.overdueWarningTime ?? baseline.overdueWarningTime,
+    overdueWarningDays:
+      updates.overdueWarningDays ?? baseline.overdueWarningDays,
+    dailyDigestTime: updates.dailyDigestTime ?? baseline.dailyDigestTime,
+    dailyDigestDaysOfWeek: days ??
+      (baseline.dailyDigestDaysOfWeek as number[]) ?? [1, 2, 3, 4, 5],
+  };
+
+  if (
+    updates.dueDateReminderTime === undefined &&
+    updates.dueDateReminderDays === undefined &&
+    updates.overdueWarningTime === undefined &&
+    updates.overdueWarningDays === undefined &&
+    updates.dailyDigestTime === undefined &&
+    updates.dailyDigestDaysOfWeek === undefined
+  ) {
+    if (project && !project.slackReminderSettingId && oldestSetting.id) {
+      await db
+        .update(schema.projectTable)
+        .set({ slackReminderSettingId: oldestSetting.id })
+        .where(eq(schema.projectTable.id, projectId));
+    }
+    return;
+  }
+
+  const existingSetting = await db.query.slackReminderSettingTable.findFirst({
+    where: and(
+      eq(
+        schema.slackReminderSettingTable.dueDateReminderTime,
+        merged.dueDateReminderTime,
+      ),
+      eq(
+        schema.slackReminderSettingTable.dueDateReminderDays,
+        merged.dueDateReminderDays,
+      ),
+      eq(
+        schema.slackReminderSettingTable.overdueWarningTime,
+        merged.overdueWarningTime,
+      ),
+      eq(
+        schema.slackReminderSettingTable.overdueWarningDays,
+        merged.overdueWarningDays,
+      ),
+      eq(
+        schema.slackReminderSettingTable.dailyDigestTime,
+        merged.dailyDigestTime,
+      ),
+      sql`${schema.slackReminderSettingTable.dailyDigestDaysOfWeek}::jsonb = ${JSON.stringify(merged.dailyDigestDaysOfWeek)}::jsonb`,
+    ),
+  });
+
+  let settingId: string;
+  if (existingSetting) {
+    settingId = existingSetting.id;
+  } else {
+    const [inserted] = await db
+      .insert(schema.slackReminderSettingTable)
+      .values({
+        dueDateReminderTime: merged.dueDateReminderTime,
+        dueDateReminderDays: merged.dueDateReminderDays,
+        overdueWarningTime: merged.overdueWarningTime,
+        overdueWarningDays: merged.overdueWarningDays,
+        dailyDigestTime: merged.dailyDigestTime,
+        dailyDigestDaysOfWeek: merged.dailyDigestDaysOfWeek,
+      })
+      .returning({ id: schema.slackReminderSettingTable.id });
+    settingId = inserted.id;
+  }
+
+  await db
+    .update(schema.projectTable)
+    .set({ slackReminderSettingId: settingId })
+    .where(eq(schema.projectTable.id, projectId));
 }
 
 const nullableSlackIntegrationSchema = v.nullable(slackIntegrationSchema);
@@ -129,7 +283,7 @@ slackIntegration
     validator(
       "json",
       v.object({
-        webhookUrl: v.pipe(v.string(), v.minLength(1)),
+        webhookUrl: v.optional(v.string()),
         channelName: v.optional(v.string()),
         events: v.optional(
           v.object({
@@ -141,6 +295,12 @@ slackIntegration
             taskCommentCreated: v.optional(v.boolean()),
           }),
         ),
+        dueDateReminderTime: v.optional(v.string()),
+        dueDateReminderDays: v.optional(v.number()),
+        overdueWarningTime: v.optional(v.string()),
+        overdueWarningDays: v.optional(v.number()),
+        dailyDigestTime: v.optional(v.string()),
+        dailyDigestDaysOfWeek: v.optional(v.array(v.number())),
       }),
     ),
     workspaceAccess.fromProject("projectId"),
@@ -186,6 +346,15 @@ slackIntegration
         });
       }
 
+      await upsertSlackReminderSetting(projectId, {
+        dueDateReminderTime: body.dueDateReminderTime,
+        dueDateReminderDays: body.dueDateReminderDays,
+        overdueWarningTime: body.overdueWarningTime,
+        overdueWarningDays: body.overdueWarningDays,
+        dailyDigestTime: body.dailyDigestTime,
+        dailyDigestDaysOfWeek: body.dailyDigestDaysOfWeek,
+      });
+
       const integration = await getSlackIntegration(projectId);
       return c.json(integration);
     },
@@ -222,6 +391,12 @@ slackIntegration
             taskCommentCreated: v.optional(v.boolean()),
           }),
         ),
+        dueDateReminderTime: v.optional(v.string()),
+        dueDateReminderDays: v.optional(v.number()),
+        overdueWarningTime: v.optional(v.string()),
+        overdueWarningDays: v.optional(v.number()),
+        dailyDigestTime: v.optional(v.string()),
+        dailyDigestDaysOfWeek: v.optional(v.array(v.number())),
       }),
     ),
     workspaceAccess.fromProject("projectId"),
@@ -275,6 +450,15 @@ slackIntegration
           updatedAt: new Date(),
         })
         .where(eq(integrationTable.id, existing.id));
+
+      await upsertSlackReminderSetting(projectId, {
+        dueDateReminderTime: body.dueDateReminderTime,
+        dueDateReminderDays: body.dueDateReminderDays,
+        overdueWarningTime: body.overdueWarningTime,
+        overdueWarningDays: body.overdueWarningDays,
+        dailyDigestTime: body.dailyDigestTime,
+        dailyDigestDaysOfWeek: body.dailyDigestDaysOfWeek,
+      });
 
       const integration = await getSlackIntegration(projectId);
       return c.json(integration);

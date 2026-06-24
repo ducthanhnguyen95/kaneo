@@ -253,34 +253,37 @@ export function handleKaneoWebhook(app: App) {
       const getSlackIdsForEmails = async (
         emails: string[],
       ): Promise<string[]> => {
-        const slackIds: string[] = [];
-        for (const email of emails) {
-          if (!email) continue;
-          try {
-            const dbResult = await pool.query(
-              'SELECT slack_id FROM "slack-integration".user_mapping WHERE email = $1',
-              [email.toLowerCase()],
-            );
-            if (dbResult.rows.length > 0) {
-              slackIds.push(dbResult.rows[0].slack_id);
-            } else {
+        const uniqueEmails = [
+          ...new Set(emails.filter(Boolean).map((e) => e.toLowerCase())),
+        ];
+        const results = await Promise.all(
+          uniqueEmails.map(async (email) => {
+            try {
+              const dbResult = await pool.query(
+                'SELECT slack_id FROM "slack-integration".user_mapping WHERE email = $1',
+                [email],
+              );
+              if (dbResult.rows.length > 0) {
+                return dbResult.rows[0].slack_id;
+              }
               const slackId = await getSlackIdByEmail(email, app);
               if (slackId) {
-                slackIds.push(slackId);
                 await pool.query(
                   'INSERT INTO "slack-integration".user_mapping (email, slack_id) VALUES ($1, $2) ON CONFLICT (email) DO UPDATE SET slack_id = EXCLUDED.slack_id',
-                  [email.toLowerCase(), slackId],
+                  [email, slackId],
                 );
+                return slackId;
               }
+            } catch (err) {
+              log.error(
+                `[Webhook] Error resolving Slack ID for email ${email}:`,
+                err,
+              );
             }
-          } catch (err) {
-            log.error(
-              `[Webhook] Error resolving Slack ID for email ${email}:`,
-              err,
-            );
-          }
-        }
-        return slackIds;
+            return null;
+          }),
+        );
+        return results.filter((id): id is string => !!id);
       };
 
       // 1. Daily Digest Event
@@ -423,16 +426,16 @@ export function handleKaneoWebhook(app: App) {
 
             if (changesText) {
               const text = `📝 *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* đã được cập nhật bởi *${actor_name || "Hệ thống"}*:${changesText}`;
-              for (const slackId of slackIds) {
-                try {
-                  await sendSlackDM(slackId, text, app);
-                } catch (err) {
-                  log.error(
-                    `[Webhook] Error sending update DM to ${slackId}:`,
-                    err,
-                  );
-                }
-              }
+              await Promise.all(
+                slackIds.map((slackId) =>
+                  sendSlackDM(slackId, text, app).catch((err) =>
+                    log.error(
+                      `[Webhook] Error sending update DM to ${slackId}:`,
+                      err,
+                    ),
+                  ),
+                ),
+              );
               return res.status(200).json({
                 success: true,
                 message: `Task update notifications sent to ${slackIds.length} users`,
@@ -505,16 +508,16 @@ export function handleKaneoWebhook(app: App) {
         if (recipientEmails.size > 0) {
           const slackIds = await getSlackIdsForEmails([...recipientEmails]);
           const text = `Cập nhật trạng thái: Người dùng *${actor_name || "Hệ thống"}* đã chuyển trạng thái ticket *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* từ *${oldStatus || "Không rõ"}* sang *${newStatus || status}*.`;
-          for (const slackId of slackIds) {
-            try {
-              await sendSlackDM(slackId, text, app);
-            } catch (err) {
-              log.error(
-                `[Webhook] Error sending status change DM to ${slackId}:`,
-                err,
-              );
-            }
-          }
+          await Promise.all(
+            slackIds.map((slackId) =>
+              sendSlackDM(slackId, text, app).catch((err) =>
+                log.error(
+                  `[Webhook] Error sending status change DM to ${slackId}:`,
+                  err,
+                ),
+              ),
+            ),
+          );
           return res.status(200).json({
             success: true,
             message: `Status change DMs sent to ${slackIds.length} users`,
@@ -531,14 +534,17 @@ export function handleKaneoWebhook(app: App) {
         const formattedBody = formatSlackCommentBody(formattedComment);
 
         // Send mention DMs
-        for (const slackId of mentionSlackIds) {
-          try {
+        await Promise.all(
+          mentionSlackIds.map((slackId) => {
             const text = `💬 ${actorSlackTag} đã nhắc tên bạn trong một bình luận tại ticket *<${task_url}|[${project_slug}-${task_number}] ${task_name}>*:\n${formattedBody}`;
-            await sendSlackDM(slackId, text, app);
-          } catch (err) {
-            log.error(`[Webhook] Error sending mention DM to ${slackId}:`, err);
-          }
-        }
+            return sendSlackDM(slackId, text, app).catch((err) =>
+              log.error(
+                `[Webhook] Error sending mention DM to ${slackId}:`,
+                err,
+              ),
+            );
+          }),
+        );
 
         // Send standard comment DMs to followers and assignee
         const otherEmails = new Set<string>();
@@ -555,16 +561,16 @@ export function handleKaneoWebhook(app: App) {
         if (otherEmails.size > 0) {
           const otherSlackIds = await getSlackIdsForEmails([...otherEmails]);
           const text = `💬 Có bình luận mới tại ticket bạn đang theo dõi/xử lý *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* từ *${actor_name || "Hệ thống"}*:\n${formattedBody}`;
-          for (const slackId of otherSlackIds) {
-            try {
-              await sendSlackDM(slackId, text, app);
-            } catch (err) {
-              log.error(
-                `[Webhook] Error sending comment update DM to ${slackId}:`,
-                err,
-              );
-            }
-          }
+          await Promise.all(
+            otherSlackIds.map((slackId) =>
+              sendSlackDM(slackId, text, app).catch((err) =>
+                log.error(
+                  `[Webhook] Error sending comment update DM to ${slackId}:`,
+                  err,
+                ),
+              ),
+            ),
+          );
         }
 
         return res
@@ -609,16 +615,16 @@ export function handleKaneoWebhook(app: App) {
         if (overdueRecipients.size > 0) {
           const slackIds = await getSlackIdsForEmails([...overdueRecipients]);
           const text = `🚨 *[Cảnh báo quá hạn]* *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* đã quá hạn ngày nhưng chưa được hoàn thành.`;
-          for (const slackId of slackIds) {
-            try {
-              await sendSlackDM(slackId, text, app);
-            } catch (err) {
-              log.error(
-                `[Webhook] Error sending overdue DM to ${slackId}:`,
-                err,
-              );
-            }
-          }
+          await Promise.all(
+            slackIds.map((slackId) =>
+              sendSlackDM(slackId, text, app).catch((err) =>
+                log.error(
+                  `[Webhook] Error sending overdue DM to ${slackId}:`,
+                  err,
+                ),
+              ),
+            ),
+          );
           return res
             .status(200)
             .json({ success: true, message: "Overdue warnings sent" });

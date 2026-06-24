@@ -12,6 +12,12 @@ export type CreateSlackIntegrationRequest = {
     taskDescriptionChanged?: boolean;
     taskCommentCreated?: boolean;
   };
+  dueDateReminderTime?: string;
+  dueDateReminderDays?: number;
+  overdueWarningTime?: string;
+  overdueWarningDays?: number;
+  dailyDigestTime?: string;
+  dailyDigestDaysOfWeek?: number[];
 };
 
 async function createSlackIntegration(

@@ -15,6 +15,12 @@ export type SlackIntegration = {
     taskCommentCreated: boolean;
   };
   isActive: boolean | null;
+  dueDateReminderTime?: string;
+  dueDateReminderDays?: number;
+  overdueWarningTime?: string;
+  overdueWarningDays?: number;
+  dailyDigestTime?: string;
+  dailyDigestDaysOfWeek?: number[];
   createdAt: string;
   updatedAt: string;
 } | null;
