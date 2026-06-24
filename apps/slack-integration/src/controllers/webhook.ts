@@ -29,6 +29,36 @@ function formatEstimate(value: string | number | null | undefined): string {
   return `${minutes}m`;
 }
 
+function convertMarkdownLinksToSlack(text: string): string {
+  if (!text) return "";
+  // regex match [text](url) exclude images (starts with !)
+  return text.replace(
+    /(?<!\!)\[([^\]]+)\]\((https?:\/\/[^\s]+)\)/g,
+    (match, linkText, url) => {
+      let cleanUrl = url.trim();
+      // Handle balanced parentheses for markdown links containing parenthesis (e.g. Wikipedia or nested parameters)
+      while (cleanUrl.endsWith(")")) {
+        const openCount = (cleanUrl.match(/\(/g) || []).length;
+        const closeCount = (cleanUrl.match(/\)/g) || []).length;
+        if (closeCount > openCount) {
+          cleanUrl = cleanUrl.slice(0, -1);
+        } else {
+          break;
+        }
+      }
+      const trimmedText = linkText.trim();
+      if (
+        trimmedText === cleanUrl ||
+        trimmedText.startsWith("http://") ||
+        trimmedText.startsWith("https://")
+      ) {
+        return cleanUrl;
+      }
+      return `<${cleanUrl}|${trimmedText}>`;
+    },
+  );
+}
+
 async function formatCommentAssets(comment: string): Promise<string> {
   if (!comment) return "";
 
@@ -418,6 +448,8 @@ export function handleKaneoWebhook(app: App) {
                   oldVal = formatEstimate(changeItem.oldValue);
                   newVal = formatEstimate(changeItem.newValue);
                 }
+                oldVal = convertMarkdownLinksToSlack(oldVal);
+                newVal = convertMarkdownLinksToSlack(newVal);
                 if (oldVal !== newVal) {
                   changesText += `\n• *${label}*: ${oldVal} → ${newVal}`;
                 }
@@ -532,11 +564,12 @@ export function handleKaneoWebhook(app: App) {
 
         const formattedComment = await formatCommentMentions(comment);
         const formattedBody = formatSlackCommentBody(formattedComment);
+        const finalBody = convertMarkdownLinksToSlack(formattedBody);
 
         // Send mention DMs
         await Promise.all(
           mentionSlackIds.map((slackId) => {
-            const text = `💬 ${actorSlackTag} đã nhắc tên bạn trong một bình luận tại ticket *<${task_url}|[${project_slug}-${task_number}] ${task_name}>*:\n${formattedBody}`;
+            const text = `💬 ${actorSlackTag} đã nhắc tên bạn trong một bình luận tại ticket *<${task_url}|[${project_slug}-${task_number}] ${task_name}>*:\n${finalBody}`;
             return sendSlackDM(slackId, text, app).catch((err) =>
               log.error(
                 `[Webhook] Error sending mention DM to ${slackId}:`,
@@ -560,7 +593,7 @@ export function handleKaneoWebhook(app: App) {
 
         if (otherEmails.size > 0) {
           const otherSlackIds = await getSlackIdsForEmails([...otherEmails]);
-          const text = `💬 Có bình luận mới tại ticket bạn đang theo dõi/xử lý *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* từ *${actor_name || "Hệ thống"}*:\n${formattedBody}`;
+          const text = `💬 Có bình luận mới tại ticket bạn đang theo dõi/xử lý *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* từ *${actor_name || "Hệ thống"}*:\n${finalBody}`;
           await Promise.all(
             otherSlackIds.map((slackId) =>
               sendSlackDM(slackId, text, app).catch((err) =>
