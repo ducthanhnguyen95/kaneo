@@ -223,6 +223,12 @@ export const slackIntegrationSchema = v.object({
   maskedWebhookUrl: v.string(),
   events: integrationEventsSchema,
   isActive: v.nullable(v.boolean()),
+  dueDateReminderTime: v.optional(v.string()),
+  dueDateReminderDays: v.optional(v.number()),
+  overdueWarningTime: v.optional(v.string()),
+  overdueWarningDays: v.optional(v.number()),
+  dailyDigestTime: v.optional(v.string()),
+  dailyDigestDaysOfWeek: v.optional(v.array(v.number())),
   createdAt: v.date(),
   updatedAt: v.date(),
 });

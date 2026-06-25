@@ -1,5 +1,10 @@
+import { asc } from "drizzle-orm";
 import db from "../../database";
-import { columnTable, projectTable } from "../../database/schema";
+import {
+  columnTable,
+  projectTable,
+  slackReminderSettingTable,
+} from "../../database/schema";
 
 export const DEFAULT_PROJECT_COLUMNS = [
   { name: "To Do", slug: "to-do", position: 0, isFinal: false },
@@ -15,6 +20,13 @@ async function createProject(
   slug: string,
 ) {
   return db.transaction(async (tx) => {
+    const oldestSetting = await tx
+      .select({ id: slackReminderSettingTable.id })
+      .from(slackReminderSettingTable)
+      .orderBy(asc(slackReminderSettingTable.createdAt))
+      .limit(1);
+    const slackReminderSettingId = oldestSetting[0]?.id;
+
     const [createdProject] = await tx
       .insert(projectTable)
       .values({
@@ -22,6 +34,7 @@ async function createProject(
         name,
         icon,
         slug,
+        slackReminderSettingId,
       })
       .returning({
         id: projectTable.id,

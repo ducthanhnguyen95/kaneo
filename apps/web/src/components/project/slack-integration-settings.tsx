@@ -32,6 +32,12 @@ type SlackIntegrationFormValues = {
   taskTitleChanged: boolean;
   taskDescriptionChanged: boolean;
   taskCommentCreated: boolean;
+  dueDateReminderTime: string;
+  dueDateReminderDays: number;
+  overdueWarningTime: string;
+  overdueWarningDays: number;
+  dailyDigestTime: string;
+  dailyDigestDaysOfWeek: number[];
 };
 
 function EventToggle({
@@ -92,6 +98,12 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
         taskTitleChanged: z.boolean(),
         taskDescriptionChanged: z.boolean(),
         taskCommentCreated: z.boolean(),
+        dueDateReminderTime: z.string(),
+        dueDateReminderDays: z.number().min(0),
+        overdueWarningTime: z.string(),
+        overdueWarningDays: z.number().min(0),
+        dailyDigestTime: z.string(),
+        dailyDigestDaysOfWeek: z.array(z.number()),
       }),
     [],
   );
@@ -114,6 +126,14 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
       taskDescriptionChanged:
         integration?.events?.taskDescriptionChanged ?? false,
       taskCommentCreated: integration?.events?.taskCommentCreated ?? true,
+      dueDateReminderTime: integration?.dueDateReminderTime ?? "00:05",
+      dueDateReminderDays: integration?.dueDateReminderDays ?? 3,
+      overdueWarningTime: integration?.overdueWarningTime ?? "06:00",
+      overdueWarningDays: integration?.overdueWarningDays ?? 1,
+      dailyDigestTime: integration?.dailyDigestTime ?? "09:00",
+      dailyDigestDaysOfWeek: integration?.dailyDigestDaysOfWeek ?? [
+        1, 2, 3, 4, 5,
+      ],
     }),
     [integration],
   );
@@ -129,6 +149,12 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
       taskTitleChanged: false,
       taskDescriptionChanged: false,
       taskCommentCreated: true,
+      dueDateReminderTime: "00:05",
+      dueDateReminderDays: 3,
+      overdueWarningTime: "06:00",
+      overdueWarningDays: 1,
+      dailyDigestTime: "09:00",
+      dailyDigestDaysOfWeek: [1, 2, 3, 4, 5],
     },
   });
   const { reset } = form;
@@ -173,6 +199,12 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
             webhookUrl: trimmedWebhookUrl,
             channelName: values.channelName || undefined,
             events,
+            dueDateReminderTime: values.dueDateReminderTime,
+            dueDateReminderDays: values.dueDateReminderDays,
+            overdueWarningTime: values.overdueWarningTime,
+            overdueWarningDays: values.overdueWarningDays,
+            dailyDigestTime: values.dailyDigestTime,
+            dailyDigestDaysOfWeek: values.dailyDigestDaysOfWeek,
           },
         });
       } else {
@@ -189,6 +221,12 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
             webhookUrl: trimmedWebhookUrl || undefined,
             channelName: values.channelName || undefined,
             events,
+            dueDateReminderTime: values.dueDateReminderTime,
+            dueDateReminderDays: values.dueDateReminderDays,
+            overdueWarningTime: values.overdueWarningTime,
+            overdueWarningDays: values.overdueWarningDays,
+            dailyDigestTime: values.dailyDigestTime,
+            dailyDigestDaysOfWeek: values.dailyDigestDaysOfWeek,
           },
         });
       }
@@ -239,6 +277,12 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
         taskTitleChanged: false,
         taskDescriptionChanged: false,
         taskCommentCreated: true,
+        dueDateReminderTime: "00:05",
+        dueDateReminderDays: 3,
+        overdueWarningTime: "06:00",
+        overdueWarningDays: 1,
+        dailyDigestTime: "09:00",
+        dailyDigestDaysOfWeek: [1, 2, 3, 4, 5],
       });
       toast.success(t("settings:slackIntegration.toast.removed"));
     } catch (error) {
@@ -396,6 +440,150 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
               label={t("settings:slackIntegration.events.taskCommentCreated")}
               name="taskCommentCreated"
             />
+          </div>
+
+          <div className="space-y-4 rounded-md border border-border bg-sidebar p-4">
+            <div>
+              <h3 className="font-medium text-foreground">
+                Automated Reminders & Digests
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                Configure scheduled times for task due dates, overdue warnings,
+                and daily summaries.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <FormField
+                control={form.control}
+                name="dueDateReminderTime"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Due Date Reminder Time</FormLabel>
+                    <FormControl>
+                      <Input type="time" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="dueDateReminderDays"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Days Before Due Date</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        min={0}
+                        {...field}
+                        onChange={(e) => field.onChange(Number(e.target.value))}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="overdueWarningTime"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Overdue Warning Time</FormLabel>
+                    <FormControl>
+                      <Input type="time" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="overdueWarningDays"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Overdue Warning Days</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        min={0}
+                        {...field}
+                        onChange={(e) => field.onChange(Number(e.target.value))}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="dailyDigestTime"
+                render={({ field }) => (
+                  <FormItem className="md:col-span-2">
+                    <FormLabel>Daily Digest Time</FormLabel>
+                    <FormControl>
+                      <Input type="time" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="dailyDigestDaysOfWeek"
+                render={({ field }) => (
+                  <FormItem className="md:col-span-2">
+                    <FormLabel>Daily Digest Days of Week</FormLabel>
+                    <FormControl>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {[
+                          { label: "Mon", value: 1 },
+                          { label: "Tue", value: 2 },
+                          { label: "Wed", value: 3 },
+                          { label: "Thu", value: 4 },
+                          { label: "Fri", value: 5 },
+                          { label: "Sat", value: 6 },
+                          { label: "Sun", value: 0 },
+                        ].map((day) => {
+                          const isSelected = (field.value || []).includes(
+                            day.value,
+                          );
+                          return (
+                            <button
+                              key={day.value}
+                              type="button"
+                              className={`px-3 py-1.5 text-xs font-medium rounded-full border transition-all ${
+                                isSelected
+                                  ? "bg-primary text-primary-foreground border-primary shadow-sm scale-105"
+                                  : "bg-muted text-muted-foreground border-border hover:bg-accent"
+                              }`}
+                              onClick={() => {
+                                const current = field.value || [];
+                                const next = isSelected
+                                  ? current.filter(
+                                      (v: number) => v !== day.value,
+                                    )
+                                  : [...current, day.value];
+                                field.onChange(next);
+                              }}
+                            >
+                              {day.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-2">

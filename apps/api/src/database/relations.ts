@@ -17,6 +17,7 @@ import {
   notificationTable,
   projectTable,
   sessionTable,
+  slackReminderSettingTable,
   sprintTable,
   taskFollowerTable,
   taskRelationTable,
@@ -114,6 +115,17 @@ export const projectTableRelations = relations(
     githubIntegration: many(githubIntegrationTable),
     integrations: many(integrationTable),
     notificationWorkspaceProjects: many(userNotificationWorkspaceProjectTable),
+    slackReminderSetting: one(slackReminderSettingTable, {
+      fields: [projectTable.slackReminderSettingId],
+      references: [slackReminderSettingTable.id],
+    }),
+  }),
+);
+
+export const slackReminderSettingTableRelations = relations(
+  slackReminderSettingTable,
+  ({ many }) => ({
+    projects: many(projectTable),
   }),
 );
 
