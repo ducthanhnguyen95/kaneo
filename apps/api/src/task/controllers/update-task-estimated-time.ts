@@ -35,6 +35,7 @@ async function updateTaskEstimatedTime({
 
   await publishEvent("task.estimated_time_changed", {
     taskId: updatedTask.id,
+    projectId: updatedTask.projectId,
     userId: currentUserId,
     oldEstimatedTime: existingTask.estimatedTime,
     newEstimatedTime: estimatedTime,

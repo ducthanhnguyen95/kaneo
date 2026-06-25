@@ -1037,6 +1037,7 @@
 		"sidebar": {
 			"overview": "Overview",
 			"projects": "Projects",
+			"timesheet": "Timesheet",
 			"teams": "Teams",
 			"members": "Members",
 			"invitations": "Invitations",

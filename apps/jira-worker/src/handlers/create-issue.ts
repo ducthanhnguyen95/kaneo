@@ -2,6 +2,7 @@ import { kaneoApi } from "../lib/api-client";
 import { browseUrl, createIssue } from "../lib/jira-client";
 import { resolveSyncContext } from "../lib/resolve-context";
 import { isTransientStatus } from "../lib/retry";
+import { httpErrorCode } from "../lib/slack-alert";
 import type { OutboxItem } from "../types";
 import type { HandlerResult } from "./index";
 
@@ -35,6 +36,7 @@ export const createIssueHandler = async (
     return {
       status: "dead",
       error: "create_issue: missing summary in payload",
+      code: "create_failed",
     };
   }
 
@@ -74,5 +76,6 @@ export const createIssueHandler = async (
     status: "dead",
     error:
       `Jira create issue failed (HTTP ${response.status}): ${response.errorText ?? ""}`.trim(),
+    code: httpErrorCode(response.status) ?? "create_failed",
   };
 };

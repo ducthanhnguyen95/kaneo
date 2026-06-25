@@ -133,6 +133,50 @@ export const kaneoApi = {
     await request("POST", `/jira/sync/items/${id}/issue-link`, link);
   },
 
+  /**
+   * Stream an attachment's bytes from the API (which owns object storage). The
+   * worker stays storage-less: it never touches S3 directly. Returns null on
+   * 404 (asset deleted / not an attachment item).
+   */
+  async getAttachmentFile(id: string): Promise<{
+    blob: Blob;
+    filename: string;
+    contentType: string;
+  } | null> {
+    const response = await fetch(
+      `${workerConfig.kaneoApiBaseUrl}/jira/sync/items/${id}/attachment-file`,
+      {
+        method: "GET",
+        headers: { authorization: `Bearer ${workerConfig.serviceToken}` },
+        signal: AbortSignal.timeout(workerConfig.attachmentTimeoutMs),
+      },
+    );
+
+    if (response.status === 404) {
+      return null;
+    }
+    if (!response.ok) {
+      throw new KaneoApiError(
+        response.status,
+        `Kaneo API GET attachment-file failed (HTTP ${response.status})`,
+      );
+    }
+
+    const headerName = response.headers.get("x-attachment-filename");
+    const filename = headerName ? decodeURIComponent(headerName) : "attachment";
+    const contentType =
+      response.headers.get("content-type") || "application/octet-stream";
+    const blob = await response.blob();
+    return { blob, filename, contentType };
+  },
+
+  async recordAttachmentLink(
+    id: string,
+    link: { jiraAttachmentId: string; url: string; filename: string },
+  ): Promise<void> {
+    await request("POST", `/jira/sync/items/${id}/attachment-link`, link);
+  },
+
   async reportValidation(
     id: string,
     result: CredentialValidationResult,

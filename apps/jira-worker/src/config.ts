@@ -37,6 +37,13 @@ export const workerConfig = {
   // WORKER-RETRY backoff bounds (exponential, capped).
   retryBaseDelayMs: readInt("JIRA_WORKER_RETRY_BASE_MS", 5000),
   retryMaxDelayMs: readInt("JIRA_WORKER_RETRY_MAX_MS", 300000),
+  // Abort a single Jira HTTP request after this long so a hung connection
+  // becomes a transient failure (retry → eventual network/timeout alert)
+  // instead of stalling the worker loop indefinitely.
+  httpTimeoutMs: readInt("JIRA_WORKER_HTTP_TIMEOUT_MS", 15000),
+  // Attachment uploads stream file bytes and can legitimately take longer than
+  // a JSON call, so they get a more generous timeout.
+  attachmentTimeoutMs: readInt("JIRA_WORKER_ATTACHMENT_TIMEOUT_MS", 120000),
 };
 
 export type WorkerConfig = typeof workerConfig;

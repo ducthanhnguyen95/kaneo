@@ -281,6 +281,13 @@
 			"when": 1782209840222,
 			"tag": "0039_majestic_overlord",
 			"breakpoints": true
+		},
+		{
+			"idx": 40,
+			"version": "7",
+			"when": 1782179775834,
+			"tag": "0040_steady_squadron_supreme",
+			"breakpoints": true
 		}
 	]
 }

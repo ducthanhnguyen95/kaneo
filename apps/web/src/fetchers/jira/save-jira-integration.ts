@@ -1,5 +1,5 @@
 import { getApiUrl } from "@/fetchers/get-api-url";
-import type { JiraIntegration } from "./get-jira-integration";
+import type { JiraIntegration, JiraSyncFields } from "./get-jira-integration";
 
 export type SaveJiraIntegrationRequest = {
   siteUrl: string;
@@ -7,7 +7,9 @@ export type SaveJiraIntegrationRequest = {
   defaultIssueType?: string;
   createIssueOnTaskCreated?: boolean;
   statusMapping?: Record<string, string>;
-  syncFields?: { status?: boolean };
+  priorityMapping?: Record<string, string>;
+  startDateFieldId?: string;
+  syncFields?: JiraSyncFields;
 };
 
 async function saveJiraIntegration(
