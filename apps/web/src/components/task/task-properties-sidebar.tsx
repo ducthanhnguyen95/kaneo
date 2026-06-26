@@ -7,7 +7,9 @@ import {
   Copy,
   Eye,
   GitBranch,
+  Network,
   Plus,
+  X,
 } from "lucide-react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,6 +27,7 @@ import labelColors from "@/constants/label-colors";
 import { getApiUrl } from "@/fetchers/get-api-url";
 import { useFollowTask } from "@/hooks/mutations/task/use-follow-task";
 import { useUnfollowTask } from "@/hooks/mutations/task/use-unfollow-task";
+import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
 import { useGetColumns } from "@/hooks/queries/column/use-get-columns";
 import useGetGiteaIntegration from "@/hooks/queries/gitea-integration/use-get-gitea-integration";
 import useGetGithubIntegration from "@/hooks/queries/github-integration/use-get-github-integration";
@@ -45,6 +48,7 @@ import TaskAssigneePopover from "./task-assignee-popover";
 import TaskDueDatePopover from "./task-due-date-popover";
 import TaskLabelsPopover from "./task-labels-popover";
 import TaskMovePopover from "./task-move-popover";
+import TaskParentPopover from "./task-parent-popover";
 import TaskPriorityPopover from "./task-priority-popover";
 import TaskStartDatePopover from "./task-start-date-popover";
 import TaskStatusPopover from "./task-status-popover";
@@ -93,6 +97,7 @@ export default function TaskPropertiesSidebar({
   const currentUserId = session?.user?.id;
   const { mutate: follow } = useFollowTask();
   const { mutate: unfollow } = useUnfollowTask();
+  const { mutateAsync: updateTaskMutation } = useUpdateTask();
 
   useEffect(() => {
     return () => {
@@ -928,6 +933,65 @@ export default function TaskPropertiesSidebar({
               )}
             </div>
           </div>
+          {task && task.type !== "epic" && (
+            <div className="flex flex-col gap-1 px-2">
+              <span className="text-xs font-medium text-foreground/70">
+                {t("tasks:properties.parent")}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <TaskParentPopover task={task} workspaceId={workspaceId}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-xs font-medium gap-1.5 text-foreground justify-start max-w-[200px] truncate"
+                  >
+                    <Network className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                    {task.parent ? (
+                      <>
+                        <span className="font-semibold text-foreground/90 shrink-0">
+                          {projectSlug}-{task.parent.number}
+                        </span>
+                        <span className="truncate text-muted-foreground font-normal">
+                          {task.parent.title}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground font-normal">
+                        {t("tasks:properties.parentNone", {
+                          defaultValue: "Parent (None)",
+                        })}
+                      </span>
+                    )}
+                  </Button>
+                </TaskParentPopover>
+
+                {task.parent && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground hover:bg-accent rounded"
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      try {
+                        await updateTaskMutation({
+                          ...task,
+                          parentId: null,
+                        });
+                      } catch (err) {
+                        toast.error(
+                          err instanceof Error
+                            ? err.message
+                            : "Failed to clear parent",
+                        );
+                      }
+                    }}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

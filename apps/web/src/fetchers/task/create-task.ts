@@ -39,6 +39,7 @@ async function createTask(
         | "bug"
         | "change_request"
         | "uat_bug"
+        | "other"
         | undefined,
       parentId: parentId ?? undefined,
     },

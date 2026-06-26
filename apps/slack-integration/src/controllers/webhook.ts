@@ -33,7 +33,7 @@ function convertMarkdownLinksToSlack(text: string): string {
   if (!text) return "";
   // regex match [text](url) exclude images (starts with !)
   return text.replace(
-    /(?<!\!)\[([^\]]+)\]\((https?:\/\/[^\s]+)\)/g,
+    /(?<!!)\[([^\]]+)\]\((https?:\/\/[^\s]+)\)/g,
     (match, linkText, url) => {
       let cleanUrl = url.trim();
       // Handle balanced parentheses for markdown links containing parenthesis (e.g. Wikipedia or nested parameters)

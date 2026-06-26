@@ -22,7 +22,8 @@ export type TaskType =
   | "subtask"
   | "bug"
   | "change_request"
-  | "uat_bug";
+  | "uat_bug"
+  | "other";
 
 export type TaskAncestor = {
   id: string;

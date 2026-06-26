@@ -156,7 +156,9 @@ export default function TaskDetailsContent({
         task?.type === "subtask" ||
         task?.type === "bug" ||
         task?.type === "change_request" ||
-        task?.type === "uat_bug") && (
+        task?.type === "uat_bug" ||
+        task?.type === "story" ||
+        task?.type === "other") && (
         <div className="mt-2">
           <TaskTimeTracking taskId={taskId} />
         </div>

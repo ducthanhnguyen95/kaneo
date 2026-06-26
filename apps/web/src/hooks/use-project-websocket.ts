@@ -50,6 +50,9 @@ export function useProjectWebSocket(projectId: string) {
             queryClient.invalidateQueries({
               queryKey: ["tasks", message.projectId],
             });
+            queryClient.invalidateQueries({
+              queryKey: ["epics", message.projectId],
+            });
 
             if (message.type === "TASK_RELATION_UPDATED") {
               if (message.sourceTaskId) {
