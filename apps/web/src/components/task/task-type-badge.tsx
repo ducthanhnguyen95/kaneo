@@ -5,6 +5,7 @@ import {
   Copy,
   FlaskConical,
   GitPullRequest,
+  HelpCircle,
   Zap,
 } from "lucide-react";
 import type { TaskType } from "@/types/task";
@@ -54,6 +55,12 @@ const TYPE_CONFIG: Record<
     icon: <FlaskConical className="w-3 h-3" />,
     className:
       "bg-orange-100 text-orange-600 border-orange-200 dark:bg-orange-950 dark:text-orange-400 dark:border-orange-800",
+  },
+  other: {
+    label: "Other",
+    icon: <HelpCircle className="w-3 h-3" />,
+    className:
+      "bg-purple-100 text-purple-600 border-purple-200 dark:bg-purple-950 dark:text-purple-400 dark:border-purple-800",
   },
 };
 

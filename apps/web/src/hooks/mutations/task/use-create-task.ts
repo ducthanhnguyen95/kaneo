@@ -35,6 +35,9 @@ function useCreateTask() {
       void queryClient.invalidateQueries({
         queryKey: ["tasks", variables.projectId],
       });
+      void queryClient.invalidateQueries({
+        queryKey: ["epics", variables.projectId],
+      });
     },
   });
 }

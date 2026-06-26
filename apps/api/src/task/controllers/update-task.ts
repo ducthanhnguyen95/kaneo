@@ -36,9 +36,10 @@ async function updateTask(
 
   await assertValidTaskStatus(status, projectId);
 
-  if (type !== undefined) {
-    await assertValidTaskHierarchy(type, parentId);
-  }
+  const resolvedType = type !== undefined ? type : existingTask.type;
+  const resolvedParentId =
+    parentId !== undefined ? parentId : existingTask.parentId;
+  await assertValidTaskHierarchy(resolvedType, resolvedParentId);
 
   const column = await db.query.columnTable.findFirst({
     where: and(
