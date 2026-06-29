@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   FolderOpen,
@@ -237,7 +237,7 @@ function RouteComponent() {
 }
 
 function TimesheetSummaryView({ workspaceId }: { workspaceId: string }) {
-  const navigate = Route.useNavigate();
+  const navigate = useNavigate();
   const [period, setPeriod] = useState<TimePeriod>("this_week");
   const [customFrom, setCustomFrom] = useState<string>(todayIso);
   const [customTo, setCustomTo] = useState<string>(todayIso);
@@ -261,7 +261,18 @@ function TimesheetSummaryView({ workspaceId }: { workspaceId: string }) {
 
   function selectEmployee(userId: string | null) {
     if (!userId) return;
-    navigate({ search: { employee: userId } });
+    navigate({ to: ".", search: { employee: userId } });
+  }
+
+  function handleTaskClick(entry: TimesheetEntry) {
+    navigate({
+      to: "/dashboard/workspace/$workspaceId/project/$projectId/task/$taskId",
+      params: {
+        workspaceId,
+        projectId: entry.projectId,
+        taskId: entry.taskId,
+      },
+    });
   }
 
   return (
@@ -371,9 +382,11 @@ function TimesheetSummaryView({ workspaceId }: { workspaceId: string }) {
                                 </button>
                                 <div className="flex flex-col gap-1.5 min-w-0 flex-1">
                                   {visible.map((entry) => (
-                                    <div
+                                    <button
                                       key={entry.id}
-                                      className="flex items-center gap-2 text-sm"
+                                      type="button"
+                                      onClick={() => handleTaskClick(entry)}
+                                      className="flex items-center gap-2 text-sm text-left hover:bg-muted/30 -mx-2 px-2 py-0.5 rounded transition-colors"
                                     >
                                       <span className="text-xs text-muted-foreground font-medium shrink-0 tabular-nums">
                                         {entry.projectSlug}-{entry.taskNumber}
@@ -384,7 +397,7 @@ function TimesheetSummaryView({ workspaceId }: { workspaceId: string }) {
                                       <span className="text-xs text-muted-foreground shrink-0">
                                         ({formatDuration(entry.duration)})
                                       </span>
-                                    </div>
+                                    </button>
                                   ))}
                                   {hiddenCount > 0 && (
                                     <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -421,7 +434,7 @@ function EmployeeDetailView({
   workspaceId: string;
   employeeId: string;
 }) {
-  const navigate = Route.useNavigate();
+  const navigate = useNavigate();
   const { data, isLoading } = useGetEmployeeTimesheet({
     workspaceId,
     userId: employeeId,
@@ -437,7 +450,18 @@ function EmployeeDetailView({
   const employeeName = data?.user?.name ?? "Employee";
 
   function goBack() {
-    navigate({ search: { employee: undefined } });
+    navigate({ to: ".", search: { employee: undefined } });
+  }
+
+  function handleTaskClick(entry: TimesheetEntry) {
+    navigate({
+      to: "/dashboard/workspace/$workspaceId/project/$projectId/task/$taskId",
+      params: {
+        workspaceId,
+        projectId: entry.projectId,
+        taskId: entry.taskId,
+      },
+    });
   }
 
   return (
@@ -497,9 +521,11 @@ function EmployeeDetailView({
                   </div>
                   <div className="divide-y divide-border">
                     {entries.map((entry) => (
-                      <div
+                      <button
                         key={entry.id}
-                        className="flex items-start gap-4 px-4 py-3"
+                        type="button"
+                        onClick={() => handleTaskClick(entry)}
+                        className="w-full flex items-start gap-4 px-4 py-3 hover:bg-muted/30 transition-colors text-left"
                       >
                         <span className="text-sm font-semibold text-primary w-12 shrink-0 tabular-nums">
                           {formatDuration(entry.duration)}
@@ -523,7 +549,7 @@ function EmployeeDetailView({
                             )}
                           </p>
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 </div>
