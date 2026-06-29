@@ -12,6 +12,6 @@ CREATE TABLE "device_code" (
 );
 --> statement-breakpoint
 ALTER TABLE "device_code" ADD CONSTRAINT "device_code_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
-CREATE UNIQUE INDEX "device_code_device_code_uidx" ON "device_code" USING btree ("device_code");--> statement-breakpoint
-CREATE UNIQUE INDEX "device_code_user_code_uidx" ON "device_code" USING btree ("user_code");--> statement-breakpoint
-CREATE INDEX "device_code_user_id_idx" ON "device_code" USING btree ("user_id");
+CREATE UNIQUE INDEX IF NOT EXISTS "device_code_device_code_uidx" ON "device_code" USING btree ("device_code");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "device_code_user_code_uidx" ON "device_code" USING btree ("user_code");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "device_code_user_id_idx" ON "device_code" USING btree ("user_id");

@@ -12,4 +12,4 @@ CREATE TABLE "sprint" (
 --> statement-breakpoint
 ALTER TABLE "project" ADD COLUMN "sprint_seq" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "sprint" ADD CONSTRAINT "sprint_project_id_project_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."project"("id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
-CREATE INDEX "sprint_projectId_idx" ON "sprint" USING btree ("project_id");
+CREATE INDEX IF NOT EXISTS "sprint_projectId_idx" ON "sprint" USING btree ("project_id");
