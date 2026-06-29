@@ -1,24 +1,29 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
   ChevronDown,
-  FolderGit,
-  Github,
-  MessageCircle,
-  Radio,
-  Send,
+  // Temporarily hidden integration icons (GitHub, Gitea, Discord, Generic
+  // Webhook, Telegram). Keep imports commented so the sections above can be
+  // re-enabled later.
+  // FolderGit,
+  // Github,
+  // MessageCircle,
+  // Radio,
+  // Send,
   SquareKanban,
   Webhook,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import PageTitle from "@/components/page-title";
-import { DiscordIntegrationSettings } from "@/components/project/discord-integration-settings";
-import { GenericWebhookIntegrationSettings } from "@/components/project/generic-webhook-integration-settings";
-import { GiteaIntegrationSettings } from "@/components/project/gitea-integration-settings";
-import { GitHubIntegrationSettings } from "@/components/project/github-integration-settings";
+// Temporarily hidden integration settings components. Keep imports commented
+// so the corresponding sections can be re-enabled later.
+// import { DiscordIntegrationSettings } from "@/components/project/discord-integration-settings";
+// import { GenericWebhookIntegrationSettings } from "@/components/project/generic-webhook-integration-settings";
+// import { GiteaIntegrationSettings } from "@/components/project/gitea-integration-settings";
+// import { GitHubIntegrationSettings } from "@/components/project/github-integration-settings";
 import { JiraIntegrationSettings } from "@/components/project/jira-integration-settings";
 import { SlackIntegrationSettings } from "@/components/project/slack-integration-settings";
-import { TelegramIntegrationSettings } from "@/components/project/telegram-integration-settings";
+// import { TelegramIntegrationSettings } from "@/components/project/telegram-integration-settings";
 import {
   Collapsible,
   CollapsibleContent,
@@ -49,6 +54,8 @@ function RouteComponent() {
         </div>
 
         <div className="space-y-6">
+          {/* Temporarily hidden: only Jira and Slack integrations are exposed.
+              Keep the code here so these sections can be re-enabled later.
           <IntegrationSection
             icon={<Github className="size-4" />}
             subtitle={t("settings:projectIntegrations.githubSectionSubtitle")}
@@ -82,6 +89,7 @@ function RouteComponent() {
           >
             <GenericWebhookIntegrationSettings projectId={projectId} />
           </IntegrationSection>
+          */}
 
           <IntegrationSection
             icon={<Webhook className="size-4" />}
@@ -91,6 +99,7 @@ function RouteComponent() {
             <SlackIntegrationSettings projectId={projectId} />
           </IntegrationSection>
 
+          {/* Temporarily hidden: Telegram integration.
           <IntegrationSection
             icon={<Send className="size-4" />}
             subtitle={t("settings:projectIntegrations.telegramSectionSubtitle")}
@@ -98,6 +107,7 @@ function RouteComponent() {
           >
             <TelegramIntegrationSettings projectId={projectId} />
           </IntegrationSection>
+          */}
 
           <IntegrationSection
             icon={<SquareKanban className="size-4" />}
