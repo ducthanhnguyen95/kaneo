@@ -30,6 +30,6 @@ ALTER TABLE "label"
   ADD CONSTRAINT "label_task_name_unique"
   UNIQUE ("task_id", "name");
 
-CREATE UNIQUE INDEX "label_workspace_name_unique"
+CREATE UNIQUE INDEX IF NOT EXISTS "label_workspace_name_unique"
   ON "label" ("workspace_id", "name")
   WHERE "task_id" IS NULL;

@@ -1,7 +1,7 @@
-import { eq, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { projectTable } from "../../database/schema";
+import { columnTable, projectTable } from "../../database/schema";
 
 type EpicTreeNode = {
   id: string;
@@ -29,6 +29,26 @@ async function getEpics(projectId: string) {
   if (!project) {
     throw new HTTPException(404, { message: "Project not found" });
   }
+
+  // Column metadata drives status display (name/color/icon) and progress:
+  // a task counts as "completed" when its status maps to a column flagged as
+  // final, instead of hardcoding the legacy "done" slug.
+  const columns = await db
+    .select({
+      slug: columnTable.slug,
+      name: columnTable.name,
+      icon: columnTable.icon,
+      color: columnTable.color,
+      isFinal: columnTable.isFinal,
+      position: columnTable.position,
+    })
+    .from(columnTable)
+    .where(eq(columnTable.projectId, projectId))
+    .orderBy(asc(columnTable.position));
+
+  const finalSlugs = new Set(
+    columns.filter((c) => c.isFinal).map((c) => c.slug),
+  );
 
   // Fetch entire hierarchy: epics, stories, tasks under those stories
   const { rows } = await db.execute(sql`
@@ -109,7 +129,7 @@ async function getEpics(projectId: string) {
     total: number;
   } {
     if (node.children.length === 0) {
-      const isDone = node.status === "done";
+      const isDone = finalSlugs.has(node.status);
       const isTaskLevel = node.type === "task" || node.type === "subtask";
       if (isTaskLevel) {
         node.progress = { completed: isDone ? 1 : 0, total: 1 };
@@ -134,7 +154,7 @@ async function getEpics(projectId: string) {
     calcProgress(root);
   }
 
-  return { data: roots };
+  return { data: roots, columns };
 }
 
 export default getEpics;
