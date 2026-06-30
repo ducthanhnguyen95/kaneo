@@ -18,7 +18,12 @@ function useCreateTask() {
       priority,
       type,
       parentId,
-    }: CreateTaskRequest & { type?: string; parentId?: string | null }) =>
+      sprintId,
+    }: CreateTaskRequest & {
+      type?: string;
+      parentId?: string | null;
+      sprintId?: string | null;
+    }) =>
       createTask(
         title,
         description,
@@ -30,6 +35,7 @@ function useCreateTask() {
         priority,
         type,
         parentId,
+        sprintId,
       ),
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({

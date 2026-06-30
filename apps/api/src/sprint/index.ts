@@ -30,10 +30,20 @@ const sprint = new Hono<{
       },
     }),
     validator("param", v.object({ projectId: v.string() })),
+    validator(
+      "query",
+      v.optional(
+        v.object({
+          status: v.optional(v.string()),
+        }),
+      ),
+    ),
     workspaceAccess.fromProject("projectId"),
     async (c) => {
       const { projectId } = c.req.valid("param");
-      const sprints = await getSprintsCtrl(projectId);
+      const { status } = c.req.valid("query") || {};
+      const statuses = status ? status.split(",") : undefined;
+      const sprints = await getSprintsCtrl(projectId, statuses);
       return c.json(sprints);
     },
   )

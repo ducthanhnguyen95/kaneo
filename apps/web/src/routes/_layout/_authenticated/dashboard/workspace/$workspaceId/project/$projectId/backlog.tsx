@@ -64,6 +64,7 @@ function RouteComponent() {
   const { data } = useGetTasks(projectId);
   const { project, setProject } = useProjectStore();
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
+  const [defaultSprintId, setDefaultSprintId] = useState<string | null>(null);
   const { mutate: updateTask } = useUpdateTask();
 
   const { data: sprints = [] } = useGetSprints(projectId);
@@ -723,7 +724,10 @@ function RouteComponent() {
               project={sortedProject}
               sprints={sprintList}
               onEditSprint={setEditingSprint}
-              onCreateSprintIssue={() => setIsTaskModalOpen(true)}
+              onCreateSprintIssue={(sprint) => {
+                setDefaultSprintId(sprint.id);
+                setIsTaskModalOpen(true);
+              }}
               disableDragDrop={sort.field !== "position"}
             />
           ) : (
@@ -742,8 +746,12 @@ function RouteComponent() {
         <CreateTaskModal
           open={isTaskModalOpen}
           projectId={projectId}
-          onClose={() => setIsTaskModalOpen(false)}
+          onClose={() => {
+            setIsTaskModalOpen(false);
+            setDefaultSprintId(null);
+          }}
           status="planned"
+          defaultSprintId={defaultSprintId}
         />
 
         <SprintEditDialog

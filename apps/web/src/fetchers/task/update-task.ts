@@ -16,6 +16,7 @@ async function updateTask(taskId: string, task: Task) {
       projectId: task.projectId,
       type: task.type,
       parentId: task.parentId ?? null,
+      sprintId: task.sprintId ?? null,
     },
   });
 

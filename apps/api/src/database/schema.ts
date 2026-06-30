@@ -373,6 +373,10 @@ export const taskTable = pgTable(
       onDelete: "set null",
       onUpdate: "cascade",
     }),
+    sprintId: text("sprint_id").references(() => sprintTable.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
     estimatedTime: integer("estimated_time"),
     progress: integer("progress").default(0),
     isDeleted: boolean("is_deleted").notNull().default(false),

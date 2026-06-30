@@ -31,6 +31,7 @@ async function createTask({
   type = "task",
   parentId,
   labelIds,
+  sprintId,
 }: {
   projectId: string;
   currentUserId: string;
@@ -44,6 +45,7 @@ async function createTask({
   type?: string;
   parentId?: string | null;
   labelIds?: string[];
+  sprintId?: string | null;
 }) {
   const resolvedStatus = status || "to-do";
   const resolvedPriority = priority || "no-priority";
@@ -104,6 +106,7 @@ async function createTask({
           priority: resolvedPriority,
           type: resolvedType,
           parentId: parentId || null,
+          sprintId: sprintId || null,
           number: nextTaskNumber + 1,
           position: nextPosition,
         })

@@ -162,6 +162,7 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
     projectId: taskTable.projectId,
     type: taskTable.type,
     parentId: taskTable.parentId,
+    sprintId: taskTable.sprintId,
   };
 
   const query = db

@@ -9,6 +9,7 @@ import {
   GitBranch,
   Network,
   Plus,
+  RefreshCw,
   X,
 } from "lucide-react";
 import { useEffect } from "react";
@@ -34,6 +35,7 @@ import useGetGithubIntegration from "@/hooks/queries/github-integration/use-get-
 import useGetLabelsByTask from "@/hooks/queries/label/use-get-labels-by-task";
 import useGetProject from "@/hooks/queries/project/use-get-project";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
+import { useGetSprints } from "@/hooks/queries/sprint/use-get-sprints";
 import useGetTask from "@/hooks/queries/task/use-get-task";
 import { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
 import { authClient } from "@/lib/auth-client";
@@ -50,6 +52,7 @@ import TaskLabelsPopover from "./task-labels-popover";
 import TaskMovePopover from "./task-move-popover";
 import TaskParentPopover from "./task-parent-popover";
 import TaskPriorityPopover from "./task-priority-popover";
+import TaskSprintPopover from "./task-sprint-popover";
 import TaskStartDatePopover from "./task-start-date-popover";
 import TaskStatusPopover from "./task-status-popover";
 import TaskTypeBadge from "./task-type-badge";
@@ -130,6 +133,14 @@ export default function TaskPropertiesSidebar({
   const { data: githubIntegration } = useGetGithubIntegration(projectId);
   const { data: giteaIntegration } = useGetGiteaIntegration(projectId);
   const { data: workspaceProjects = [] } = useGetProjects({ workspaceId });
+  const { data: sprints = [] } = useGetSprints(projectId);
+  const activeSprint = sprints.find((s) => s.id === task?.sprintId);
+  const rawSprintName = task?.sprintName || activeSprint?.name;
+  const sprintName = rawSprintName
+    ? rawSprintName.length > 15
+      ? `${rawSprintName.slice(0, 15)}...`
+      : rawSprintName
+    : t("tasks:sprint.noSprint", { defaultValue: "No sprint" });
   const canMoveTask =
     Boolean(task) && workspaceProjects.some((p) => p.id !== task?.projectId);
   const statusColumn = columns.find(
@@ -340,6 +351,22 @@ export default function TaskPropertiesSidebar({
                     {task.reporter?.name || "Unassigned"} (Reporter)
                   </span>
                 </div>
+              )}
+              {task && (
+                <TaskSprintPopover task={task}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="justify-start h-7 px-1.5 gap-1.5"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-muted-foreground" />
+                    <span
+                      className={`text-xs font-semibold ${task.sprintId ? "" : "text-muted-foreground"}`}
+                    >
+                      {sprintName}
+                    </span>
+                  </Button>
+                </TaskSprintPopover>
               )}
               {task && (
                 <TaskStartDatePopover task={task}>
@@ -571,6 +598,22 @@ export default function TaskPropertiesSidebar({
                       {task.reporter?.name || "Unassigned"} (Reporter)
                     </span>
                   </div>
+                )}
+                {task && (
+                  <TaskSprintPopover task={task}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="justify-start h-7 px-1.5 gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-muted-foreground" />
+                      <span
+                        className={`text-xs font-semibold ${task.sprintId ? "" : "text-muted-foreground"}`}
+                      >
+                        {sprintName}
+                      </span>
+                    </Button>
+                  </TaskSprintPopover>
                 )}
                 {task && (
                   <TaskStartDatePopover task={task}>
@@ -805,6 +848,22 @@ export default function TaskPropertiesSidebar({
                       {task.reporter?.name || "Unassigned"} (Reporter)
                     </span>
                   </div>
+                )}
+                {task && (
+                  <TaskSprintPopover task={task}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="justify-start h-7 px-1.5 gap-1.5 w-full"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-muted-foreground" />
+                      <span
+                        className={`text-xs font-semibold ${task.sprintId ? "" : "text-muted-foreground"}`}
+                      >
+                        {sprintName}
+                      </span>
+                    </Button>
+                  </TaskSprintPopover>
                 )}
                 {task && (
                   <TaskStartDatePopover task={task}>
