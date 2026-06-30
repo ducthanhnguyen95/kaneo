@@ -2,11 +2,19 @@ import type { PluginContext, TaskStartDateChangedEvent } from "../../types";
 import type { JiraConfig } from "../config";
 import { enqueueOutboxItem } from "../services/outbox";
 
+/**
+ * Format a date as `YYYY-MM-DD` in the Kaneo display timezone so the calendar
+ * day matches the UI. A bare `toISOString()` truncates in UTC and shifts the
+ * date back a day for positive-offset zones. Empty string clears the field.
+ */
 function toJiraDate(date: Date | null): string {
   if (!date) {
     return "";
   }
-  return new Date(date).toISOString().slice(0, 10);
+  // en-CA yields a `YYYY-MM-DD` format; the timezone matches the Kaneo UI.
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(new Date(date));
 }
 
 /**
