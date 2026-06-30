@@ -10,6 +10,7 @@ import {
   completeLookupRequest,
   completeOutboxItem,
   deadLetterOutboxItem,
+  deleteAttachmentLink,
   failLookupRequest,
   getOutboxAttachmentAsset,
   getOutboxItemContext,
@@ -353,6 +354,31 @@ const app = jiraSync
         url,
         filename,
       });
+      if (!ok) {
+        throw new HTTPException(404, {
+          message: "Outbox item not found or not task-scoped",
+        });
+      }
+      return c.json({ success: true });
+    },
+  )
+  .post(
+    "/items/:id/attachment-unlink",
+    describeRoute({
+      operationId: "deleteJiraAttachmentLink",
+      tags: ["Jira Sync"],
+      description:
+        "Remove the recorded Jira attachment link after a Jira-side delete",
+      security: [],
+      responses: {
+        200: { description: "Attachment link removed" },
+        404: { description: "Item not found or not task-scoped" },
+      },
+    }),
+    validator("param", idParamSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const ok = await deleteAttachmentLink(id);
       if (!ok) {
         throw new HTTPException(404, {
           message: "Outbox item not found or not task-scoped",

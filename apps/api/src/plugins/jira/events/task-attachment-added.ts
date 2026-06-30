@@ -7,8 +7,9 @@ import { enqueueOutboxItem } from "../services/outbox";
  * id. The worker streams the file bytes from the API and uploads them to the
  * linked Jira issue (multipart). Gated by `syncFields.attachment` (default on).
  *
- * BR-04: this is add-only. Deleting an attachment in Kaneo never removes it
- * from Jira, so there is no corresponding delete intent.
+ * Removing an attachment is handled separately: a description edit that drops
+ * the asset reference enqueues an `attachment_delete` intent (see
+ * task-description-changed.ts).
  *
  * The dedupe key is per-asset, so each upload is its own intent and a retry of
  * the same item keeps a stable key (idempotency is enforced worker-side via the

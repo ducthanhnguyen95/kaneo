@@ -1,6 +1,7 @@
 import type { HandlerResult } from "../handlers";
 import type {
   AttachmentContext,
+  AttachmentDeleteContext,
   IssueLink,
   JiraSyncConfig,
   OutboxItem,
@@ -13,6 +14,7 @@ export type ResolvedContext = {
   issueLink: IssueLink | null;
   credential: SyncCredential;
   attachment: AttachmentContext | null;
+  attachmentDelete: AttachmentDeleteContext | null;
 };
 
 /**
@@ -122,6 +124,7 @@ export async function resolveSyncContext(
       issueLink: context.issueLink,
       credential: context.credential,
       attachment: context.attachment ?? null,
+      attachmentDelete: context.attachmentDelete ?? null,
     },
   };
 }

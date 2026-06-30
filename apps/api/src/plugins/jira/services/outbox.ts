@@ -5,7 +5,10 @@ import {
   jiraSyncOutboxTable,
   jiraUserCredentialTable,
 } from "../../../database/schema";
-import { JIRA_ISSUE_RESOURCE_TYPE } from "../../../jira/sync-service";
+import {
+  JIRA_ATTACHMENT_RESOURCE_TYPE,
+  JIRA_ISSUE_RESOURCE_TYPE,
+} from "../../../jira/sync-service";
 
 type EnqueueParams = {
   integrationId: string;
@@ -17,7 +20,8 @@ type EnqueueParams = {
     | "update_field"
     | "comment"
     | "assign"
-    | "attachment";
+    | "attachment"
+    | "attachment_delete";
   payload: Record<string, unknown>;
   dedupeKey: string;
 };
@@ -64,6 +68,34 @@ export async function resolveJiraAccountId(
   });
 
   return credential?.jiraAccountId ?? null;
+}
+
+/**
+ * Of the given Kaneo asset ids, return the subset that already have a recorded
+ * Jira attachment link for this task. Used when a description edit removes an
+ * embedded attachment: only assets actually synced to Jira need a delete intent,
+ * so we never enqueue churn for images that were never uploaded.
+ */
+export async function filterSyncedAttachmentAssetIds(
+  taskId: string,
+  integrationId: string,
+  assetIds: string[],
+): Promise<string[]> {
+  if (assetIds.length === 0) {
+    return [];
+  }
+
+  const links = await db.query.externalLinkTable.findMany({
+    where: and(
+      eq(externalLinkTable.taskId, taskId),
+      eq(externalLinkTable.integrationId, integrationId),
+      eq(externalLinkTable.resourceType, JIRA_ATTACHMENT_RESOURCE_TYPE),
+      inArray(externalLinkTable.externalId, assetIds),
+    ),
+    columns: { externalId: true },
+  });
+
+  return links.map((link) => link.externalId);
 }
 
 export async function hasJiraIssueLink(

@@ -209,6 +209,24 @@ export async function addAttachment(
   };
 }
 
+/**
+ * Delete an attachment from Jira (DELETE /attachment/{id}). A successful delete
+ * returns 204 No Content; a 404 means it is already gone. Requires the actor to
+ * have permission to delete the attachment (their own, or "Delete All
+ * Attachments"); otherwise Jira returns 403.
+ */
+export function deleteAttachment(
+  credential: SyncCredential,
+  attachmentId: string,
+): Promise<JiraResponse<unknown>> {
+  return jiraFetch<unknown>(
+    credential.siteUrl,
+    credential,
+    `/rest/api/3/attachment/${encodeURIComponent(attachmentId)}`,
+    { method: "DELETE" },
+  );
+}
+
 export type JiraProjectSearchResult = {
   values?: Array<{ id?: string; key?: string; name?: string }>;
   isLast?: boolean;

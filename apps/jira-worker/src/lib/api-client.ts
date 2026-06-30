@@ -177,6 +177,14 @@ export const kaneoApi = {
     await request("POST", `/jira/sync/items/${id}/attachment-link`, link);
   },
 
+  /**
+   * Remove the recorded Jira attachment link after the worker deleted the
+   * attachment in Jira, so the mapping does not linger once the file is gone.
+   */
+  async deleteAttachmentLink(id: string): Promise<void> {
+    await request("POST", `/jira/sync/items/${id}/attachment-unlink`, {});
+  },
+
   async reportValidation(
     id: string,
     result: CredentialValidationResult,

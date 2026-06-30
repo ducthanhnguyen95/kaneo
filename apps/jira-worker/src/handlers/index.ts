@@ -2,6 +2,7 @@ import type { AlertCode } from "../lib/slack-alert";
 import type { OutboxItem } from "../types";
 import { assignHandler } from "./assign";
 import { attachmentHandler } from "./attachment";
+import { attachmentDeleteHandler } from "./attachment-delete";
 import { commentHandler } from "./comment";
 import { createIssueHandler } from "./create-issue";
 import { transitionHandler } from "./transition";
@@ -18,8 +19,8 @@ import { validateCredential } from "./validate-credential";
  *   classifies the failure for the operator-facing alert catalog.
  *
  * Implemented: create_issue, transition, update_field (title/description/
- * priority/dueDate/startDate/estimate), comment, assign, attachment.
- * link_validate lands in a later epic.
+ * priority/dueDate/startDate/estimate), comment, assign, attachment,
+ * attachment_delete. link_validate lands in a later epic.
  */
 export type HandlerResult =
   | { status: "done" }
@@ -49,6 +50,7 @@ export const handlers: Record<string, OperationHandler> = {
   comment: commentHandler,
   assign: assignHandler,
   attachment: attachmentHandler,
+  attachment_delete: attachmentDeleteHandler,
   link_validate: noop,
 };
 
