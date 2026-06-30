@@ -24,6 +24,7 @@ type SprintBlockProps = {
   issueCount?: number;
   onEdit: (sprint: Sprint) => void;
   onStart?: (sprint: Sprint) => void;
+  onComplete?: (sprint: Sprint) => void;
   onCreateIssue: (sprint: Sprint) => void;
 };
 
@@ -56,6 +57,7 @@ export default function SprintBlock({
   issueCount = 0,
   onEdit,
   onStart,
+  onComplete,
   onCreateIssue,
 }: SprintBlockProps) {
   const { t, i18n } = useTranslation();
@@ -64,40 +66,42 @@ export default function SprintBlock({
   const { setNodeRef, isOver } = useDroppable({
     id: sprint.id,
     data: {
-      type: "sprint",
-      sprint,
+      sprintId: sprint.id,
     },
   });
 
-  const start = formatSprintDate(sprint.startDate, i18n.language);
-  const end = formatSprintDate(sprint.endDate, i18n.language);
-  const dateRange =
-    start && end ? `${start} → ${end}` : start ? start : end ? end : null;
+  const language = i18n.language || "en";
+  const startDateStr = formatSprintDate(sprint.startDate, language);
+  const endDateStr = formatSprintDate(sprint.endDate, language);
+
+  let dateRange = "";
+  if (startDateStr && endDateStr) {
+    dateRange = `${startDateStr} → ${endDateStr}`;
+  } else if (startDateStr) {
+    dateRange = `${startDateStr} → ...`;
+  }
 
   const statusLabel =
     sprint.status === "active"
       ? t("tasks:sprint.status.active")
-      : sprint.status === "completed"
-        ? t("tasks:sprint.status.completed")
-        : t("tasks:sprint.status.planned");
+      : sprint.status === "planned"
+        ? t("tasks:sprint.status.planned")
+        : t("tasks:sprint.status.completed");
 
   return (
     <div
       ref={setNodeRef}
       className={cn(
-        "border rounded-lg bg-card overflow-hidden transition-all duration-200",
-        isOver
-          ? "border-primary bg-accent/35 ring-1 ring-ring"
-          : "border-border",
+        "flex flex-col gap-3 rounded-lg border border-border/80 bg-card p-3 shadow-xs transition-colors",
+        isOver && "bg-accent/40 border-dashed border-primary/50",
       )}
     >
-      <div className="flex flex-col gap-1 px-3 py-2.5">
+      <div className="flex flex-col gap-2.5 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
-            onClick={() => setExpanded((prev) => !prev)}
-            className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
-            aria-label={expanded ? "collapse" : "expand"}
+            onClick={() => setExpanded(!expanded)}
+            className="text-muted-foreground/80 hover:text-foreground shrink-0"
           >
             {expanded ? (
               <ChevronDown className="w-4 h-4" />
@@ -150,6 +154,15 @@ export default function SprintBlock({
                 onClick={() => onStart?.(sprint)}
               >
                 Start sprint
+              </Button>
+            )}
+            {sprint.status === "active" && (
+              <Button
+                variant="default"
+                size="xs"
+                onClick={() => onComplete?.(sprint)}
+              >
+                Complete sprint
               </Button>
             )}
           </div>
