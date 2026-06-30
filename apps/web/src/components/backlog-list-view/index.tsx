@@ -41,6 +41,7 @@ type BacklogListViewProps = {
   project?: ProjectWithTasks;
   sprints: Sprint[];
   onEditSprint: (sprint: Sprint) => void;
+  onStartSprint?: (sprint: Sprint) => void;
   onCreateSprintIssue: (sprint: Sprint) => void;
   disableDragDrop?: boolean;
 };
@@ -49,6 +50,7 @@ function BacklogListView({
   project,
   sprints,
   onEditSprint,
+  onStartSprint,
   onCreateSprintIssue,
   disableDragDrop = false,
 }: BacklogListViewProps) {
@@ -500,6 +502,7 @@ function BacklogListView({
                   tasks={sprintTasks}
                   issueCount={sprintTasks.length}
                   onEdit={onEditSprint}
+                  onStart={onStartSprint}
                   onCreateIssue={onCreateSprintIssue}
                 />
               );

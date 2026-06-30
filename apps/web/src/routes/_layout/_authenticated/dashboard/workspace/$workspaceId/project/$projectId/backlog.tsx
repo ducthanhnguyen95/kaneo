@@ -72,6 +72,18 @@ function RouteComponent() {
   const { mutateAsync: createSprint, isPending: isCreatingSprint } =
     useCreateSprint();
   const [editingSprint, setEditingSprint] = useState<Sprint | null>(null);
+  const [startingSprint, setStartingSprint] = useState<Sprint | null>(null);
+
+  const handleStartSprint = (sprint: Sprint) => {
+    const hasActive = sprintList.some((s) => s.status === "active");
+    if (hasActive) {
+      toast.error(
+        "An active sprint already exists. Please complete it before starting a new one.",
+      );
+      return;
+    }
+    setStartingSprint(sprint);
+  };
 
   const handleCreateSprint = async () => {
     try {
@@ -724,6 +736,7 @@ function RouteComponent() {
               project={sortedProject}
               sprints={sprintList}
               onEditSprint={setEditingSprint}
+              onStartSprint={handleStartSprint}
               onCreateSprintIssue={(sprint) => {
                 setDefaultSprintId(sprint.id);
                 setIsTaskModalOpen(true);
@@ -759,6 +772,15 @@ function RouteComponent() {
           onClose={() => setEditingSprint(null)}
           projectId={projectId}
           sprint={editingSprint}
+          mode="edit"
+        />
+
+        <SprintEditDialog
+          open={startingSprint !== null}
+          onClose={() => setStartingSprint(null)}
+          projectId={projectId}
+          sprint={startingSprint}
+          mode="start"
         />
 
         <TaskDetailsSheet

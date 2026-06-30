@@ -5,6 +5,7 @@ import { sprintSchema } from "../schemas";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import createSprintCtrl from "./controllers/create-sprint";
 import getSprintsCtrl from "./controllers/get-sprints";
+import startSprintCtrl from "./controllers/start-sprint";
 import updateSprintCtrl from "./controllers/update-sprint";
 import { SprintDuration } from "./sprintDuration";
 
@@ -102,6 +103,40 @@ const sprint = new Hono<{
       const { id } = c.req.valid("param");
       const data = c.req.valid("json");
       const updated = await updateSprintCtrl(id, data);
+      return c.json(updated);
+    },
+  )
+  .put(
+    "/:id/start",
+    describeRoute({
+      operationId: "startSprint",
+      tags: ["Sprints"],
+      description: "Activate sprint and update its details",
+      responses: {
+        200: {
+          description: "Sprint started successfully",
+          content: {
+            "application/json": { schema: resolver(sprintSchema) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    validator(
+      "json",
+      v.object({
+        name: v.optional(v.string()),
+        goal: v.optional(v.nullable(v.string())),
+        duration: v.optional(v.enum_(SprintDuration)),
+        startDate: v.optional(v.nullable(v.string())),
+        endDate: v.optional(v.nullable(v.string())),
+      }),
+    ),
+    workspaceAccess.fromSprint("id"),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const data = c.req.valid("json");
+      const updated = await startSprintCtrl(id, data);
       return c.json(updated);
     },
   );

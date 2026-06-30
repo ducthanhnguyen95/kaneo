@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import useStartSprint from "@/hooks/mutations/sprint/use-start-sprint";
 import useUpdateSprint from "@/hooks/mutations/sprint/use-update-sprint";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
@@ -29,6 +30,7 @@ type SprintEditDialogProps = {
   onClose: () => void;
   projectId: string;
   sprint: Sprint | null;
+  mode?: "edit" | "start";
 };
 
 // BR-04 data constraints.
@@ -69,9 +71,14 @@ export default function SprintEditDialog({
   onClose,
   projectId,
   sprint,
+  mode = "edit",
 }: SprintEditDialogProps) {
   const { t } = useTranslation();
-  const { mutateAsync: updateSprint, isPending } = useUpdateSprint(projectId);
+  const { mutateAsync: updateSprint, isPending: isUpdating } =
+    useUpdateSprint(projectId);
+  const { mutateAsync: startSprint, isPending: isStarting } =
+    useStartSprint(projectId);
+  const isPending = isUpdating || isStarting;
 
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
@@ -113,24 +120,41 @@ export default function SprintEditDialog({
     const trimmedName = name.trim();
     // BR-04 / AC-04: block save on empty name, show inline error.
     if (!trimmedName) {
-      setNameError(t("tasks:sprint.errors.nameRequired"));
+      setNameError(
+        t("tasks:sprint.errors.nameRequired") || "Sprint name cannot be empty",
+      );
       return;
     }
     if (startDate && endDate && endDate < startDate) {
-      toast.error(t("tasks:sprint.errors.endBeforeStart"));
+      toast.error(
+        t("tasks:sprint.errors.endBeforeStart") ||
+          "End date must be on or after the start date",
+      );
       return;
     }
 
     try {
-      await updateSprint({
-        id: sprint.id,
-        name: trimmedName,
-        goal: goal.trim() || null,
-        duration: duration,
-        startDate: startDate || null,
-        endDate: endDate || null,
-      });
-      toast.success(t("tasks:sprint.toast.updated"));
+      if (mode === "start") {
+        await startSprint({
+          id: sprint.id,
+          name: trimmedName,
+          goal: goal.trim() || null,
+          duration: duration,
+          startDate: startDate || null,
+          endDate: endDate || null,
+        });
+        toast.success("Sprint started successfully");
+      } else {
+        await updateSprint({
+          id: sprint.id,
+          name: trimmedName,
+          goal: goal.trim() || null,
+          duration: duration,
+          startDate: startDate || null,
+          endDate: endDate || null,
+        });
+        toast.success(t("tasks:sprint.toast.updated"));
+      }
       onClose();
     } catch (error) {
       toast.error(
@@ -145,7 +169,9 @@ export default function SprintEditDialog({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-w-md" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>{t("tasks:sprint.editTitle")}</DialogTitle>
+          <DialogTitle>
+            {mode === "start" ? "Start sprint" : t("tasks:sprint.editTitle")}
+          </DialogTitle>
         </DialogHeader>
 
         <div className="flex flex-col gap-4 px-6 pb-4">
@@ -164,6 +190,9 @@ export default function SprintEditDialog({
                 if (nameError) setNameError(null);
               }}
               autoFocus
+              onFocus={(e) => {
+                e.target.setSelectionRange(0, 0);
+              }}
             />
             {nameError && (
               <p className={cn("text-xs text-destructive")}>{nameError}</p>
@@ -175,6 +204,7 @@ export default function SprintEditDialog({
               {t("tasks:sprint.fields.duration")}
             </Label>
             <Select
+              disabled={sprint?.status === "active"}
               value={duration}
               onValueChange={(value) => {
                 if (value) handleDurationChange(value as Duration);
@@ -214,6 +244,7 @@ export default function SprintEditDialog({
                 id="sprint-start"
                 type="date"
                 value={startDate}
+                disabled={sprint?.status === "active"}
                 onChange={(e) => handleStartDateChange(e.target.value)}
               />
             </div>
@@ -226,7 +257,7 @@ export default function SprintEditDialog({
                 type="date"
                 value={endDate}
                 min={startDate || undefined}
-                disabled={!isCustomDuration}
+                disabled={sprint?.status === "active" || !isCustomDuration}
                 onChange={(e) => setEndDate(e.target.value)}
               />
             </div>
@@ -250,7 +281,7 @@ export default function SprintEditDialog({
             {t("tasks:sprint.actions.cancel")}
           </Button>
           <Button size="sm" onClick={handleSubmit} disabled={isPending}>
-            {t("tasks:sprint.actions.save")}
+            {mode === "start" ? "OK" : t("tasks:sprint.actions.save")}
           </Button>
         </DialogFooter>
       </DialogContent>

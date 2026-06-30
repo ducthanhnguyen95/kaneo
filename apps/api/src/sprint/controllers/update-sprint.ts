@@ -36,6 +36,38 @@ async function updateSprint(
     });
   }
 
+  if (existing.status === "active") {
+    if (data.startDate !== undefined) {
+      const existingTime = existing.startDate
+        ? new Date(existing.startDate).getTime()
+        : null;
+      const inputTime = data.startDate
+        ? new Date(data.startDate).getTime()
+        : null;
+      if (existingTime !== inputTime) {
+        throw new HTTPException(400, {
+          message: "Cannot update start date of an active sprint",
+        });
+      }
+    }
+    if (data.endDate !== undefined) {
+      const existingTime = existing.endDate
+        ? new Date(existing.endDate).getTime()
+        : null;
+      const inputTime = data.endDate ? new Date(data.endDate).getTime() : null;
+      if (existingTime !== inputTime) {
+        throw new HTTPException(400, {
+          message: "Cannot update end date of an active sprint",
+        });
+      }
+    }
+    if (data.duration !== undefined && data.duration !== existing.duration) {
+      throw new HTTPException(400, {
+        message: "Cannot update duration of an active sprint",
+      });
+    }
+  }
+
   const updates: Partial<typeof sprintTable.$inferInsert> = {};
 
   if (data.name !== undefined) {
