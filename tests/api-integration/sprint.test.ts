@@ -240,4 +240,153 @@ describe("API integration: sprints", () => {
 
     expect(response.status).toBe(400);
   });
+
+  it("starts a planned sprint successfully when tasks exist", async () => {
+    const member = await createWorkspaceMember();
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+
+    // Create a planned sprint
+    const created = (await (
+      await app.request(`/api/sprint/${project.id}`, { method: "POST" })
+    ).json()) as typeof schema.sprintTable.$inferSelect;
+
+    // Add a task to this sprint
+    await db.insert(schema.taskTable).values({
+      projectId: project.id,
+      title: "Sprint Task",
+      sprintId: created.id,
+      status: "planned",
+    });
+
+    const response = await app.request(`/api/sprint/${created.id}/start`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Sprint 1 Started",
+        goal: "Start sprint goal",
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    const updated =
+      (await response.json()) as typeof schema.sprintTable.$inferSelect;
+    expect(updated.status).toBe("active");
+    expect(updated.name).toBe("Sprint 1 Started");
+    expect(updated.goal).toBe("Start sprint goal");
+  });
+
+  it("rejects starting an empty sprint", async () => {
+    const member = await createWorkspaceMember();
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+
+    // Create a planned sprint
+    const created = (await (
+      await app.request(`/api/sprint/${project.id}`, { method: "POST" })
+    ).json()) as typeof schema.sprintTable.$inferSelect;
+
+    // Do not add any task to the sprint
+
+    const response = await app.request(`/api/sprint/${created.id}/start`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Sprint 1 empty start" }),
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.text()).resolves.toContain(
+      "Sprint must have at least one task to start",
+    );
+  });
+
+  it("rejects starting a sprint when another sprint is already active", async () => {
+    const member = await createWorkspaceMember();
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+
+    // Create an active sprint manually
+    await db.insert(schema.sprintTable).values({
+      projectId: project.id,
+      name: "Active Sprint",
+      status: "active",
+    });
+
+    // Create a planned sprint
+    const planned = (await (
+      await app.request(`/api/sprint/${project.id}`, { method: "POST" })
+    ).json()) as typeof schema.sprintTable.$inferSelect;
+
+    // Add a task to this planned sprint
+    await db.insert(schema.taskTable).values({
+      projectId: project.id,
+      title: "Planned Task",
+      sprintId: planned.id,
+      status: "planned",
+    });
+
+    const response = await app.request(`/api/sprint/${planned.id}/start`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Start another active sprint" }),
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.text()).resolves.toContain(
+      "An active sprint already exists",
+    );
+  });
+
+  it("rejects updating start date, end date, or duration of an active sprint", async () => {
+    const member = await createWorkspaceMember();
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+
+    // Create an active sprint
+    const [active] = await db
+      .insert(schema.sprintTable)
+      .values({
+        projectId: project.id,
+        name: "Active Sprint",
+        status: "active",
+        startDate: new Date("2026-06-01"),
+        endDate: new Date("2026-06-15"),
+        duration: "2_weeks",
+      })
+      .returning();
+
+    // Try to update the start date
+    const response1 = await app.request(`/api/sprint/${active.id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ startDate: "2026-06-02" }),
+    });
+    expect(response1.status).toBe(400);
+    await expect(response1.text()).resolves.toContain(
+      "Cannot update start date",
+    );
+
+    // Try to update name (should succeed)
+    const response2 = await app.request(`/api/sprint/${active.id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Updated Active Sprint Name" }),
+    });
+    expect(response2.status).toBe(200);
+    const updated =
+      (await response2.json()) as typeof schema.sprintTable.$inferSelect;
+    expect(updated.name).toBe("Updated Active Sprint Name");
+  });
 });

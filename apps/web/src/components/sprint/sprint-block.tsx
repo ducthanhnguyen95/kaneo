@@ -23,6 +23,7 @@ type SprintBlockProps = {
   tasks?: Task[];
   issueCount?: number;
   onEdit: (sprint: Sprint) => void;
+  onStart?: (sprint: Sprint) => void;
   onCreateIssue: (sprint: Sprint) => void;
 };
 
@@ -43,11 +44,18 @@ function formatSprintDate(value: string | null, language: string) {
   });
 }
 
+function truncateText(text: string | null | undefined, maxLength: number) {
+  if (!text) return "";
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, maxLength)}...`;
+}
+
 export default function SprintBlock({
   sprint,
   tasks = [],
   issueCount = 0,
   onEdit,
+  onStart,
   onCreateIssue,
 }: SprintBlockProps) {
   const { t, i18n } = useTranslation();
@@ -102,7 +110,7 @@ export default function SprintBlock({
             className="font-medium text-sm text-foreground truncate"
             title={sprint.name}
           >
-            {sprint.name}
+            {truncateText(sprint.name, 30)}
           </span>
 
           <span
@@ -133,6 +141,17 @@ export default function SprintBlock({
                 <Pencil className="w-3.5 h-3.5" />
               </Button>
             )}
+            {sprint.status === "planned" && (
+              <Button
+                variant="default"
+                size="xs"
+                disabled={issueCount === 0}
+                className="disabled:pointer-events-auto disabled:cursor-not-allowed"
+                onClick={() => onStart?.(sprint)}
+              >
+                Start sprint
+              </Button>
+            )}
           </div>
         </div>
 
@@ -149,7 +168,7 @@ export default function SprintBlock({
                 className="italic truncate flex-1 min-w-0"
                 title={sprint.goal}
               >
-                &quot;{sprint.goal}&quot;
+                &quot;{truncateText(sprint.goal, 30)}&quot;
               </span>
             )}
           </div>
