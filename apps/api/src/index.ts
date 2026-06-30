@@ -801,4 +801,6 @@ export type AppType =
   | typeof oauthApi
   | typeof integrationApi;
 
+export { SprintDuration } from "./sprint/sprintDuration";
+
 export default app;

@@ -1539,8 +1539,8 @@
 			"filter": "Filter",
 			"addFilter": "Add filter...",
 			"sections": {
-				"planned": "Planned",
-				"archived": "Archived"
+				"backlog": "Backlog",
+				"completed": "Completed"
 			},
 			"noTasksInSection": "No {{section}} tasks",
 			"filters": {
@@ -1568,6 +1568,13 @@
 				"endDate": "End date",
 				"goal": "Sprint goal",
 				"goalPlaceholder": "What is the goal of this sprint?"
+			},
+			"durationOptions": {
+				"1_week": "1 week",
+				"2_weeks": "2 weeks",
+				"3_weeks": "3 weeks",
+				"4_weeks": "4 weeks",
+				"custom": "Custom"
 			},
 			"duration": {
 				"weeks_one": "{{count}} week",

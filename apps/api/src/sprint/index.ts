@@ -6,6 +6,7 @@ import { workspaceAccess } from "../utils/workspace-access-middleware";
 import createSprintCtrl from "./controllers/create-sprint";
 import getSprintsCtrl from "./controllers/get-sprints";
 import updateSprintCtrl from "./controllers/update-sprint";
+import { SprintDuration } from "./sprintDuration";
 
 const sprint = new Hono<{
   Variables: {
@@ -81,6 +82,7 @@ const sprint = new Hono<{
       v.object({
         name: v.optional(v.string()),
         goal: v.optional(v.nullable(v.string())),
+        duration: v.optional(v.enum_(SprintDuration)),
         startDate: v.optional(v.nullable(v.string())),
         endDate: v.optional(v.nullable(v.string())),
       }),

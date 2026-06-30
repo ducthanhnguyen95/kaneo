@@ -267,6 +267,7 @@ export const sprintTable = pgTable(
       }),
     name: text("name").notNull(),
     goal: text("goal"),
+    duration: text("duration").notNull().default("custom"),
     status: text("status").notNull().default("planned"),
     startDate: timestamp("start_date", { mode: "date" }),
     endDate: timestamp("end_date", { mode: "date" }),

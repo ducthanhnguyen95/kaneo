@@ -22,11 +22,14 @@ export const projectSchema = v.object({
   archivedAt: v.nullable(v.date()),
 });
 
+import { SprintDuration } from "./sprint/sprintDuration";
+
 export const sprintSchema = v.object({
   id: v.string(),
   projectId: v.string(),
   name: v.string(),
   goal: v.nullable(v.string()),
+  duration: v.enum_(SprintDuration),
   status: v.picklist(["planned", "active", "completed"] as const),
   startDate: v.nullable(v.date()),
   endDate: v.nullable(v.date()),

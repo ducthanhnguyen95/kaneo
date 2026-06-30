@@ -30,18 +30,26 @@ import { cn } from "@/lib/cn";
 import useBacklogBulkSelectionStore from "@/store/backlog-bulk-selection";
 import useProjectStore from "@/store/project";
 import type { ProjectWithTasks } from "@/types/project";
+import type Sprint from "@/types/sprint";
 import type Task from "@/types/task";
 import BacklogBulkToolbar from "../bulk-selection/backlog-bulk-toolbar";
 import CreateTaskModal from "../shared/modals/create-task-modal";
+import SprintBlock from "../sprint/sprint-block";
 import BacklogTaskRow from "./backlog-task-row";
 
 type BacklogListViewProps = {
   project?: ProjectWithTasks;
+  sprints: Sprint[];
+  onEditSprint: (sprint: Sprint) => void;
+  onCreateSprintIssue: (sprint: Sprint) => void;
   disableDragDrop?: boolean;
 };
 
 function BacklogListView({
   project,
+  sprints,
+  onEditSprint,
+  onCreateSprintIssue,
   disableDragDrop = false,
 }: BacklogListViewProps) {
   const { t } = useTranslation();
@@ -60,8 +68,8 @@ function BacklogListView({
   const [expandedSections, setExpandedSections] = useState<
     Record<string, boolean>
   >({
-    planned: true,
-    archived: true,
+    backlog: true,
+    completed: true,
   });
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [activeColumn, setActiveColumn] = useState<string | null>(null);
@@ -69,12 +77,12 @@ function BacklogListView({
   useEffect(() => {
     if (project) {
       const visibleTaskIds: string[] = [];
-      if (expandedSections.planned) {
+      if (expandedSections.backlog) {
         visibleTaskIds.push(
           ...(project.plannedTasks || []).map((task) => task.id),
         );
       }
-      if (expandedSections.archived) {
+      if (expandedSections.completed) {
         visibleTaskIds.push(
           ...(project.archivedTasks || []).map((task) => task.id),
         );
@@ -142,7 +150,7 @@ function BacklogListView({
       return;
     }
 
-    if (over.id === "planned" || over.id === "archived") {
+    if (over.id === "backlog" || over.id === "completed") {
       setOverColumnId(over.id.toString());
       return;
     }
@@ -152,9 +160,9 @@ function BacklogListView({
     const archivedTasks = project?.archivedTasks || [];
 
     if (plannedTasks.some((task) => task.id === taskId)) {
-      setOverColumnId("planned");
+      setOverColumnId("backlog");
     } else if (archivedTasks.some((task) => task.id === taskId)) {
-      setOverColumnId("archived");
+      setOverColumnId("completed");
     } else {
       setOverColumnId(null);
     }
@@ -179,7 +187,11 @@ function BacklogListView({
     if (!activeTask) return;
 
     let targetSection = overId;
-    if (overId !== "planned" && overId !== "archived") {
+    if (overId === "backlog") {
+      targetSection = "planned";
+    } else if (overId === "completed") {
+      targetSection = "archived";
+    } else if (overId !== "planned" && overId !== "archived") {
       if (plannedTasks.some((task) => task.id === overId)) {
         targetSection = "planned";
       } else if (archivedTasks.some((task) => task.id === overId)) {
@@ -407,19 +419,32 @@ function BacklogListView({
       onDragEnd={handleDragEnd}
       modifiers={[snapCenterToCursor]}
     >
-      <div className="w-full h-full overflow-auto bg-muted/20">
-        <div className="divide-y divide-border/50">
+      <div className="w-full h-full overflow-auto bg-muted/20 p-3 md:p-4 flex flex-col gap-4">
+        {sprints.length > 0 && (
+          <div className="flex flex-col gap-3">
+            {sprints.map((sprint) => (
+              <SprintBlock
+                key={sprint.id}
+                sprint={sprint}
+                onEdit={onEditSprint}
+                onCreateIssue={onCreateSprintIssue}
+              />
+            ))}
+          </div>
+        )}
+
+        <div className="divide-y divide-border/50 border border-border/80 rounded-lg bg-card overflow-hidden">
           <BacklogSection
-            sectionId="planned"
-            title={t("tasks:backlog.sections.planned")}
+            sectionId="backlog"
+            title={t("tasks:backlog.sections.backlog")}
             icon={Clock}
             tasks={plannedTasks}
             showAddButton={true}
           />
 
           <BacklogSection
-            sectionId="archived"
-            title={t("tasks:backlog.sections.archived")}
+            sectionId="completed"
+            title={t("tasks:backlog.sections.completed")}
             icon={Archive}
             tasks={archivedTasks}
           />
