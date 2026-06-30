@@ -1,4 +1,4 @@
-import { textToAdf } from "../lib/adf";
+import { stripEmbeddedMedia, textToAdf } from "../lib/adf";
 import { updateIssueFields } from "../lib/jira-client";
 import { noIssueLinkResult, resolveSyncContext } from "../lib/resolve-context";
 import { isTransientStatus } from "../lib/retry";
@@ -53,7 +53,13 @@ function buildFields(
     case "title":
       return { kind: "fields", fields: { summary: value } };
     case "description":
-      return { kind: "fields", fields: { description: textToAdf(value) } };
+      // Drop inline media (images / attachment cards) — those files sync to Jira
+      // as real attachments, so keeping the raw markup would duplicate them as a
+      // stray link in the description.
+      return {
+        kind: "fields",
+        fields: { description: textToAdf(stripEmbeddedMedia(value)) },
+      };
     case "priority": {
       const mapped = config.priorityMapping?.[value]?.trim();
       const name = mapped || slugToName(value);
