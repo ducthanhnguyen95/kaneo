@@ -1,3 +1,4 @@
+import { SprintDuration } from "@kaneo/libs";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -35,18 +36,32 @@ const NAME_MAX_LENGTH = 255;
 const GOAL_MAX_LENGTH = 500;
 
 // BR-05 fixed-duration presets (in weeks) plus a free-form "custom" option.
-type Duration = "1" | "2" | "3" | "4" | "custom";
+type Duration = SprintDuration;
 
 function toDateInput(value: string | null | undefined) {
   if (!value) return "";
   return value.slice(0, 10);
 }
 
-// BR-05: End Date = Start Date + (weeks * 7).
 function addWeeks(startDate: string, weeks: number) {
   const date = new Date(`${startDate}T00:00:00`);
   date.setDate(date.getDate() + weeks * 7);
   return date.toISOString().split("T")[0];
+}
+
+function getWeeksFromDuration(duration: Duration): number {
+  switch (duration) {
+    case SprintDuration.ONE_WEEK:
+      return 1;
+    case SprintDuration.TWO_WEEKS:
+      return 2;
+    case SprintDuration.THREE_WEEKS:
+      return 3;
+    case SprintDuration.FOUR_WEEKS:
+      return 4;
+    default:
+      return 0;
+  }
 }
 
 export default function SprintEditDialog({
@@ -60,7 +75,7 @@ export default function SprintEditDialog({
 
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
-  const [duration, setDuration] = useState<Duration>("custom");
+  const [duration, setDuration] = useState<Duration>(SprintDuration.CUSTOM);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
@@ -71,24 +86,24 @@ export default function SprintEditDialog({
     setGoal(sprint.goal ?? "");
     setStartDate(toDateInput(sprint.startDate));
     setEndDate(toDateInput(sprint.endDate));
-    // UI Rules 6.1: Duration defaults to "Custom".
-    setDuration("custom");
+    // Set duration from sprint, defaulting to custom
+    setDuration((sprint.duration as Duration) || SprintDuration.CUSTOM);
     setNameError(null);
   }, [open, sprint]);
 
-  const isCustomDuration = duration === "custom";
+  const isCustomDuration = duration === SprintDuration.CUSTOM;
 
   const handleDurationChange = (next: Duration) => {
     setDuration(next);
-    if (next !== "custom" && startDate) {
-      setEndDate(addWeeks(startDate, Number(next)));
+    if (next !== SprintDuration.CUSTOM && startDate) {
+      setEndDate(addWeeks(startDate, getWeeksFromDuration(next)));
     }
   };
 
   const handleStartDateChange = (value: string) => {
     setStartDate(value);
     if (!isCustomDuration && value) {
-      setEndDate(addWeeks(value, Number(duration)));
+      setEndDate(addWeeks(value, getWeeksFromDuration(duration)));
     }
   };
 
@@ -111,6 +126,7 @@ export default function SprintEditDialog({
         id: sprint.id,
         name: trimmedName,
         goal: goal.trim() || null,
+        duration: duration,
         startDate: startDate || null,
         endDate: endDate || null,
       });
@@ -165,23 +181,25 @@ export default function SprintEditDialog({
               }}
             >
               <SelectTrigger id="sprint-duration">
-                <SelectValue />
+                <SelectValue>
+                  {t(`tasks:sprint.durationOptions.${duration}`)}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="1">
-                  {t("tasks:sprint.duration.weeks", { count: 1 })}
+                <SelectItem value={SprintDuration.ONE_WEEK}>
+                  {t("tasks:sprint.durationOptions.1_week")}
                 </SelectItem>
-                <SelectItem value="2">
-                  {t("tasks:sprint.duration.weeks", { count: 2 })}
+                <SelectItem value={SprintDuration.TWO_WEEKS}>
+                  {t("tasks:sprint.durationOptions.2_weeks")}
                 </SelectItem>
-                <SelectItem value="3">
-                  {t("tasks:sprint.duration.weeks", { count: 3 })}
+                <SelectItem value={SprintDuration.THREE_WEEKS}>
+                  {t("tasks:sprint.durationOptions.3_weeks")}
                 </SelectItem>
-                <SelectItem value="4">
-                  {t("tasks:sprint.duration.weeks", { count: 4 })}
+                <SelectItem value={SprintDuration.FOUR_WEEKS}>
+                  {t("tasks:sprint.durationOptions.4_weeks")}
                 </SelectItem>
-                <SelectItem value="custom">
-                  {t("tasks:sprint.duration.custom")}
+                <SelectItem value={SprintDuration.CUSTOM}>
+                  {t("tasks:sprint.durationOptions.custom")}
                 </SelectItem>
               </SelectContent>
             </Select>

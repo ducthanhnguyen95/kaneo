@@ -30,18 +30,26 @@ import { cn } from "@/lib/cn";
 import useBacklogBulkSelectionStore from "@/store/backlog-bulk-selection";
 import useProjectStore from "@/store/project";
 import type { ProjectWithTasks } from "@/types/project";
+import type Sprint from "@/types/sprint";
 import type Task from "@/types/task";
 import BacklogBulkToolbar from "../bulk-selection/backlog-bulk-toolbar";
 import CreateTaskModal from "../shared/modals/create-task-modal";
+import SprintBlock from "../sprint/sprint-block";
 import BacklogTaskRow from "./backlog-task-row";
 
 type BacklogListViewProps = {
   project?: ProjectWithTasks;
+  sprints: Sprint[];
+  onEditSprint: (sprint: Sprint) => void;
+  onCreateSprintIssue: (sprint: Sprint) => void;
   disableDragDrop?: boolean;
 };
 
 function BacklogListView({
   project,
+  sprints,
+  onEditSprint,
+  onCreateSprintIssue,
   disableDragDrop = false,
 }: BacklogListViewProps) {
   const { t } = useTranslation();
@@ -407,8 +415,21 @@ function BacklogListView({
       onDragEnd={handleDragEnd}
       modifiers={[snapCenterToCursor]}
     >
-      <div className="w-full h-full overflow-auto bg-muted/20">
-        <div className="divide-y divide-border/50">
+      <div className="w-full h-full overflow-auto bg-muted/20 p-3 md:p-4 flex flex-col gap-4">
+        {sprints.length > 0 && (
+          <div className="flex flex-col gap-3">
+            {sprints.map((sprint) => (
+              <SprintBlock
+                key={sprint.id}
+                sprint={sprint}
+                onEdit={onEditSprint}
+                onCreateIssue={onCreateSprintIssue}
+              />
+            ))}
+          </div>
+        )}
+
+        <div className="divide-y divide-border/50 border border-border/80 rounded-lg bg-card overflow-hidden">
           <BacklogSection
             sectionId="planned"
             title={t("tasks:backlog.sections.planned")}

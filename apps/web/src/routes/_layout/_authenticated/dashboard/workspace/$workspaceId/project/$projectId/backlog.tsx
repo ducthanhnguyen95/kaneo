@@ -9,7 +9,6 @@ import ProjectLayout from "@/components/common/project-layout";
 import SortControl from "@/components/common/sort-control";
 import PageTitle from "@/components/page-title";
 import CreateTaskModal from "@/components/shared/modals/create-task-modal";
-import SprintBlock from "@/components/sprint/sprint-block";
 import SprintEditDialog from "@/components/sprint/sprint-edit-dialog";
 import TaskDetailsSheet from "@/components/task/task-details-sheet";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -718,23 +717,13 @@ function RouteComponent() {
           </div>
         </div>
 
-        {sprintList.length > 0 && (
-          <div className="shrink-0 max-h-[40%] overflow-y-auto border-b border-border/80 bg-card px-3 py-3 md:px-4 flex flex-col gap-2">
-            {sprintList.map((sprint) => (
-              <SprintBlock
-                key={sprint.id}
-                sprint={sprint}
-                onEdit={setEditingSprint}
-                onCreateIssue={() => setIsTaskModalOpen(true)}
-              />
-            ))}
-          </div>
-        )}
-
         <div className="flex-1 overflow-hidden bg-card h-full">
           {sortedProject ? (
             <BacklogListView
               project={sortedProject}
+              sprints={sprintList}
+              onEditSprint={setEditingSprint}
+              onCreateSprintIssue={() => setIsTaskModalOpen(true)}
               disableDragDrop={sort.field !== "position"}
             />
           ) : (

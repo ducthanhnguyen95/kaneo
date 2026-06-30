@@ -4,6 +4,8 @@ import db from "../../database";
 import { sprintTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 
+import type { SprintDuration } from "../sprintDuration";
+
 // BR-04 data constraints for the Edit Sprint modal.
 const NAME_MAX_LENGTH = 255;
 const GOAL_MAX_LENGTH = 500;
@@ -13,6 +15,7 @@ async function updateSprint(
   data: {
     name?: string;
     goal?: string | null;
+    duration?: SprintDuration;
     startDate?: string | null;
     endDate?: string | null;
   },
@@ -59,6 +62,10 @@ async function updateSprint(
       });
     }
     updates.goal = trimmedGoal;
+  }
+
+  if (data.duration !== undefined) {
+    updates.duration = data.duration;
   }
 
   if (data.startDate !== undefined) {
