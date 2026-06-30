@@ -9,6 +9,7 @@ import ProjectLayout from "@/components/common/project-layout";
 import SortControl from "@/components/common/sort-control";
 import PageTitle from "@/components/page-title";
 import CreateTaskModal from "@/components/shared/modals/create-task-modal";
+import SprintCompleteDialog from "@/components/sprint/sprint-complete-dialog";
 import SprintEditDialog from "@/components/sprint/sprint-edit-dialog";
 import TaskDetailsSheet from "@/components/task/task-details-sheet";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -25,6 +26,7 @@ import {
 } from "@/components/ui/menu";
 import labelColors from "@/constants/label-colors";
 import { shortcuts } from "@/constants/shortcuts";
+import useCompleteSprint from "@/hooks/mutations/sprint/use-complete-sprint";
 import useCreateSprint from "@/hooks/mutations/sprint/use-create-sprint";
 import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
 import useGetLabelsByWorkspace from "@/hooks/queries/label/use-get-labels-by-workspace";
@@ -73,6 +75,11 @@ function RouteComponent() {
     useCreateSprint();
   const [editingSprint, setEditingSprint] = useState<Sprint | null>(null);
   const [startingSprint, setStartingSprint] = useState<Sprint | null>(null);
+  const { mutateAsync: completeSprint } = useCompleteSprint(projectId);
+  const [completingSprint, setCompletingSprint] = useState<Sprint | null>(null);
+  const [incompleteTasksForComplete, setIncompleteTasksForComplete] = useState<
+    Task[]
+  >([]);
 
   const handleStartSprint = (sprint: Sprint) => {
     const hasActive = sprintList.some((s) => s.status === "active");
@@ -83,6 +90,39 @@ function RouteComponent() {
       return;
     }
     setStartingSprint(sprint);
+  };
+
+  const handleCompleteSprint = async (sprint: Sprint) => {
+    const columnTasks = (project?.columns || []).flatMap(
+      (col) => col.tasks || [],
+    );
+    const allTasks = [
+      ...(project?.plannedTasks || []),
+      ...(project?.archivedTasks || []),
+      ...columnTasks,
+    ];
+
+    const finalSlugsSet = new Set(
+      (project?.columns || []).filter((c) => c.isFinal).map((c) => c.slug),
+    );
+
+    const incomplete = allTasks.filter(
+      (task) => task.sprintId === sprint.id && !finalSlugsSet.has(task.status),
+    );
+
+    if (incomplete.length === 0) {
+      try {
+        await completeSprint({ id: sprint.id, destinationSprintId: null });
+        toast.success("Sprint completed successfully");
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "Failed to complete sprint",
+        );
+      }
+    } else {
+      setIncompleteTasksForComplete(incomplete);
+      setCompletingSprint(sprint);
+    }
   };
 
   const handleCreateSprint = async () => {
@@ -737,6 +777,7 @@ function RouteComponent() {
               sprints={sprintList}
               onEditSprint={setEditingSprint}
               onStartSprint={handleStartSprint}
+              onCompleteSprint={handleCompleteSprint}
               onCreateSprintIssue={(sprint) => {
                 setDefaultSprintId(sprint.id);
                 setIsTaskModalOpen(true);
@@ -781,6 +822,20 @@ function RouteComponent() {
           projectId={projectId}
           sprint={startingSprint}
           mode="start"
+        />
+
+        <SprintCompleteDialog
+          open={completingSprint !== null}
+          onClose={() => {
+            setCompletingSprint(null);
+            setIncompleteTasksForComplete([]);
+          }}
+          projectId={projectId}
+          workspaceId={workspaceId}
+          sprint={completingSprint}
+          incompleteTasks={incompleteTasksForComplete}
+          allSprints={sprintList}
+          projectSlug={project?.slug}
         />
 
         <TaskDetailsSheet

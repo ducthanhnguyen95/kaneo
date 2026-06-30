@@ -3,6 +3,7 @@ import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import { sprintSchema } from "../schemas";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import completeSprintCtrl from "./controllers/complete-sprint";
 import createSprintCtrl from "./controllers/create-sprint";
 import getSprintsCtrl from "./controllers/get-sprints";
 import startSprintCtrl from "./controllers/start-sprint";
@@ -137,6 +138,36 @@ const sprint = new Hono<{
       const { id } = c.req.valid("param");
       const data = c.req.valid("json");
       const updated = await startSprintCtrl(id, data);
+      return c.json(updated);
+    },
+  )
+  .put(
+    "/:id/complete",
+    describeRoute({
+      operationId: "completeSprint",
+      tags: ["Sprints"],
+      description: "Complete sprint and move incomplete tasks",
+      responses: {
+        200: {
+          description: "Sprint completed successfully",
+          content: {
+            "application/json": { schema: resolver(sprintSchema) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    validator(
+      "json",
+      v.object({
+        destinationSprintId: v.optional(v.nullable(v.string())),
+      }),
+    ),
+    workspaceAccess.fromSprint("id"),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const data = c.req.valid("json");
+      const updated = await completeSprintCtrl(id, data);
       return c.json(updated);
     },
   );

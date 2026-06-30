@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
@@ -388,5 +388,201 @@ describe("API integration: sprints", () => {
     const updated =
       (await response2.json()) as typeof schema.sprintTable.$inferSelect;
     expect(updated.name).toBe("Updated Active Sprint Name");
+  });
+
+  describe("complete sprint", () => {
+    it("completes a sprint immediately if all tasks are in final columns", async () => {
+      const member = await createWorkspaceMember();
+      const { project } = await createProjectFixture({
+        workspaceId: member.workspace.id,
+      });
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+
+      // Create an active sprint
+      const [sprint] = await db
+        .insert(schema.sprintTable)
+        .values({
+          projectId: project.id,
+          name: "Active Sprint",
+          status: "active",
+        })
+        .returning();
+
+      // Create a done task (in 'done' column having isFinal: true)
+      const [doneCol] = await db
+        .select()
+        .from(schema.columnTable)
+        .where(
+          and(
+            eq(schema.columnTable.projectId, project.id),
+            eq(schema.columnTable.isFinal, true),
+          ),
+        );
+
+      await db.insert(schema.taskTable).values({
+        projectId: project.id,
+        title: "Done Task",
+        sprintId: sprint.id,
+        status: doneCol.slug,
+        columnId: doneCol.id,
+      });
+
+      const response = await app.request(`/api/sprint/${sprint.id}/complete`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+
+      expect(response.status).toBe(200);
+      const updated =
+        (await response.json()) as typeof schema.sprintTable.$inferSelect;
+      expect(updated.status).toBe("completed");
+    });
+
+    it("completes a sprint and moves incomplete tasks to backlog while preserving status/column", async () => {
+      const member = await createWorkspaceMember();
+      const { project } = await createProjectFixture({
+        workspaceId: member.workspace.id,
+      });
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+
+      const [sprint] = await db
+        .insert(schema.sprintTable)
+        .values({
+          projectId: project.id,
+          name: "Active Sprint",
+          status: "active",
+        })
+        .returning();
+
+      // Create a task that is not in a final column (e.g. status "in-progress", isFinal: false)
+      const [inProgressCol] = await db
+        .select()
+        .from(schema.columnTable)
+        .where(
+          and(
+            eq(schema.columnTable.projectId, project.id),
+            eq(schema.columnTable.slug, "in-progress"),
+          ),
+        );
+
+      const [task] = await db
+        .insert(schema.taskTable)
+        .values({
+          projectId: project.id,
+          title: "In Progress Task",
+          sprintId: sprint.id,
+          status: inProgressCol.slug,
+          columnId: inProgressCol.id,
+        })
+        .returning();
+
+      const response = await app.request(`/api/sprint/${sprint.id}/complete`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ destinationSprintId: null }),
+      });
+
+      expect(response.status).toBe(200);
+      const updatedSprint =
+        (await response.json()) as typeof schema.sprintTable.$inferSelect;
+      expect(updatedSprint.status).toBe("completed");
+
+      // Verify task's sprintId is null (moved to backlog) and status/column are preserved (BR-17)
+      const [updatedTask] = await db
+        .select()
+        .from(schema.taskTable)
+        .where(eq(schema.taskTable.id, task.id));
+      expect(updatedTask.sprintId).toBeNull();
+      expect(updatedTask.status).toBe("in-progress");
+      expect(updatedTask.columnId).toBe(inProgressCol.id);
+    });
+
+    it("completes a sprint and moves incomplete tasks to another planned sprint", async () => {
+      const member = await createWorkspaceMember();
+      const { project } = await createProjectFixture({
+        workspaceId: member.workspace.id,
+      });
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+
+      const [sprint] = await db
+        .insert(schema.sprintTable)
+        .values({
+          projectId: project.id,
+          name: "Active Sprint",
+          status: "active",
+        })
+        .returning();
+
+      const [plannedSprint] = await db
+        .insert(schema.sprintTable)
+        .values({
+          projectId: project.id,
+          name: "Planned Sprint",
+          status: "planned",
+        })
+        .returning();
+
+      // Create incomplete task
+      const [task] = await db
+        .insert(schema.taskTable)
+        .values({
+          projectId: project.id,
+          title: "Incomplete Task",
+          sprintId: sprint.id,
+          status: "to-do",
+        })
+        .returning();
+
+      const response = await app.request(`/api/sprint/${sprint.id}/complete`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ destinationSprintId: plannedSprint.id }),
+      });
+
+      expect(response.status).toBe(200);
+      const updatedSprint =
+        (await response.json()) as typeof schema.sprintTable.$inferSelect;
+      expect(updatedSprint.status).toBe("completed");
+
+      // Verify task's sprintId is updated to plannedSprint.id
+      const [updatedTask] = await db
+        .select()
+        .from(schema.taskTable)
+        .where(eq(schema.taskTable.id, task.id));
+      expect(updatedTask.sprintId).toBe(plannedSprint.id);
+    });
+
+    it("rejects completing a non-active sprint", async () => {
+      const member = await createWorkspaceMember();
+      const { project } = await createProjectFixture({
+        workspaceId: member.workspace.id,
+      });
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+
+      const [sprint] = await db
+        .insert(schema.sprintTable)
+        .values({
+          projectId: project.id,
+          name: "Planned Sprint",
+          status: "planned",
+        })
+        .returning();
+
+      const response = await app.request(`/api/sprint/${sprint.id}/complete`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+
+      expect(response.status).toBe(400);
+      await expect(response.text()).resolves.toContain(
+        "Only active sprints can be completed",
+      );
+    });
   });
 });
