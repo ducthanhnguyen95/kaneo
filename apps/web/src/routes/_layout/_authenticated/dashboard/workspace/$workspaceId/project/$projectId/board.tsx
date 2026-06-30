@@ -12,6 +12,7 @@ import TaskDetailsSheet from "@/components/task/task-details-sheet";
 import { Input } from "@/components/ui/input";
 import { shortcuts } from "@/constants/shortcuts";
 import useGetLabelsByWorkspace from "@/hooks/queries/label/use-get-labels-by-workspace";
+import { useGetSprints } from "@/hooks/queries/sprint/use-get-sprints";
 import { useGetTasks } from "@/hooks/queries/task/use-get-tasks";
 import { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
 import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
@@ -95,6 +96,11 @@ function RouteComponent() {
 
   const { data: users } = useGetActiveWorkspaceUsers(workspaceId);
   const { data: workspaceLabels = [] } = useGetLabelsByWorkspace(workspaceId);
+  const { data: sprints = [] } = useGetSprints(projectId);
+  const activeSprint = useMemo(
+    () => sprints.find((s) => s.status === "active"),
+    [sprints],
+  );
 
   const handleCloseTaskSheet = useCallback(() => {
     navigate({
@@ -169,15 +175,26 @@ function RouteComponent() {
   } = useTaskFiltersWithLabelsSupport(project, projectId, boardSearchQuery);
 
   const sortedProject = useMemo(() => {
-    if (!filteredProject || sort.field === "position") return filteredProject;
-    return {
+    if (!filteredProject) return undefined;
+
+    const activeSprintId = activeSprint?.id;
+    const projectWithSprintTasks = {
       ...filteredProject,
       columns: filteredProject.columns.map((column) => ({
+        ...column,
+        tasks: column.tasks.filter((task) => task.sprintId === activeSprintId),
+      })),
+    };
+
+    if (sort.field === "position") return projectWithSprintTasks;
+    return {
+      ...projectWithSprintTasks,
+      columns: projectWithSprintTasks.columns.map((column) => ({
         ...column,
         tasks: sortTasks(column.tasks, sort),
       })),
     };
-  }, [filteredProject, sort]);
+  }, [filteredProject, sort, activeSprint]);
 
   const boardHeaderSearch = isBoardSearchMounted ? (
     <div

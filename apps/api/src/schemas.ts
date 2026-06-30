@@ -57,6 +57,7 @@ export const taskSchema = v.object({
   dueDate: v.optional(v.date()),
   createdAt: v.date(),
   type: v.picklist(VALID_TASK_TYPES),
+  sprintId: v.optional(v.nullable(v.string())),
   reporterId: v.optional(v.nullable(v.string())),
   reporter: v.optional(
     v.nullable(

@@ -23,6 +23,7 @@ async function updateTask(
   currentUserId?: string,
   type?: string,
   parentId?: string | null,
+  sprintId?: string | null,
 ) {
   const existingTask = await db.query.taskTable.findFirst({
     where: eq(taskTable.id, id),
@@ -63,6 +64,7 @@ async function updateTask(
       userId: userId || null,
       ...(type !== undefined ? { type } : {}),
       ...(parentId !== undefined ? { parentId: parentId || null } : {}),
+      ...(sprintId !== undefined ? { sprintId: sprintId || null } : {}),
     })
     .where(eq(taskTable.id, id))
     .returning();

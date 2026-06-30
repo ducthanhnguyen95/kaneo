@@ -21,7 +21,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { produce } from "immer";
 import { Archive, ChevronRight, Clock, Flag, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { priorityColorsTaskCard } from "@/constants/priority-colors";
 import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
@@ -73,6 +73,61 @@ function BacklogListView({
   });
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [activeColumn, setActiveColumn] = useState<string | null>(null);
+
+  const allTasks = useMemo(() => {
+    if (!project) return [];
+    const columnTasks = (project.columns || []).flatMap(
+      (col) => col.tasks || [],
+    );
+    return [
+      ...(project.plannedTasks || []),
+      ...(project.archivedTasks || []),
+      ...columnTasks,
+    ];
+  }, [project]);
+
+  const finalSlugs = useMemo(() => {
+    if (!project) return new Set<string>();
+    return new Set(
+      (project.columns || []).filter((c) => c.isFinal).map((c) => c.slug),
+    );
+  }, [project]);
+
+  const plannedTasks = useMemo(() => {
+    return allTasks.filter(
+      (task) => task.sprintId === null && task.status === "planned",
+    );
+  }, [allTasks]);
+
+  const archivedTasks = useMemo(() => {
+    return allTasks.filter((task) => {
+      const isDone = finalSlugs.has(task.status) || task.status === "archived";
+      if (!isDone) return false;
+      if (!task.sprintId) return true;
+      const sprint = sprints.find((s) => s.id === task.sprintId);
+      return !sprint || sprint.status === "completed";
+    });
+  }, [allTasks, sprints, finalSlugs]);
+
+  const getSprintTasks = (sprintId: string) => {
+    return allTasks
+      .filter(
+        (task) =>
+          task.sprintId === sprintId &&
+          task.type !== "epic" &&
+          task.type !== "subtask",
+      )
+      .sort(
+        (a, b) =>
+          new Date(b.updatedAt || b.createdAt).getTime() -
+          new Date(a.updatedAt || a.createdAt).getTime(),
+      );
+  };
+
+  const activeTask = useMemo(() => {
+    if (!activeId) return undefined;
+    return allTasks.find((task) => task.id === activeId);
+  }, [allTasks, activeId]);
 
   useEffect(() => {
     if (project) {
@@ -178,113 +233,134 @@ function BacklogListView({
     const activeTaskId = active.id.toString();
     const overId = over.id.toString();
 
-    const plannedTasks = project.plannedTasks || [];
-    const archivedTasks = project.archivedTasks || [];
-    const activeTask = [...plannedTasks, ...archivedTasks].find(
-      (task) => task.id === activeTaskId,
-    );
+    if (activeTaskId === overId) return;
 
+    const activeTask = allTasks.find((task) => task.id === activeTaskId);
     if (!activeTask) return;
 
-    let targetSection = overId;
-    if (overId === "backlog") {
-      targetSection = "planned";
-    } else if (overId === "completed") {
-      targetSection = "archived";
-    } else if (overId !== "planned" && overId !== "archived") {
-      if (plannedTasks.some((task) => task.id === overId)) {
-        targetSection = "planned";
-      } else if (archivedTasks.some((task) => task.id === overId)) {
-        targetSection = "archived";
-      } else {
-        return;
+    // Determine target sprintId and status
+    let targetSprintId: string | null = activeTask.sprintId || null;
+    let targetStatus = activeTask.status;
+
+    if (overId === "backlog" || overId === "planned") {
+      targetSprintId = null;
+      targetStatus = "planned";
+    } else if (overId === "completed" || overId === "archived") {
+      targetSprintId = null;
+      targetStatus = "done";
+    } else if (sprints.some((s) => s.id === overId)) {
+      targetSprintId = overId;
+      if (activeTask.status === "planned") {
+        targetStatus = "to-do";
+      }
+    } else {
+      // Over another task
+      const overTask = allTasks.find((t) => t.id === overId);
+      if (overTask) {
+        targetSprintId = overTask.sprintId || null;
+        if (overTask.sprintId) {
+          if (activeTask.status === "planned") {
+            targetStatus = "to-do";
+          }
+        } else {
+          if (overTask.status === "planned") {
+            targetStatus = "planned";
+          } else {
+            targetStatus = "done";
+          }
+        }
       }
     }
 
+    // Optimistic local update
     const updatedProject = produce(project, (draft) => {
-      const sourceSection =
-        activeTask.status === "planned"
-          ? draft.plannedTasks || []
-          : draft.archivedTasks || [];
-
-      const sourceTaskIndex = sourceSection.findIndex(
-        (task) => task.id === activeTaskId,
-      );
-      const task = sourceSection[sourceTaskIndex];
-
-      if (!task) return;
+      let foundTask: Task | undefined;
+      let sourceTaskIndex = -1;
 
       if (activeTask.status === "planned") {
-        draft.plannedTasks =
-          draft.plannedTasks?.filter((t) => t.id !== activeTaskId) || [];
-      } else {
-        draft.archivedTasks =
-          draft.archivedTasks?.filter((t) => t.id !== activeTaskId) || [];
+        sourceTaskIndex =
+          draft.plannedTasks?.findIndex((t) => t.id === activeTaskId) ?? -1;
+        if (sourceTaskIndex !== -1) {
+          foundTask = draft.plannedTasks?.[sourceTaskIndex];
+          draft.plannedTasks?.splice(sourceTaskIndex, 1);
+        }
+      } else if (
+        activeTask.status === "archived" ||
+        activeTask.status === "done"
+      ) {
+        sourceTaskIndex =
+          draft.archivedTasks?.findIndex((t) => t.id === activeTaskId) ?? -1;
+        if (sourceTaskIndex !== -1) {
+          foundTask = draft.archivedTasks?.[sourceTaskIndex];
+          draft.archivedTasks?.splice(sourceTaskIndex, 1);
+        }
+      } else if (draft.columns) {
+        for (const col of draft.columns) {
+          sourceTaskIndex = col.tasks.findIndex((t) => t.id === activeTaskId);
+          if (sourceTaskIndex !== -1) {
+            foundTask = col.tasks[sourceTaskIndex];
+            col.tasks.splice(sourceTaskIndex, 1);
+            break;
+          }
+        }
       }
 
-      if (activeTask.status === targetSection) {
-        const targetSectionTasks =
-          activeTask.status === "planned"
+      if (!foundTask) return;
+
+      foundTask.sprintId = targetSprintId;
+      foundTask.status = targetStatus;
+
+      if (targetSprintId === null) {
+        const destTasks =
+          targetStatus === "planned"
             ? draft.plannedTasks || []
             : draft.archivedTasks || [];
+        let destinationIndex = destTasks.findIndex((t) => t.id === overId);
 
-        let destinationIndex = targetSectionTasks.findIndex(
-          (t) => t.id === overId,
-        );
-
-        if (sourceTaskIndex <= destinationIndex) {
-          destinationIndex += 1;
-        }
-
-        if (activeTask.status === "planned") {
-          draft.plannedTasks?.splice(destinationIndex, 0, task);
+        if (
+          activeTask.status === targetStatus &&
+          sourceTaskIndex !== -1 &&
+          destinationIndex !== -1
+        ) {
+          if (sourceTaskIndex <= destinationIndex) {
+            destinationIndex += 1;
+          }
         } else {
-          draft.archivedTasks?.splice(destinationIndex, 0, task);
+          destinationIndex = destTasks.length;
         }
 
-        const finalTasks =
-          activeTask.status === "planned"
-            ? draft.plannedTasks || []
-            : draft.archivedTasks || [];
+        if (targetStatus === "planned") {
+          draft.plannedTasks = draft.plannedTasks || [];
+          draft.plannedTasks.splice(destinationIndex, 0, foundTask);
 
-        finalTasks.forEach((t, index) => {
-          updateTask({
-            ...t,
-            position: index,
+          // Update position for backend persistence
+          draft.plannedTasks.forEach((t, index) => {
+            updateTask({ ...t, position: index });
           });
-        });
+        } else {
+          draft.archivedTasks = draft.archivedTasks || [];
+          draft.archivedTasks.splice(destinationIndex, 0, foundTask);
+
+          draft.archivedTasks.forEach((t, index) => {
+            updateTask({ ...t, position: index });
+          });
+        }
       } else {
-        task.status = targetSection;
-
-        if (targetSection === "planned") {
-          draft.plannedTasks = [...(draft.plannedTasks || []), task];
-        } else {
-          draft.archivedTasks = [...(draft.archivedTasks || []), task];
+        // Drop inside a sprint
+        if (draft.columns) {
+          const col =
+            draft.columns.find((c) => c.slug === targetStatus) ||
+            draft.columns.find((c) => c.slug === "to-do") ||
+            draft.columns[0];
+          if (col) {
+            col.tasks = [...col.tasks, foundTask];
+          }
         }
-
-        const updatedTasks =
-          targetSection === "planned"
-            ? draft.plannedTasks || []
-            : draft.archivedTasks || [];
-
-        updatedTasks.forEach((t, index) => {
-          updateTask({
-            ...t,
-            status: targetSection,
-            position: index,
-          });
-        });
-
-        const sourceTasks =
-          activeTask.status === "planned"
-            ? draft.plannedTasks || []
-            : draft.archivedTasks || [];
-
-        sourceTasks.forEach((t, index) => {
-          updateTask({
-            ...t,
-            position: index,
-          });
+        // Save to DB
+        updateTask({
+          ...foundTask,
+          sprintId: targetSprintId,
+          status: targetStatus,
         });
       }
     });
@@ -403,13 +479,6 @@ function BacklogListView({
     return null;
   }
 
-  const plannedTasks = project.plannedTasks || [];
-  const archivedTasks = project.archivedTasks || [];
-
-  const activeTask =
-    project.plannedTasks.find((task) => task.id === activeId) ||
-    project.archivedTasks.find((task) => task.id === activeId);
-
   return (
     <DndContext
       sensors={sensors}
@@ -422,14 +491,19 @@ function BacklogListView({
       <div className="w-full h-full overflow-auto bg-muted/20 p-3 md:p-4 flex flex-col gap-4">
         {sprints.length > 0 && (
           <div className="flex flex-col gap-3">
-            {sprints.map((sprint) => (
-              <SprintBlock
-                key={sprint.id}
-                sprint={sprint}
-                onEdit={onEditSprint}
-                onCreateIssue={onCreateSprintIssue}
-              />
-            ))}
+            {sprints.map((sprint) => {
+              const sprintTasks = getSprintTasks(sprint.id);
+              return (
+                <SprintBlock
+                  key={sprint.id}
+                  sprint={sprint}
+                  tasks={sprintTasks}
+                  issueCount={sprintTasks.length}
+                  onEdit={onEditSprint}
+                  onCreateIssue={onCreateSprintIssue}
+                />
+              );
+            })}
           </div>
         )}
 

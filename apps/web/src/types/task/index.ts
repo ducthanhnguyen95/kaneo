@@ -50,6 +50,8 @@ type Task = {
   assigneeImage?: string | null;
   projectId: string;
   columnId?: string | null;
+  sprintId?: string | null;
+  sprintName?: string | null;
   labels?: TaskLabel[];
   externalLinks?: TaskExternalLink[];
   type: TaskType;

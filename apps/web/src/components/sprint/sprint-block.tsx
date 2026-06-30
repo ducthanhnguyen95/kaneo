@@ -1,3 +1,8 @@
+import { useDroppable } from "@dnd-kit/core";
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
 import {
   CalendarIcon,
   ChevronDown,
@@ -10,9 +15,12 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import type Sprint from "@/types/sprint";
+import type Task from "@/types/task";
+import BacklogTaskRow from "../backlog-list-view/backlog-task-row";
 
 type SprintBlockProps = {
   sprint: Sprint;
+  tasks?: Task[];
   issueCount?: number;
   onEdit: (sprint: Sprint) => void;
   onCreateIssue: (sprint: Sprint) => void;
@@ -37,12 +45,21 @@ function formatSprintDate(value: string | null, language: string) {
 
 export default function SprintBlock({
   sprint,
+  tasks = [],
   issueCount = 0,
   onEdit,
   onCreateIssue,
 }: SprintBlockProps) {
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(true);
+
+  const { setNodeRef, isOver } = useDroppable({
+    id: sprint.id,
+    data: {
+      type: "sprint",
+      sprint,
+    },
+  });
 
   const start = formatSprintDate(sprint.startDate, i18n.language);
   const end = formatSprintDate(sprint.endDate, i18n.language);
@@ -57,7 +74,15 @@ export default function SprintBlock({
         : t("tasks:sprint.status.planned");
 
   return (
-    <div className="border border-border rounded-lg bg-card overflow-hidden">
+    <div
+      ref={setNodeRef}
+      className={cn(
+        "border rounded-lg bg-card overflow-hidden transition-all duration-200",
+        isOver
+          ? "border-primary bg-accent/35 ring-1 ring-ring"
+          : "border-border",
+      )}
+    >
       <div className="flex flex-col gap-1 px-3 py-2.5">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -132,8 +157,19 @@ export default function SprintBlock({
       </div>
 
       {expanded && (
-        <div className="border-t border-border/60">
-          {issueCount === 0 && (
+        <div className="border-t border-border/60 bg-card">
+          {tasks.length > 0 ? (
+            <SortableContext
+              items={tasks}
+              strategy={verticalListSortingStrategy}
+            >
+              <div className="divide-y divide-border/40">
+                {tasks.map((task) => (
+                  <BacklogTaskRow key={task.id} task={task} />
+                ))}
+              </div>
+            </SortableContext>
+          ) : (
             <div className="px-9 py-3 text-xs text-muted-foreground">
               {t("tasks:sprint.block.emptyIssues")}
             </div>
