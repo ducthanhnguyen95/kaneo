@@ -109,8 +109,8 @@ Chúng ta sẽ điều chỉnh các component Frontend của ứng dụng web t�
     <div className="divide-y divide-border/50">
       {/* 2. Backlog Block (Nằm giữa) */}
       <BacklogSection
-        sectionId="planned"
-        title={t("tasks:backlog.sections.planned", { defaultValue: "Backlog" })}
+        sectionId="backlog"
+        title={t("tasks:backlog.sections.backlog", { defaultValue: "Backlog" })}
         icon={Clock}
         tasks={plannedTasks}
         showAddButton={true}

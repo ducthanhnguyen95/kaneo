@@ -1539,8 +1539,8 @@
 			"filter": "Filter",
 			"addFilter": "Add filter...",
 			"sections": {
-				"planned": "Backlog",
-				"archived": "Completed"
+				"backlog": "Backlog",
+				"completed": "Completed"
 			},
 			"noTasksInSection": "No {{section}} tasks",
 			"filters": {
