@@ -99,6 +99,11 @@ function CreateProjectModal({ open, onClose }: CreateProjectModalProps) {
     setSlug(generateProjectSlug(newName));
   };
 
+  const handleSlugChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const cleaned = e.target.value.replace(/[^A-Z0-9]/gi, "").toUpperCase();
+    setSlug(cleaned.slice(0, 8));
+  };
+
   return (
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="max-w-md" showCloseButton={false}>
@@ -203,10 +208,10 @@ function CreateProjectModal({ open, onClose }: CreateProjectModalProps) {
                 </span>
                 <Input
                   id="project-key"
+                  nativeInput
                   value={slug}
-                  onChange={(e) => setSlug(e.target.value)}
+                  onChange={handleSlugChange}
                   placeholder="PRO"
-                  maxLength={8}
                   className="w-20 h-8 text-center font-semibold text-sm bg-background border-border rounded-lg transition-all duration-200"
                   required
                 />
