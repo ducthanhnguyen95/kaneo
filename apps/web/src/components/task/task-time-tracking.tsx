@@ -168,12 +168,13 @@ export default function TaskTimeTracking({ taskId }: TaskTimeTrackingProps) {
                 <Input
                   id="log-hours"
                   nativeInput
-                  type="number"
-                  min="0.25"
-                  step="0.25"
+                  type="text"
+                  inputMode="decimal"
                   placeholder="e.g. 2.5"
                   value={logHours}
-                  onChange={(e) => setLogHours(e.target.value)}
+                  onChange={(e) =>
+                    setLogHours(e.target.value.replace(/[^0-9.]/g, ""))
+                  }
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -219,8 +220,12 @@ export default function TaskTimeTracking({ taskId }: TaskTimeTrackingProps) {
           <span className="text-muted-foreground">Estimated</span>
           <Popover open={estimateOpen} onOpenChange={setEstimateOpen}>
             <PopoverTrigger
-              className="text-sm underline text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-              nativeButton={false}
+              render={
+                <button
+                  type="button"
+                  className="text-sm underline text-muted-foreground hover:text-foreground transition-colors cursor-pointer bg-transparent border-0 p-0 font-inherit"
+                />
+              }
             >
               {task?.estimatedTime
                 ? formatDuration(task.estimatedTime)
@@ -233,12 +238,14 @@ export default function TaskTimeTracking({ taskId }: TaskTimeTrackingProps) {
                 </p>
                 <Input
                   nativeInput
-                  type="number"
-                  min="0"
-                  step="0.5"
+                  autoFocus
+                  type="text"
+                  inputMode="decimal"
                   placeholder="e.g. 8"
                   value={estimateInput}
-                  onChange={(e) => setEstimateInput(e.target.value)}
+                  onChange={(e) =>
+                    setEstimateInput(e.target.value.replace(/[^0-9.]/g, ""))
+                  }
                   onKeyDown={(e) => {
                     if (e.key === "Enter") handleSetEstimate();
                   }}
@@ -279,8 +286,12 @@ export default function TaskTimeTracking({ taskId }: TaskTimeTrackingProps) {
           <span className="text-muted-foreground">Progress</span>
           <Popover open={progressOpen} onOpenChange={setProgressOpen}>
             <PopoverTrigger
-              className="text-sm underline text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-              nativeButton={false}
+              render={
+                <button
+                  type="button"
+                  className="text-sm underline text-muted-foreground hover:text-foreground transition-colors cursor-pointer bg-transparent border-0 p-0 font-inherit"
+                />
+              }
             >
               {progress}%
             </PopoverTrigger>
@@ -291,13 +302,14 @@ export default function TaskTimeTracking({ taskId }: TaskTimeTrackingProps) {
                 </p>
                 <Input
                   nativeInput
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="5"
+                  autoFocus
+                  type="text"
+                  inputMode="numeric"
                   placeholder="0"
                   value={progressInput}
-                  onChange={(e) => setProgressInput(e.target.value)}
+                  onChange={(e) =>
+                    setProgressInput(e.target.value.replace(/[^0-9]/g, ""))
+                  }
                   onKeyDown={(e) => {
                     if (e.key === "Enter") handleSetProgress();
                   }}
