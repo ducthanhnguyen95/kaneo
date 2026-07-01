@@ -249,12 +249,6 @@ function CreateTaskModal({
     defaultSprintId || null,
   );
 
-  useEffect(() => {
-    if (open) {
-      setSprintId(defaultSprintId || null);
-    }
-  }, [open, defaultSprintId]);
-
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [labelsStep, setLabelsStep] = useState<PopoverStep>("select");
   const [searchValue, setSearchValue] = useState("");
@@ -269,6 +263,27 @@ function CreateTaskModal({
     resolvedProjectId,
     "planned,active",
   );
+
+  const { data: activeSprints = [], isSuccess: isActiveSprintsSuccess } =
+    useGetSprints(resolvedProjectId, "active");
+
+  const hasSetDefaultRef = useRef(false);
+
+  useEffect(() => {
+    if (!open) {
+      hasSetDefaultRef.current = false;
+      return;
+    }
+
+    if (defaultSprintId) {
+      setSprintId(defaultSprintId);
+      hasSetDefaultRef.current = true;
+    } else if (isActiveSprintsSuccess && !hasSetDefaultRef.current) {
+      const activeSprint = activeSprints[0];
+      setSprintId(activeSprint?.id ?? null);
+      hasSetDefaultRef.current = true;
+    }
+  }, [open, defaultSprintId, isActiveSprintsSuccess, activeSprints]);
 
   const activeAndPlannedSprints = useMemo(() => {
     return sprints

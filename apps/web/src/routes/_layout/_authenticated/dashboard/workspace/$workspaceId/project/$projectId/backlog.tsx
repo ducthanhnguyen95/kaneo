@@ -1,7 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { produce } from "immer";
-import { ArrowRight, Calendar, Filter, Plus, User, X } from "lucide-react";
+import {
+  ArrowRight,
+  Calendar,
+  Eye,
+  EyeOff,
+  Filter,
+  Plus,
+  User,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import BacklogListView from "@/components/backlog-list-view";
@@ -72,6 +81,29 @@ function RouteComponent() {
 
   const { data: sprints = [] } = useGetSprints(projectId);
   const sprintList = sprints as unknown as Sprint[];
+  const [showCompletedSprints, setShowCompletedSprints] = useState<boolean>(
+    () => {
+      if (typeof window !== "undefined") {
+        const saved = localStorage.getItem("kaneo:show-completed-sprints");
+        return saved === "true";
+      }
+      return false;
+    },
+  );
+
+  const handleToggleCompletedSprints = () => {
+    setShowCompletedSprints((prev) => {
+      const next = !prev;
+      localStorage.setItem("kaneo:show-completed-sprints", String(next));
+      return next;
+    });
+  };
+
+  const visibleSprints = useMemo(() => {
+    if (showCompletedSprints) return sprintList;
+    return sprintList.filter((sprint) => sprint.status !== "completed");
+  }, [sprintList, showCompletedSprints]);
+
   const { mutateAsync: createSprint, isPending: isCreatingSprint } =
     useCreateSprint();
   const [editingSprint, setEditingSprint] = useState<Sprint | null>(null);
@@ -782,16 +814,47 @@ function RouteComponent() {
                     )}
                   </DropdownMenuContent>
                 </DropdownMenu>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleToggleCompletedSprints}
+                  className="h-7 gap-2 px-2.5 text-xs font-medium text-foreground"
+                  title={
+                    showCompletedSprints
+                      ? t("tasks:sprint.actions.hideCompleted", {
+                          defaultValue: "Hide completed sprints",
+                        })
+                      : t("tasks:sprint.actions.showCompleted", {
+                          defaultValue: "Show completed sprints",
+                        })
+                  }
+                >
+                  {showCompletedSprints ? (
+                    <Eye className="h-3.5 w-3.5" />
+                  ) : (
+                    <EyeOff className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {showCompletedSprints
+                      ? t("tasks:sprint.actions.hideCompletedShort", {
+                          defaultValue: "Hide Completed",
+                        })
+                      : t("tasks:sprint.actions.showCompletedShort", {
+                          defaultValue: "Show Completed",
+                        })}
+                  </span>
+                </Button>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="flex-1 overflow-hidden bg-card h-full">
+        <div className="flex flex-col flex-1 min-h-0 bg-card">
           {sortedProject ? (
             <BacklogListView
               project={sortedProject}
-              sprints={sprintList}
+              sprints={visibleSprints}
               onEditSprint={setEditingSprint}
               onStartSprint={handleStartSprint}
               onCompleteSprint={handleCompleteSprint}
@@ -822,7 +885,7 @@ function RouteComponent() {
             setIsTaskModalOpen(false);
             setDefaultSprintId(null);
           }}
-          status="planned"
+          status="to-do"
           defaultSprintId={defaultSprintId}
         />
 

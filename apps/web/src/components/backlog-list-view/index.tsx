@@ -494,7 +494,7 @@ function BacklogListView({
     >
       <div className="w-full h-full overflow-auto bg-muted/20 p-3 md:p-4 flex flex-col gap-4">
         {sprints.length > 0 && (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3 shrink-0">
             {sprints.map((sprint) => {
               const sprintTasks = getSprintTasks(sprint.id);
               return (
@@ -514,7 +514,7 @@ function BacklogListView({
           </div>
         )}
 
-        <div className="divide-y divide-border/50 border border-border/80 rounded-lg bg-card overflow-hidden">
+        <div className="divide-y divide-border/50 border border-border/80 rounded-lg bg-card overflow-hidden shrink-0">
           <BacklogSection
             sectionId="backlog"
             title={t("tasks:backlog.sections.backlog")}
@@ -566,7 +566,7 @@ function BacklogListView({
         open={isTaskModalOpen}
         projectId={project?.id}
         onClose={() => setIsTaskModalOpen(false)}
-        status={activeColumn ?? "planned"}
+        status={activeColumn ?? "to-do"}
       />
 
       <BacklogBulkToolbar />
