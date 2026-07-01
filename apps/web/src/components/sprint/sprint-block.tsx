@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Pencil,
   Plus,
+  Trash2,
 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,6 +26,7 @@ type SprintBlockProps = {
   onEdit: (sprint: Sprint) => void;
   onStart?: (sprint: Sprint) => void;
   onComplete?: (sprint: Sprint) => void;
+  onDelete?: (sprint: Sprint) => void;
   onCreateIssue: (sprint: Sprint) => void;
 };
 
@@ -58,6 +60,7 @@ export default function SprintBlock({
   onEdit,
   onStart,
   onComplete,
+  onDelete,
   onCreateIssue,
 }: SprintBlockProps) {
   const { t, i18n } = useTranslation();
@@ -135,16 +138,6 @@ export default function SprintBlock({
           </span>
 
           <div className="ml-auto flex items-center gap-1 shrink-0">
-            {sprint.status !== "completed" && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onEdit(sprint)}
-                title={t("tasks:sprint.actions.edit")}
-              >
-                <Pencil className="w-3.5 h-3.5" />
-              </Button>
-            )}
             {sprint.status === "planned" && (
               <Button
                 variant="default"
@@ -163,6 +156,28 @@ export default function SprintBlock({
                 onClick={() => onComplete?.(sprint)}
               >
                 Complete sprint
+              </Button>
+            )}
+            {sprint.status !== "completed" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onEdit(sprint)}
+                title={t("tasks:sprint.actions.edit")}
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </Button>
+            )}
+            {sprint.status === "planned" && issueCount === 0 && (
+              <Button
+                variant="ghost"
+                className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete?.(sprint);
+                }}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
               </Button>
             )}
           </div>

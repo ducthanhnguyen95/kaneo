@@ -1,4 +1,4 @@
-import { and, eq, inArray, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { columnTable, sprintTable, taskTable } from "../../database/schema";
@@ -13,7 +13,7 @@ async function completeSprint(
   const [existing] = await db
     .select()
     .from(sprintTable)
-    .where(eq(sprintTable.id, id))
+    .where(and(eq(sprintTable.id, id), isNull(sprintTable.deletedAt)))
     .limit(1);
 
   if (!existing) {
@@ -55,7 +55,7 @@ async function completeSprint(
       const [destination] = await db
         .select()
         .from(sprintTable)
-        .where(eq(sprintTable.id, destId))
+        .where(and(eq(sprintTable.id, destId), isNull(sprintTable.deletedAt)))
         .limit(1);
 
       if (!destination || destination.projectId !== existing.projectId) {

@@ -585,4 +585,127 @@ describe("API integration: sprints", () => {
       );
     });
   });
+
+  describe("delete sprint", () => {
+    it("deletes an empty planned sprint successfully", async () => {
+      const member = await createWorkspaceMember();
+      const { project } = await createProjectFixture({
+        workspaceId: member.workspace.id,
+      });
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+
+      const [sprint] = await db
+        .insert(schema.sprintTable)
+        .values({
+          projectId: project.id,
+          name: "Planned Empty Sprint",
+          status: "planned",
+        })
+        .returning();
+
+      const response = await app.request(`/api/sprint/${sprint.id}`, {
+        method: "DELETE",
+      });
+
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as { success: boolean };
+      expect(body.success).toBe(true);
+
+      const [dbSprint] = await db
+        .select()
+        .from(schema.sprintTable)
+        .where(eq(schema.sprintTable.id, sprint.id));
+      expect(dbSprint).toBeDefined();
+      expect(dbSprint.deletedAt).not.toBeNull();
+    });
+
+    it("excludes soft-deleted sprints from the list of sprints", async () => {
+      const member = await createWorkspaceMember();
+      const { project } = await createProjectFixture({
+        workspaceId: member.workspace.id,
+      });
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+
+      const [sprint] = await db
+        .insert(schema.sprintTable)
+        .values({
+          projectId: project.id,
+          name: "Soft Deleted Sprint",
+          status: "planned",
+          deletedAt: new Date(),
+        })
+        .returning();
+
+      const response = await app.request(`/api/sprint/${project.id}`, {
+        method: "GET",
+      });
+
+      expect(response.status).toBe(200);
+      const list = (await response.json()) as Array<{ id: string }>;
+      expect(list.some((s) => s.id === sprint.id)).toBe(false);
+    });
+
+    it("rejects deleting a planned sprint that contains issues", async () => {
+      const member = await createWorkspaceMember();
+      const { project } = await createProjectFixture({
+        workspaceId: member.workspace.id,
+      });
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+
+      const [sprint] = await db
+        .insert(schema.sprintTable)
+        .values({
+          projectId: project.id,
+          name: "Planned Non-Empty Sprint",
+          status: "planned",
+        })
+        .returning();
+
+      await db.insert(schema.taskTable).values({
+        projectId: project.id,
+        title: "Task in Sprint",
+        sprintId: sprint.id,
+        status: "to-do",
+      });
+
+      const response = await app.request(`/api/sprint/${sprint.id}`, {
+        method: "DELETE",
+      });
+
+      expect(response.status).toBe(400);
+      await expect(response.text()).resolves.toContain(
+        "Sprint is not empty and cannot be deleted",
+      );
+    });
+
+    it("rejects deleting an active sprint", async () => {
+      const member = await createWorkspaceMember();
+      const { project } = await createProjectFixture({
+        workspaceId: member.workspace.id,
+      });
+      mockAuthenticatedSession(member.user);
+      const { app } = createApp();
+
+      const [sprint] = await db
+        .insert(schema.sprintTable)
+        .values({
+          projectId: project.id,
+          name: "Active Sprint",
+          status: "active",
+        })
+        .returning();
+
+      const response = await app.request(`/api/sprint/${sprint.id}`, {
+        method: "DELETE",
+      });
+
+      expect(response.status).toBe(400);
+      await expect(response.text()).resolves.toContain(
+        "Only planned sprints can be deleted",
+      );
+    });
+  });
 });

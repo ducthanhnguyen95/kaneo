@@ -28,6 +28,7 @@ import labelColors from "@/constants/label-colors";
 import { shortcuts } from "@/constants/shortcuts";
 import useCompleteSprint from "@/hooks/mutations/sprint/use-complete-sprint";
 import useCreateSprint from "@/hooks/mutations/sprint/use-create-sprint";
+import useDeleteSprint from "@/hooks/mutations/sprint/use-delete-sprint";
 import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
 import useGetLabelsByWorkspace from "@/hooks/queries/label/use-get-labels-by-workspace";
 import { useGetSprints } from "@/hooks/queries/sprint/use-get-sprints";
@@ -80,6 +81,18 @@ function RouteComponent() {
   const [incompleteTasksForComplete, setIncompleteTasksForComplete] = useState<
     Task[]
   >([]);
+  const { mutateAsync: deleteSprint } = useDeleteSprint(projectId);
+
+  const handleDeleteSprint = async (sprint: Sprint) => {
+    try {
+      await deleteSprint({ id: sprint.id });
+      toast.success("Sprint deleted successfully");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to delete sprint",
+      );
+    }
+  };
 
   const handleStartSprint = (sprint: Sprint) => {
     const hasActive = sprintList.some((s) => s.status === "active");
@@ -778,6 +791,7 @@ function RouteComponent() {
               onEditSprint={setEditingSprint}
               onStartSprint={handleStartSprint}
               onCompleteSprint={handleCompleteSprint}
+              onDeleteSprint={handleDeleteSprint}
               onCreateSprintIssue={(sprint) => {
                 setDefaultSprintId(sprint.id);
                 setIsTaskModalOpen(true);

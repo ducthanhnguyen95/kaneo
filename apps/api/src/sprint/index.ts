@@ -5,6 +5,7 @@ import { sprintSchema } from "../schemas";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import completeSprintCtrl from "./controllers/complete-sprint";
 import createSprintCtrl from "./controllers/create-sprint";
+import deleteSprintCtrl from "./controllers/delete-sprint";
 import getSprintsCtrl from "./controllers/get-sprints";
 import startSprintCtrl from "./controllers/start-sprint";
 import updateSprintCtrl from "./controllers/update-sprint";
@@ -169,6 +170,31 @@ const sprint = new Hono<{
       const data = c.req.valid("json");
       const updated = await completeSprintCtrl(id, data);
       return c.json(updated);
+    },
+  )
+  .delete(
+    "/:id",
+    describeRoute({
+      operationId: "deleteSprint",
+      tags: ["Sprints"],
+      description: "Delete an empty planned sprint",
+      responses: {
+        200: {
+          description: "Sprint deleted successfully",
+          content: {
+            "application/json": {
+              schema: resolver(v.object({ success: v.boolean() })),
+            },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    workspaceAccess.fromSprint("id"),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      await deleteSprintCtrl(id);
+      return c.json({ success: true });
     },
   );
 

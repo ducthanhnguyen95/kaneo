@@ -18,7 +18,7 @@ Tài liệu này đặc tả luồng xử lý thiết kế và giải pháp kỹ
 4. **Hành vi thực thi (AC-18)**:
    - Khi click vào icon Thùng rác, hệ thống thực hiện gọi API xóa ngay lập tức.
    - Bỏ qua mọi bước popup hay dialog xác nhận trung gian để thực hiện dọn dẹp trực tiếp.
-   - Khối Sprint Block sẽ lập tức biến mất khỏi giao diện Tab Backlog tại thời gian thực và bản ghi dưới database bị xóa hoàn toàn.
+   - Khối Sprint Block sẽ lập tức biến mất khỏi giao diện Tab Backlog tại thời gian thực và bản ghi dưới database được cập nhật trạng thái xóa mềm (deleted_at = thời gian hiện tại).
 
 ---
 
@@ -27,7 +27,7 @@ Tài liệu này đặc tả luồng xử lý thiết kế và giải pháp kỹ
 ### 2.1. Cập Nhật API Backend
 
 #### 1. Tạo API Endpoint: `DELETE /api/sprint/:id`
-- **Mô tả**: Xóa bản ghi Sprint khỏi DB.
+- **Mô tả**: Xóa mềm bản ghi Sprint khỏi DB.
 - **Xác thực dữ liệu (BR-17)**:
   - Kiểm tra xem bản ghi Sprint đích có tồn tại không.
   - Kiểm tra xem trạng thái Sprint có phải là `planned` không. Nếu khác, trả về lỗi 400 Bad Request.
@@ -39,7 +39,7 @@ Tài liệu này đặc tả luồng xử lý thiết kế và giải pháp kỹ
       .where(eq(taskTable.sprintId, id));
     ```
   - Nếu số lượng task > 0, ném lỗi 400 Bad Request để ngăn chặn hành động xóa Sprint có chứa task.
-  - Tiến hành xóa bản ghi khỏi `sprintTable` trong DB.
+  - Tiến hành cập nhật `deletedAt = new Date()` cho bản ghi trong `sprintTable` thuộc DB.
 - **Tập tin tạo mới**: `apps/api/src/sprint/controllers/delete-sprint.ts`.
 - **Tích hợp router**: `apps/api/src/sprint/index.ts`.
 
