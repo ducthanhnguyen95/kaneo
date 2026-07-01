@@ -21,7 +21,9 @@ function extractAssetIds(text: string | null): Set<string> {
   const pattern = /\/asset\/([a-zA-Z0-9_-]+)/g;
   let match: RegExpExecArray | null = pattern.exec(text);
   while (match !== null) {
-    ids.add(match[1]);
+    if (match[1]) {
+      ids.add(match[1]);
+    }
     match = pattern.exec(text);
   }
 

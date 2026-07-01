@@ -116,6 +116,16 @@ export type TaskAttachmentAddedEvent = {
   filename: string;
 };
 
+// Fired when a label is attached to / detached from a task. The same shape is
+// reused for both directions; the registry picks the right plugin hook.
+export type TaskLabelChangedEvent = {
+  taskId: string;
+  projectId: string;
+  userId: string | null;
+  // The Kaneo label name being added or removed.
+  labelName: string;
+};
+
 export type TaskEvent =
   | TaskCreatedEvent
   | TaskStatusChangedEvent
@@ -127,7 +137,8 @@ export type TaskEvent =
   | TaskDueDateChangedEvent
   | TaskStartDateChangedEvent
   | TaskEstimatedTimeChangedEvent
-  | TaskAttachmentAddedEvent;
+  | TaskAttachmentAddedEvent
+  | TaskLabelChangedEvent;
 
 export type ExternalMetadata = {
   type: "issue" | "pull_request" | "branch";
@@ -173,6 +184,8 @@ export type IntegrationPlugin = {
   onTaskStartDateChanged?: TaskEventHandler<TaskStartDateChangedEvent>;
   onTaskEstimatedTimeChanged?: TaskEventHandler<TaskEstimatedTimeChangedEvent>;
   onTaskAttachmentAdded?: TaskEventHandler<TaskAttachmentAddedEvent>;
+  onTaskLabelAssigned?: TaskEventHandler<TaskLabelChangedEvent>;
+  onTaskLabelUnassigned?: TaskEventHandler<TaskLabelChangedEvent>;
 
   handleWebhook?: WebhookHandler;
   getTaskMetadata?: MetadataProvider;

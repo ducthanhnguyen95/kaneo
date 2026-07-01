@@ -7,6 +7,8 @@ import { handleTaskCreated } from "./events/task-created";
 import { handleTaskDescriptionChanged } from "./events/task-description-changed";
 import { handleTaskDueDateChanged } from "./events/task-due-date-changed";
 import { handleTaskEstimatedTimeChanged } from "./events/task-estimated-time-changed";
+import { handleTaskLabelAssigned } from "./events/task-label-assigned";
+import { handleTaskLabelUnassigned } from "./events/task-label-unassigned";
 import { handleTaskPriorityChanged } from "./events/task-priority-changed";
 import { handleTaskStartDateChanged } from "./events/task-start-date-changed";
 import { handleTaskStatusChanged } from "./events/task-status-changed";
@@ -36,5 +38,7 @@ export const jiraPlugin: IntegrationPlugin = {
   onTaskStartDateChanged: handleTaskStartDateChanged,
   onTaskEstimatedTimeChanged: handleTaskEstimatedTimeChanged,
   onTaskAttachmentAdded: handleTaskAttachmentAdded,
+  onTaskLabelAssigned: handleTaskLabelAssigned,
+  onTaskLabelUnassigned: handleTaskLabelUnassigned,
   validateConfig: validateJiraConfig,
 };

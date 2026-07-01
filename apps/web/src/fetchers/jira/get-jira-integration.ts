@@ -11,6 +11,7 @@ export type JiraSyncFields = {
   startDate?: boolean;
   estimate?: boolean;
   attachment?: boolean;
+  labels?: boolean;
 };
 
 export type JiraIntegrationConfig = {

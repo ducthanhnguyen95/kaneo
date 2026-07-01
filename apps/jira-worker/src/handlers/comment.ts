@@ -1,4 +1,4 @@
-import { textToAdf } from "../lib/adf";
+import { stripEmbeddedMedia, textToAdf } from "../lib/adf";
 import { addComment } from "../lib/jira-client";
 import { resolveSyncContext } from "../lib/resolve-context";
 import { isTransientStatus } from "../lib/retry";
@@ -39,12 +39,22 @@ export const commentHandler = async (
     return { status: "done" };
   }
 
+  // Strip Kaneo-only markup (attachment cards, embeds, mentions, inline images)
+  // so the Jira comment shows clean text instead of raw tags. Uploaded files
+  // sync separately to the issue's attachments — Jira has no API to embed a file
+  // inside a comment. An attachment-only comment collapses to empty here, so we
+  // skip posting an empty comment.
+  const cleanBody = stripEmbeddedMedia(body);
+  if (!cleanBody.trim()) {
+    return { status: "done" };
+  }
+
   const issueKey = issueLink.externalId;
   const issueUrl = issueLink.url;
 
   let response: Awaited<ReturnType<typeof addComment>>;
   try {
-    response = await addComment(credential, issueKey, textToAdf(body));
+    response = await addComment(credential, issueKey, textToAdf(cleanBody));
   } catch (error) {
     return {
       status: "retry",

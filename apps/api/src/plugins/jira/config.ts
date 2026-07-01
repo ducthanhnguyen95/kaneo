@@ -14,6 +14,7 @@ export const syncFieldKeys = [
   "startDate",
   "estimate",
   "attachment",
+  "labels",
 ] as const;
 
 const syncFieldsSchema = v.object({
@@ -27,6 +28,7 @@ const syncFieldsSchema = v.object({
   startDate: v.optional(v.boolean()),
   estimate: v.optional(v.boolean()),
   attachment: v.optional(v.boolean()),
+  labels: v.optional(v.boolean()),
 });
 
 export const jiraConfigSchema = v.object({
@@ -90,6 +92,7 @@ export const defaultJiraConfig: Pick<
     startDate: true,
     estimate: true,
     attachment: true,
+    labels: true,
   },
   statusMapping: {},
   priorityMapping: {},

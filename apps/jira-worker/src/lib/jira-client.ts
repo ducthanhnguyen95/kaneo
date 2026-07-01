@@ -121,6 +121,26 @@ export function updateIssueFields(
 }
 
 /**
+ * Add or remove a single label on an issue (PUT /issue/{key}) using the `update`
+ * verb. Unlike `fields`, this mutates just the one label and leaves the rest of
+ * the issue's labels untouched, so concurrent label changes don't clobber each
+ * other. A successful PUT returns 204 No Content.
+ */
+export function updateIssueLabel(
+  credential: SyncCredential,
+  issueKey: string,
+  op: "add" | "remove",
+  label: string,
+): Promise<JiraResponse<unknown>> {
+  return jiraFetch<unknown>(
+    credential.siteUrl,
+    credential,
+    `/rest/api/3/issue/${encodeURIComponent(issueKey)}`,
+    { method: "PUT", body: { update: { labels: [{ [op]: label }] } } },
+  );
+}
+
+/**
  * Set (or clear) the assignee on an issue (PUT /issue/{key}/assignee). Pass an
  * accountId to assign, or `null` to unassign. A successful PUT returns 204.
  */

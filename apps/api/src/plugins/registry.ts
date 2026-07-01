@@ -12,11 +12,19 @@ import type {
   TaskDescriptionChangedEvent,
   TaskDueDateChangedEvent,
   TaskEstimatedTimeChangedEvent,
+  TaskLabelChangedEvent,
   TaskPriorityChangedEvent,
   TaskStartDateChangedEvent,
   TaskStatusChangedEvent,
   TaskTitleChangedEvent,
 } from "./types";
+
+type LabelEventPayload = {
+  label: { name?: string };
+  taskId: string;
+  userId?: string | null;
+  projectId: string;
+};
 
 const plugins = new Map<string, IntegrationPlugin>();
 let eventSubscriptionsInitialized = false;
@@ -248,6 +256,36 @@ export function initializeEventSubscriptions(): void {
       filename: data.filename,
     });
   });
+
+  // A label attached to a task fires `label_assigned` (attach existing label /
+  // bulk update) or `label_created` (the task-labels popover creates the label
+  // straight onto the task). Both mean "this task now has this label", so route
+  // them to the same Jira add. Detaching fires `label_unassigned` (explicit
+  // detach) or `label_deleted` (popover remove); both map to a Jira remove.
+  const onLabelAdded = async (data: LabelEventPayload) => {
+    if (!data.label?.name) return;
+    await broadcastTaskLabelAssigned({
+      taskId: data.taskId,
+      projectId: data.projectId,
+      userId: data.userId ?? null,
+      labelName: data.label.name,
+    });
+  };
+
+  const onLabelRemoved = async (data: LabelEventPayload) => {
+    if (!data.label?.name) return;
+    await broadcastTaskLabelUnassigned({
+      taskId: data.taskId,
+      projectId: data.projectId,
+      userId: data.userId ?? null,
+      labelName: data.label.name,
+    });
+  };
+
+  subscribeToEvent<LabelEventPayload>("task.label_assigned", onLabelAdded);
+  subscribeToEvent<LabelEventPayload>("task.label_created", onLabelAdded);
+  subscribeToEvent<LabelEventPayload>("task.label_unassigned", onLabelRemoved);
+  subscribeToEvent<LabelEventPayload>("task.label_deleted", onLabelRemoved);
 
   eventSubscriptionsInitialized = true;
   console.log("✓ Plugin event subscriptions initialized");
@@ -518,6 +556,50 @@ export async function broadcastTaskAttachmentAdded(
     } catch (error) {
       console.error(
         `Plugin ${plugin.type} error on task.attachment_added:`,
+        error,
+      );
+    }
+  }
+}
+
+export async function broadcastTaskLabelAssigned(
+  event: TaskLabelChangedEvent,
+): Promise<void> {
+  const integrations = await getActiveIntegrations(event.projectId);
+
+  for (const integration of integrations) {
+    const plugin = getPlugin(integration.type);
+    if (!plugin?.onTaskLabelAssigned) continue;
+
+    const context = createContext(integration);
+
+    try {
+      await plugin.onTaskLabelAssigned(event, context);
+    } catch (error) {
+      console.error(
+        `Plugin ${plugin.type} error on task.label_assigned:`,
+        error,
+      );
+    }
+  }
+}
+
+export async function broadcastTaskLabelUnassigned(
+  event: TaskLabelChangedEvent,
+): Promise<void> {
+  const integrations = await getActiveIntegrations(event.projectId);
+
+  for (const integration of integrations) {
+    const plugin = getPlugin(integration.type);
+    if (!plugin?.onTaskLabelUnassigned) continue;
+
+    const context = createContext(integration);
+
+    try {
+      await plugin.onTaskLabelUnassigned(event, context);
+    } catch (error) {
+      console.error(
+        `Plugin ${plugin.type} error on task.label_unassigned:`,
         error,
       );
     }
