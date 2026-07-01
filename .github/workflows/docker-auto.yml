@@ -123,7 +123,14 @@ jobs:
           envs: EC2_KANEO_DEV_PATH
           script: |
             set -e
-            cd "${EC2_KANEO_DEV_PATH:-/opt/kaneo-dev}"
+            KANEO_PATH="$(printf '%s' "${EC2_KANEO_DEV_PATH:-/opt/kaneo-dev}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/\r$//')"
+            [ -n "$KANEO_PATH" ] || KANEO_PATH=/opt/kaneo-dev
+            if [ ! -d "$KANEO_PATH" ]; then
+              echo "Deploy path not found: ${KANEO_PATH} (check EC2_KANEO_DEV_PATH secret — no spaces/newlines)" >&2
+              exit 1
+            fi
+            echo "Deploy path: ${KANEO_PATH}"
+            cd "$KANEO_PATH"
             # --- Backup database before pulling new image (best-effort) ---
             mkdir -p backups
             STAMP=$(date +%Y%m%d_%H%M%S)
@@ -172,7 +179,14 @@ jobs:
           envs: EC2_KANEO_PRD_PATH
           script: |
             set -e
-            cd "${EC2_KANEO_PRD_PATH:-/opt/kaneo}"
+            KANEO_PATH="$(printf '%s' "${EC2_KANEO_PRD_PATH:-/opt/kaneo}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/\r$//')"
+            [ -n "$KANEO_PATH" ] || KANEO_PATH=/opt/kaneo
+            if [ ! -d "$KANEO_PATH" ]; then
+              echo "Deploy path not found: ${KANEO_PATH} (check EC2_KANEO_PRD_PATH secret — no spaces/newlines)" >&2
+              exit 1
+            fi
+            echo "Deploy path: ${KANEO_PATH}"
+            cd "$KANEO_PATH"
             # --- Backup database before pulling new image (best-effort) ---
             mkdir -p backups
             STAMP=$(date +%Y%m%d_%H%M%S)

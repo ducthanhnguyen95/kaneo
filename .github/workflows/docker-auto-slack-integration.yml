@@ -86,7 +86,14 @@ jobs:
           envs: EC2_SLACK_DEV_PATH
           script: |
             set -e
-            cd "${EC2_SLACK_DEV_PATH:-/opt/slack-integration-dev}"
+            SLACK_PATH="$(printf '%s' "${EC2_SLACK_DEV_PATH:-/opt/slack-integration-dev}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/\r$//')"
+            [ -n "$SLACK_PATH" ] || SLACK_PATH=/opt/slack-integration-dev
+            if [ ! -d "$SLACK_PATH" ]; then
+              echo "Deploy path not found: ${SLACK_PATH} (check EC2_SLACK_DEV_PATH secret — no spaces/newlines)" >&2
+              exit 1
+            fi
+            echo "Deploy path: ${SLACK_PATH}"
+            cd "$SLACK_PATH"
             # --- Backup database before pulling new image (best-effort) ---
             mkdir -p backups
             STAMP=$(date +%Y%m%d_%H%M%S)
@@ -122,6 +129,7 @@ jobs:
     needs: build-and-push
     if: ${{ github.ref_name == 'prd' }}
     runs-on: ubuntu-24.04
+    environment: production
     steps:
       - name: Deploy slack-integration (prd) over SSH
         uses: appleboy/ssh-action@v1
@@ -130,10 +138,50 @@ jobs:
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
           port: ${{ secrets.EC2_SSH_PORT || 22 }}
-          envs: EC2_SLACK_PRD_PATH
+          envs: EC2_SLACK_PRD_PATH,EC2_KANEO_PRD_PATH
           script: |
             set -e
-            cd "${EC2_SLACK_PRD_PATH:-/opt/slack-integration-prd}"
+            KANEO_PATH="$(printf '%s' "${EC2_KANEO_PRD_PATH:-/opt/kaneo}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/\r$//')"
+            [ -n "$KANEO_PATH" ] || KANEO_PATH=/opt/kaneo
+            SLACK_PATH="$(printf '%s' "${EC2_SLACK_PRD_PATH:-/opt/slack-integration-prd}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/\r$//')"
+            [ -n "$SLACK_PATH" ] || SLACK_PATH=/opt/slack-integration-prd
+            if [ ! -d "$KANEO_PATH" ]; then
+              echo "Kaneo deploy path not found: ${KANEO_PATH} (check EC2_KANEO_PRD_PATH secret)" >&2
+              exit 1
+            fi
+            if [ ! -d "$SLACK_PATH" ]; then
+              echo "Slack deploy path not found: ${SLACK_PATH} (check EC2_SLACK_PRD_PATH secret)" >&2
+              exit 1
+            fi
+
+            KANEO_NETWORK=kaneo_default
+
+            if docker network inspect "$KANEO_NETWORK" >/dev/null 2>&1; then
+              echo "Network ${KANEO_NETWORK} already exists — skipping Kaneo prd startup"
+            else
+              echo "Network ${KANEO_NETWORK} not found — starting Kaneo prd at ${KANEO_PATH}..."
+              cd "$KANEO_PATH"
+              docker compose up -d
+              echo "Waiting for Kaneo prd health check..."
+              for i in $(seq 1 24); do
+                if curl -sf http://127.0.0.1:5173/api/health >/dev/null; then
+                  echo "Kaneo prd is healthy"
+                  break
+                fi
+                if [ "$i" -eq 24 ]; then
+                  echo "Kaneo prd health check failed — cannot deploy slack-integration" >&2
+                  docker compose ps
+                  exit 1
+                fi
+                sleep 5
+              done
+              if ! docker network inspect "$KANEO_NETWORK" >/dev/null 2>&1; then
+                echo "Network ${KANEO_NETWORK} still missing after Kaneo startup" >&2
+                exit 1
+              fi
+            fi
+
+            cd "$SLACK_PATH"
             # --- Backup database before pulling new image (best-effort) ---
             mkdir -p backups
             STAMP=$(date +%Y%m%d_%H%M%S)
@@ -150,7 +198,18 @@ jobs:
             docker compose pull
             docker compose up -d --remove-orphans
             docker image prune -f
-            echo "slack-integration containers after deploy:"
+            echo "Waiting for slack-integration prd health check..."
+            for i in $(seq 1 12); do
+              if curl -sf http://127.0.0.1:3002/health >/dev/null; then
+                echo "slack-integration prd is healthy"
+                docker compose ps
+                exit 0
+              fi
+              sleep 5
+            done
+            echo "Health check failed" >&2
             docker compose ps
+            exit 1
         env:
           EC2_SLACK_PRD_PATH: ${{ secrets.EC2_SLACK_PRD_PATH }}
+          EC2_KANEO_PRD_PATH: ${{ secrets.EC2_KANEO_PRD_PATH }}
