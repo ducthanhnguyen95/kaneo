@@ -115,9 +115,13 @@ function RouteComponent() {
       ...columnTasks,
     ];
 
-    const finalSlugsSet = new Set(
-      (project?.columns || []).filter((c) => c.isFinal).map((c) => c.slug),
-    );
+    const doneSlugsList = (project?.columns || [])
+      .filter((col) => col.isFinal || col.slug === "done")
+      .map((col) => col.slug);
+    if (doneSlugsList.length === 0) {
+      doneSlugsList.push("done");
+    }
+    const finalSlugsSet = new Set(doneSlugsList);
 
     const incomplete = allTasks.filter(
       (task) => task.sprintId === sprint.id && !finalSlugsSet.has(task.status),

@@ -92,28 +92,32 @@ function BacklogListView({
     ];
   }, [project]);
 
-  const finalSlugs = useMemo(() => {
-    if (!project) return new Set<string>();
-    return new Set(
-      (project.columns || []).filter((c) => c.isFinal).map((c) => c.slug),
-    );
+  const doneSlugs = useMemo(() => {
+    if (!project) return new Set<string>(["done"]);
+    const slugs = (project.columns || [])
+      .filter((col) => col.isFinal || col.slug === "done")
+      .map((col) => col.slug);
+    if (slugs.length === 0) {
+      slugs.push("done");
+    }
+    return new Set(slugs);
   }, [project]);
 
   const plannedTasks = useMemo(() => {
     return allTasks.filter(
-      (task) => task.sprintId === null && task.status === "planned",
+      (task) => task.sprintId === null && !doneSlugs.has(task.status),
     );
-  }, [allTasks]);
+  }, [allTasks, doneSlugs]);
 
   const archivedTasks = useMemo(() => {
     return allTasks.filter((task) => {
-      const isDone = finalSlugs.has(task.status) || task.status === "archived";
+      const isDone = doneSlugs.has(task.status);
       if (!isDone) return false;
       if (!task.sprintId) return true;
       const sprint = sprints.find((s) => s.id === task.sprintId);
       return !sprint || sprint.status === "completed";
     });
-  }, [allTasks, sprints, finalSlugs]);
+  }, [allTasks, sprints, doneSlugs]);
 
   const getSprintTasks = (sprintId: string) => {
     return allTasks
@@ -136,21 +140,15 @@ function BacklogListView({
   }, [allTasks, activeId]);
 
   useEffect(() => {
-    if (project) {
-      const visibleTaskIds: string[] = [];
-      if (expandedSections.backlog) {
-        visibleTaskIds.push(
-          ...(project.plannedTasks || []).map((task) => task.id),
-        );
-      }
-      if (expandedSections.completed) {
-        visibleTaskIds.push(
-          ...(project.archivedTasks || []).map((task) => task.id),
-        );
-      }
-      setAvailableTasks(visibleTaskIds);
+    const visibleTaskIds: string[] = [];
+    if (expandedSections.backlog) {
+      visibleTaskIds.push(...plannedTasks.map((task) => task.id));
     }
-  }, [project, expandedSections, setAvailableTasks]);
+    if (expandedSections.completed) {
+      visibleTaskIds.push(...archivedTasks.map((task) => task.id));
+    }
+    setAvailableTasks(visibleTaskIds);
+  }, [plannedTasks, archivedTasks, expandedSections, setAvailableTasks]);
 
   useEffect(() => {
     clearFocus();
@@ -217,8 +215,6 @@ function BacklogListView({
     }
 
     const taskId = over.id.toString();
-    const plannedTasks = project?.plannedTasks || [];
-    const archivedTasks = project?.archivedTasks || [];
 
     if (plannedTasks.some((task) => task.id === taskId)) {
       setOverColumnId("backlog");
@@ -283,24 +279,26 @@ function BacklogListView({
       let foundTask: Task | undefined;
       let sourceTaskIndex = -1;
 
-      if (activeTask.status === "planned") {
-        sourceTaskIndex =
-          draft.plannedTasks?.findIndex((t) => t.id === activeTaskId) ?? -1;
-        if (sourceTaskIndex !== -1) {
-          foundTask = draft.plannedTasks?.[sourceTaskIndex];
-          draft.plannedTasks?.splice(sourceTaskIndex, 1);
-        }
-      } else if (
-        activeTask.status === "archived" ||
-        activeTask.status === "done"
-      ) {
+      // 1. Search in plannedTasks
+      sourceTaskIndex =
+        draft.plannedTasks?.findIndex((t) => t.id === activeTaskId) ?? -1;
+      if (sourceTaskIndex !== -1) {
+        foundTask = draft.plannedTasks?.[sourceTaskIndex];
+        draft.plannedTasks?.splice(sourceTaskIndex, 1);
+      }
+
+      // 2. Search in archivedTasks if not found
+      if (!foundTask) {
         sourceTaskIndex =
           draft.archivedTasks?.findIndex((t) => t.id === activeTaskId) ?? -1;
         if (sourceTaskIndex !== -1) {
           foundTask = draft.archivedTasks?.[sourceTaskIndex];
           draft.archivedTasks?.splice(sourceTaskIndex, 1);
         }
-      } else if (draft.columns) {
+      }
+
+      // 3. Search in column tasks if not found
+      if (!foundTask && draft.columns) {
         for (const col of draft.columns) {
           sourceTaskIndex = col.tasks.findIndex((t) => t.id === activeTaskId);
           if (sourceTaskIndex !== -1) {

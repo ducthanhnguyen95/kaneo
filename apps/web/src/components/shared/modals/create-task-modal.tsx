@@ -597,7 +597,7 @@ function CreateTaskModal({
     if (status) {
       return t(`tasks:status.${status}`);
     }
-    return t("tasks:status.in-progress");
+    return t("tasks:status.to-do");
   }, [status, t]);
   const selectedUser = workspaceUsers?.members?.find(
     (u) => u.userId === assigneeId,
