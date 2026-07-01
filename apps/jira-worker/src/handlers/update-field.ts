@@ -1,5 +1,5 @@
-import { textToAdf } from "../lib/adf";
-import { updateIssueFields } from "../lib/jira-client";
+import { stripEmbeddedMedia, textToAdf } from "../lib/adf";
+import { updateIssueFields, updateIssueLabel } from "../lib/jira-client";
 import { noIssueLinkResult, resolveSyncContext } from "../lib/resolve-context";
 import { isTransientStatus } from "../lib/retry";
 import { httpErrorCode } from "../lib/slack-alert";
@@ -9,16 +9,20 @@ import type { HandlerResult } from "./index";
 type UpdateFieldPayload = {
   field?: unknown;
   value?: unknown;
+  op?: unknown;
 };
 
 function getPayload(item: OutboxItem): {
   field: string | null;
   value: string;
+  op: "add" | "remove" | null;
 } {
   const payload = item.payload as UpdateFieldPayload;
   const field = typeof payload?.field === "string" ? payload.field : null;
   const value = typeof payload?.value === "string" ? payload.value : "";
-  return { field, value };
+  const op =
+    payload?.op === "add" || payload?.op === "remove" ? payload.op : null;
+  return { field, value, op };
 }
 
 /** Title-case a Kaneo slug, e.g. `in-progress` -> "In Progress". */
@@ -32,6 +36,7 @@ function slugToName(slug: string): string {
 
 type BuiltFields =
   | { kind: "fields"; fields: Record<string, unknown> }
+  | { kind: "label"; op: "add" | "remove"; label: string }
   | { kind: "skip" }
   | { kind: "unsupported" };
 
@@ -48,12 +53,26 @@ function buildFields(
   field: string,
   value: string,
   config: JiraSyncConfig,
+  op: "add" | "remove" | null,
 ): BuiltFields {
   switch (field) {
     case "title":
       return { kind: "fields", fields: { summary: value } };
+    case "labels": {
+      const label = value.trim();
+      if (!label) {
+        return { kind: "skip" };
+      }
+      return { kind: "label", op: op === "remove" ? "remove" : "add", label };
+    }
     case "description":
-      return { kind: "fields", fields: { description: textToAdf(value) } };
+      // Drop inline media (images / attachment cards) — those files sync to Jira
+      // as real attachments, so keeping the raw markup would duplicate them as a
+      // stray link in the description.
+      return {
+        kind: "fields",
+        fields: { description: textToAdf(stripEmbeddedMedia(value)) },
+      };
     case "priority": {
       const mapped = config.priorityMapping?.[value]?.trim();
       const name = mapped || slugToName(value);
@@ -105,7 +124,7 @@ export const updateFieldHandler = async (
     return noIssueLinkResult(config);
   }
 
-  const { field, value } = getPayload(item);
+  const { field, value, op } = getPayload(item);
   if (!field) {
     return {
       status: "dead",
@@ -116,7 +135,7 @@ export const updateFieldHandler = async (
     };
   }
 
-  const built = buildFields(field, value, config);
+  const built = buildFields(field, value, config, op);
   if (built.kind === "skip") {
     return { status: "done" };
   }
@@ -135,7 +154,10 @@ export const updateFieldHandler = async (
 
   let response: Awaited<ReturnType<typeof updateIssueFields>>;
   try {
-    response = await updateIssueFields(credential, issueKey, built.fields);
+    response =
+      built.kind === "label"
+        ? await updateIssueLabel(credential, issueKey, built.op, built.label)
+        : await updateIssueFields(credential, issueKey, built.fields);
   } catch (error) {
     return {
       status: "retry",

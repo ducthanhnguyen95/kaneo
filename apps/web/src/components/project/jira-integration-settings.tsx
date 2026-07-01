@@ -134,6 +134,7 @@ export function JiraIntegrationSettings({ projectId }: { projectId: string }) {
             startDate: syncChanges,
             estimate: syncChanges,
             attachment: syncChanges,
+            labels: syncChanges,
           },
         },
       });

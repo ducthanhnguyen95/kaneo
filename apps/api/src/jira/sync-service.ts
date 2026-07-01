@@ -343,11 +343,23 @@ export type AttachmentContext = {
   alreadySynced: boolean;
 };
 
+/**
+ * Resolved context for an `attachment_delete` operation. `jiraAttachmentId` is
+ * the recorded Jira attachment id to delete, or null when no link exists (the
+ * asset was never synced, or was already deleted) — in which case the worker
+ * treats the delete as a no-op.
+ */
+export type AttachmentDeleteContext = {
+  assetId: string;
+  jiraAttachmentId: string | null;
+};
+
 export type OutboxItemContext = {
   config: JiraConfig | null;
   issueLink: IssueLink | null;
   credential: SyncCredential | null;
   attachment: AttachmentContext | null;
+  attachmentDelete: AttachmentDeleteContext | null;
 };
 
 export async function getOutboxItemContext(
@@ -437,7 +449,29 @@ export async function getOutboxItemContext(
     }
   }
 
-  return { config, issueLink, credential, attachment };
+  let attachmentDelete: AttachmentDeleteContext | null = null;
+  if (item.operation === "attachment_delete") {
+    const assetId = (item.payload as { assetId?: unknown }).assetId;
+    if (typeof assetId === "string" && assetId) {
+      let jiraAttachmentId: string | null = null;
+      if (item.integrationId && item.taskId) {
+        const link = await db.query.externalLinkTable.findFirst({
+          where: and(
+            eq(externalLinkTable.taskId, item.taskId),
+            eq(externalLinkTable.integrationId, item.integrationId),
+            eq(externalLinkTable.resourceType, JIRA_ATTACHMENT_RESOURCE_TYPE),
+            eq(externalLinkTable.externalId, assetId),
+          ),
+          columns: { metadata: true },
+        });
+        jiraAttachmentId = link?.metadata ?? null;
+      }
+
+      attachmentDelete = { assetId, jiraAttachmentId };
+    }
+  }
+
+  return { config, issueLink, credential, attachment, attachmentDelete };
 }
 
 /**
@@ -584,6 +618,40 @@ export async function recordAttachmentLink(
     title: link.filename,
     metadata: link.jiraAttachmentId,
   });
+
+  return true;
+}
+
+/**
+ * Remove the recorded Jira attachment link for an `attachment_delete` item's
+ * asset, called once the worker has deleted the attachment in Jira. Idempotent:
+ * a missing link (already cleared) is treated as success so a retry never fails.
+ * Returns false only when the item itself is missing or not task-scoped.
+ */
+export async function deleteAttachmentLink(itemId: string): Promise<boolean> {
+  const item = await db.query.jiraSyncOutboxTable.findFirst({
+    where: eq(jiraSyncOutboxTable.id, itemId),
+  });
+
+  if (!item?.taskId || !item.integrationId) {
+    return false;
+  }
+
+  const assetId = (item.payload as { assetId?: unknown }).assetId;
+  if (typeof assetId !== "string" || !assetId) {
+    return false;
+  }
+
+  await db
+    .delete(externalLinkTable)
+    .where(
+      and(
+        eq(externalLinkTable.taskId, item.taskId),
+        eq(externalLinkTable.integrationId, item.integrationId),
+        eq(externalLinkTable.resourceType, JIRA_ATTACHMENT_RESOURCE_TYPE),
+        eq(externalLinkTable.externalId, assetId),
+      ),
+    );
 
   return true;
 }

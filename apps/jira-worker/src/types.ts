@@ -88,6 +88,16 @@ export type AttachmentContext = {
 };
 
 /**
+ * Resolved context for an `attachment_delete` operation. `jiraAttachmentId` is
+ * the recorded Jira attachment to delete, or null when no link exists (asset
+ * never synced or already deleted) — the worker then treats the op as a no-op.
+ */
+export type AttachmentDeleteContext = {
+  assetId: string;
+  jiraAttachmentId: string | null;
+};
+
+/**
  * Resolved server-side context for a project-scoped sync operation: the
  * project's Jira config, the existing issue link (if any), the actor's
  * decrypted credential (or null when missing → dead-letter), and attachment
@@ -98,6 +108,7 @@ export type OutboxItemContext = {
   issueLink: IssueLink | null;
   credential: SyncCredential | null;
   attachment: AttachmentContext | null;
+  attachmentDelete: AttachmentDeleteContext | null;
 };
 
 export type LookupType = "projects" | "issue_types";

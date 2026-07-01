@@ -17,7 +17,8 @@ import type { HandlerResult } from "./index";
  * - Asset deleted before we ran (API returns 404 for the bytes) → done; there
  *   is nothing left to send.
  *
- * Add-only by design: Kaneo never asks the worker to delete a Jira attachment.
+ * Uploads only. Removing an attachment in Kaneo is handled separately by the
+ * `attachment_delete` op (see attachment-delete.ts).
  */
 export const attachmentHandler = async (
   item: OutboxItem,

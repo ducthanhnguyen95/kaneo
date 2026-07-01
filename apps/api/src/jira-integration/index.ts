@@ -57,6 +57,7 @@ const saveConfigSchema = v.object({
       startDate: v.optional(v.boolean()),
       estimate: v.optional(v.boolean()),
       attachment: v.optional(v.boolean()),
+      labels: v.optional(v.boolean()),
     }),
   ),
 });

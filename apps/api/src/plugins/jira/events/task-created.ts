@@ -8,14 +8,20 @@ import {
 } from "../services/outbox";
 
 /**
- * Format a date as `YYYY-MM-DD` (UTC), the shape Jira's date fields expect.
+ * Format a date as `YYYY-MM-DD` for Jira's date fields, resolved in the Kaneo
+ * display timezone so the calendar day matches the UI. A bare `toISOString()`
+ * truncates in UTC and shifts the date back a day for positive-offset zones
+ * (e.g. a due date of Jul 1 saved as Jun 30T17:00Z would sync as Jun 30).
  * Returns an empty string when there is no date (nothing to sync).
  */
 function toJiraDate(date: Date | null | undefined): string {
   if (!date) {
     return "";
   }
-  return new Date(date).toISOString().slice(0, 10);
+  // en-CA yields a `YYYY-MM-DD` format; the timezone matches the Kaneo UI.
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(new Date(date));
 }
 
 /**
