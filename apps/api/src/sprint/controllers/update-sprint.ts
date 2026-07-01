@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { sprintTable } from "../../database/schema";
@@ -23,7 +23,7 @@ async function updateSprint(
   const [existing] = await db
     .select()
     .from(sprintTable)
-    .where(eq(sprintTable.id, id))
+    .where(and(eq(sprintTable.id, id), isNull(sprintTable.deletedAt)))
     .limit(1);
 
   if (!existing) {

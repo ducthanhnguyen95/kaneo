@@ -1,9 +1,12 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import db from "../../database";
 import { sprintTable } from "../../database/schema";
 
 async function getSprints(projectId: string, statuses?: string[]) {
-  const conditions = [eq(sprintTable.projectId, projectId)];
+  const conditions = [
+    eq(sprintTable.projectId, projectId),
+    isNull(sprintTable.deletedAt),
+  ];
   if (statuses && statuses.length > 0) {
     conditions.push(inArray(sprintTable.status, statuses));
   }

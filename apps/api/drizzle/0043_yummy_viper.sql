@@ -1,0 +1,1 @@
+ALTER TABLE "sprint" ADD COLUMN "deleted_at" timestamp;
