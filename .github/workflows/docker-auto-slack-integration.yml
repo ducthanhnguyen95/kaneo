@@ -87,6 +87,19 @@ jobs:
           script: |
             set -e
             cd "${EC2_SLACK_DEV_PATH:-/opt/slack-integration-dev}"
+            # --- Backup database before pulling new image (best-effort) ---
+            mkdir -p backups
+            STAMP=$(date +%Y%m%d_%H%M%S)
+            if docker compose ps --status running --services | grep -qx slack-db; then
+              echo "Backing up database..."
+              docker compose exec -T slack-db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+                | gzip > "backups/slack_integration_${STAMP}.sql.gz" \
+                && echo "Backup saved: backups/slack_integration_${STAMP}.sql.gz" \
+                || echo "WARNING: backup failed, continuing deploy"
+              find backups -name 'slack_integration_*.sql.gz' -mtime +14 -delete || true
+            else
+              echo "slack-db service not running yet — skipping backup (first deploy?)"
+            fi
             docker compose pull
             docker compose up -d --remove-orphans
             docker image prune -f
@@ -121,6 +134,19 @@ jobs:
           script: |
             set -e
             cd "${EC2_SLACK_PRD_PATH:-/opt/slack-integration-prd}"
+            # --- Backup database before pulling new image (best-effort) ---
+            mkdir -p backups
+            STAMP=$(date +%Y%m%d_%H%M%S)
+            if docker compose ps --status running --services | grep -qx slack-db; then
+              echo "Backing up database..."
+              docker compose exec -T slack-db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+                | gzip > "backups/slack_integration_${STAMP}.sql.gz" \
+                && echo "Backup saved: backups/slack_integration_${STAMP}.sql.gz" \
+                || echo "WARNING: backup failed, continuing deploy"
+              find backups -name 'slack_integration_*.sql.gz' -mtime +14 -delete || true
+            else
+              echo "slack-db service not running yet — skipping backup (first deploy?)"
+            fi
             docker compose pull
             docker compose up -d --remove-orphans
             docker image prune -f
