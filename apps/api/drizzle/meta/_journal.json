@@ -274,6 +274,41 @@
 			"when": 1781578794403,
 			"tag": "0038_graceful_gamora",
 			"breakpoints": true
+		},
+		{
+			"idx": 39,
+			"version": "7",
+			"when": 1782209840222,
+			"tag": "0039_majestic_overlord",
+			"breakpoints": true
+		},
+		{
+			"idx": 40,
+			"version": "7",
+			"when": 1782209840223,
+			"tag": "0040_steady_squadron_supreme",
+			"breakpoints": true
+		},
+		{
+			"idx": 41,
+			"version": "7",
+			"when": 1782726486330,
+			"tag": "0041_sticky_iron_lad",
+			"breakpoints": true
+		},
+		{
+			"idx": 42,
+			"version": "7",
+			"when": 1782789520166,
+			"tag": "0042_clean_the_fury",
+			"breakpoints": true
+		},
+		{
+			"idx": 43,
+			"version": "7",
+			"when": 1782816582340,
+			"tag": "0043_yummy_viper",
+			"breakpoints": true
 		}
 	]
 }

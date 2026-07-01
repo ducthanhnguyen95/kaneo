@@ -5,9 +5,11 @@ import { timeEntrySchema } from "../schemas";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import createTimeEntry from "./controllers/create-time-entry";
 import deleteTimeEntry from "./controllers/delete-time-entry";
+import getEmployeeTimesheet from "./controllers/get-employee-timesheet";
 import getMyTimeLogs from "./controllers/get-my-time-logs";
 import getTimeEntriesByTaskId from "./controllers/get-time-entries";
 import getTimeEntry from "./controllers/get-time-entry";
+import getWorkspaceTimesheet from "./controllers/get-workspace-timesheet";
 import updateTimeEntry from "./controllers/update-time-entry";
 
 const timeEntry = new Hono<{
@@ -62,6 +64,81 @@ const timeEntry = new Hono<{
         from: query.from,
         to: query.to,
       });
+      return c.json(result);
+    },
+  )
+  .get(
+    "/timesheet/:workspaceId",
+    describeRoute({
+      operationId: "getWorkspaceTimesheet",
+      tags: ["Time Entries"],
+      description:
+        "Get all members' time entries in a workspace for the selected period",
+      responses: {
+        200: {
+          description: "Workspace timesheet entries with stats",
+          content: {
+            "application/json": { schema: resolver(v.any()) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ workspaceId: v.string() })),
+    validator(
+      "query",
+      v.optional(
+        v.object({
+          period: v.optional(
+            v.picklist([
+              "today",
+              "this_week",
+              "this_month",
+              "this_year",
+              "custom",
+            ]),
+          ),
+          from: v.optional(v.string()),
+          to: v.optional(v.string()),
+        }),
+      ),
+    ),
+    workspaceAccess.fromParam("workspaceId"),
+    async (c) => {
+      const { workspaceId } = c.req.valid("param");
+      const query = c.req.valid("query") ?? {};
+      const result = await getWorkspaceTimesheet({
+        workspaceId,
+        period: query.period ?? "this_week",
+        from: query.from,
+        to: query.to,
+      });
+      return c.json(result);
+    },
+  )
+  .get(
+    "/timesheet/:workspaceId/employee/:userId",
+    describeRoute({
+      operationId: "getEmployeeTimesheet",
+      tags: ["Time Entries"],
+      description:
+        "Get the full time entry history of a single member across all projects in a workspace (BR-05)",
+      responses: {
+        200: {
+          description: "Employee timesheet entries with stats",
+          content: {
+            "application/json": { schema: resolver(v.any()) },
+          },
+        },
+      },
+    }),
+    validator(
+      "param",
+      v.object({ workspaceId: v.string(), userId: v.string() }),
+    ),
+    workspaceAccess.fromParam("workspaceId"),
+    async (c) => {
+      const { workspaceId, userId } = c.req.valid("param");
+      const result = await getEmployeeTimesheet({ workspaceId, userId });
       return c.json(result);
     },
   )

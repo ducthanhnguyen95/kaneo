@@ -85,6 +85,12 @@ export function NavMain() {
       badge: null,
     },
     {
+      title: t("navigation:sidebar.timesheet"),
+      url: `/dashboard/workspace/${workspace.id}/timesheet`,
+      isActive: path === `/dashboard/workspace/${workspace.id}/timesheet`,
+      badge: null,
+    },
+    {
       title: t("navigation:sidebar.teams"),
       url: `/dashboard/workspace/${workspace.id}/teams`,
       isActive: path === `/dashboard/workspace/${workspace.id}/teams`,

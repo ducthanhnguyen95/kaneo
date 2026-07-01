@@ -113,8 +113,8 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
     const typeList = options.types.split(",").map((t) => t.trim());
     conditions.push(inArray(taskTable.type, typeList));
   } else {
-    // Mặc định: chỉ lấy task và subtask cho Kanban/List view (ẩn epic và story)
-    conditions.push(notInArray(taskTable.type, ["epic", "story"]));
+    // Mặc định: ẩn epic khỏi Kanban/List view (hiển thị story, task, bug...)
+    conditions.push(notInArray(taskTable.type, ["epic"]));
   }
 
   if (options.parentId !== undefined) {
@@ -162,6 +162,7 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
     projectId: taskTable.projectId,
     type: taskTable.type,
     parentId: taskTable.parentId,
+    sprintId: taskTable.sprintId,
   };
 
   const query = db

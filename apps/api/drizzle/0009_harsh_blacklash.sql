@@ -24,9 +24,9 @@ CREATE TABLE "integration" (
 ALTER TABLE "external_link" ADD CONSTRAINT "external_link_task_id_task_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."task"("id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
 ALTER TABLE "external_link" ADD CONSTRAINT "external_link_integration_id_integration_id_fk" FOREIGN KEY ("integration_id") REFERENCES "public"."integration"("id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
 ALTER TABLE "integration" ADD CONSTRAINT "integration_project_id_project_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."project"("id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
-CREATE INDEX "external_link_taskId_idx" ON "external_link" USING btree ("task_id");--> statement-breakpoint
-CREATE INDEX "external_link_integrationId_idx" ON "external_link" USING btree ("integration_id");--> statement-breakpoint
-CREATE INDEX "external_link_externalId_idx" ON "external_link" USING btree ("external_id");--> statement-breakpoint
-CREATE INDEX "external_link_resourceType_idx" ON "external_link" USING btree ("resource_type");--> statement-breakpoint
-CREATE INDEX "integration_projectId_idx" ON "integration" USING btree ("project_id");--> statement-breakpoint
-CREATE INDEX "integration_type_idx" ON "integration" USING btree ("type");
+CREATE INDEX IF NOT EXISTS "external_link_taskId_idx" ON "external_link" USING btree ("task_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "external_link_integrationId_idx" ON "external_link" USING btree ("integration_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "external_link_externalId_idx" ON "external_link" USING btree ("external_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "external_link_resourceType_idx" ON "external_link" USING btree ("resource_type");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "integration_projectId_idx" ON "integration" USING btree ("project_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "integration_type_idx" ON "integration" USING btree ("type");

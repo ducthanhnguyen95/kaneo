@@ -1,8 +1,9 @@
 import { client } from "@kaneo/libs";
 
-async function getSprints(projectId: string) {
+async function getSprints(projectId: string, status?: string) {
   const response = await client.sprint[":projectId"].$get({
     param: { projectId },
+    query: status ? { status } : undefined,
   });
 
   if (!response.ok) {

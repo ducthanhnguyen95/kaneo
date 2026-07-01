@@ -35,6 +35,7 @@ async function createComment(taskId: string, userId: string, content: string) {
     await publishEvent("task.comment_created", {
       ...activity,
       comment: `"${user?.name}" commented: ${content}`,
+      content,
       projectId: task.projectId,
     });
   }

@@ -1,41 +1,23 @@
 import { Cron } from "croner";
 import { checkDueDateReminders } from "./due-date-reminders";
-import {
-  runDailyDigestSweep,
-  runDueDateReminderSweep,
-  runOverdueWarningSweep,
-} from "./slack-sweeps";
+import { runDynamicSlackSweeps } from "./slack-sweeps";
 
 const jobs: Cron[] = [];
 
 export function initializeScheduler(): void {
   jobs.push(new Cron("*/5 * * * *", checkDueDateReminders));
 
-  // Slack Cron Sweeps (TASK-05)
+  // Slack Cron Sweeps (TASK-05) - run check every 5 minutes
   jobs.push(
     new Cron(
-      "5 0 * * *",
+      "*/5 * * * *",
       { timezone: "Asia/Ho_Chi_Minh" },
-      runDueDateReminderSweep,
-    ),
-  );
-  jobs.push(
-    new Cron(
-      "0 6 * * *",
-      { timezone: "Asia/Ho_Chi_Minh" },
-      runOverdueWarningSweep,
-    ),
-  );
-  jobs.push(
-    new Cron(
-      "0 9 * * 1-5",
-      { timezone: "Asia/Ho_Chi_Minh" },
-      runDailyDigestSweep,
+      runDynamicSlackSweeps,
     ),
   );
 
   console.log(
-    "⏰ Scheduler started (due date reminders every 5 minutes + Slack sweeps registered)",
+    "⏰ Scheduler started (due date reminders and dynamic Slack sweeps registered)",
   );
 }
 

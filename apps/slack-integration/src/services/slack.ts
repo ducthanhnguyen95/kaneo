@@ -288,7 +288,7 @@ export function createTaskPreviewBlocks(
       elements: [
         {
           type: "mrkdwn",
-          text: `As of today at ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`,
+          text: `As of today at ${new Date().toLocaleTimeString("en-US", { timeZone: "Asia/Ho_Chi_Minh", hour: "numeric", minute: "2-digit" })}`,
         },
       ],
     },
@@ -388,6 +388,7 @@ export async function sendSlackWebhook(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(10000),
       });
       if (response.ok) {
         log.info(

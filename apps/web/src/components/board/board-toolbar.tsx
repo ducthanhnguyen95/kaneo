@@ -1,4 +1,4 @@
-import { Filter, PanelsTopLeft, Rows3, X } from "lucide-react";
+import { Filter, PanelsTopLeft, Plus, Rows3, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import SortControl from "@/components/common/sort-control";
@@ -58,6 +58,7 @@ type BoardToolbarProps = {
   setViewMode: (mode: "board" | "list") => void;
   sort: SortConfig;
   onSortChange: (sort: SortConfig) => void;
+  onCreateTask?: () => void;
 };
 
 function CheckSlot({ checked }: { checked: boolean }) {
@@ -142,6 +143,7 @@ export default function BoardToolbar({
   setViewMode,
   sort,
   onSortChange,
+  onCreateTask,
 }: BoardToolbarProps) {
   const { t } = useTranslation();
   const selectedStatusIds = filters.status ?? [];
@@ -535,6 +537,17 @@ export default function BoardToolbar({
             </DropdownMenu>
 
             <SortControl sort={sort} onSortChange={onSortChange} />
+
+            {onCreateTask && (
+              <button
+                type="button"
+                onClick={onCreateTask}
+                className="inline-flex h-7 items-center gap-1 rounded-md bg-foreground text-background px-2.5 text-xs font-semibold hover:bg-foreground/90 transition-colors cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {t("common:actions.create", { defaultValue: "Create" })}
+              </button>
+            )}
 
             {selectedStatusIds.length > 0 && (
               <ActiveFilterChip

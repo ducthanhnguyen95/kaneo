@@ -9,7 +9,7 @@ import ProjectLayout from "@/components/common/project-layout";
 import SortControl from "@/components/common/sort-control";
 import PageTitle from "@/components/page-title";
 import CreateTaskModal from "@/components/shared/modals/create-task-modal";
-import SprintBlock from "@/components/sprint/sprint-block";
+import SprintCompleteDialog from "@/components/sprint/sprint-complete-dialog";
 import SprintEditDialog from "@/components/sprint/sprint-edit-dialog";
 import TaskDetailsSheet from "@/components/task/task-details-sheet";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -26,7 +26,9 @@ import {
 } from "@/components/ui/menu";
 import labelColors from "@/constants/label-colors";
 import { shortcuts } from "@/constants/shortcuts";
+import useCompleteSprint from "@/hooks/mutations/sprint/use-complete-sprint";
 import useCreateSprint from "@/hooks/mutations/sprint/use-create-sprint";
+import useDeleteSprint from "@/hooks/mutations/sprint/use-delete-sprint";
 import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
 import useGetLabelsByWorkspace from "@/hooks/queries/label/use-get-labels-by-workspace";
 import { useGetSprints } from "@/hooks/queries/sprint/use-get-sprints";
@@ -65,6 +67,7 @@ function RouteComponent() {
   const { data } = useGetTasks(projectId);
   const { project, setProject } = useProjectStore();
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
+  const [defaultSprintId, setDefaultSprintId] = useState<string | null>(null);
   const { mutate: updateTask } = useUpdateTask();
 
   const { data: sprints = [] } = useGetSprints(projectId);
@@ -72,6 +75,72 @@ function RouteComponent() {
   const { mutateAsync: createSprint, isPending: isCreatingSprint } =
     useCreateSprint();
   const [editingSprint, setEditingSprint] = useState<Sprint | null>(null);
+  const [startingSprint, setStartingSprint] = useState<Sprint | null>(null);
+  const { mutateAsync: completeSprint } = useCompleteSprint(projectId);
+  const [completingSprint, setCompletingSprint] = useState<Sprint | null>(null);
+  const [incompleteTasksForComplete, setIncompleteTasksForComplete] = useState<
+    Task[]
+  >([]);
+  const { mutateAsync: deleteSprint } = useDeleteSprint(projectId);
+
+  const handleDeleteSprint = async (sprint: Sprint) => {
+    try {
+      await deleteSprint({ id: sprint.id });
+      toast.success("Sprint deleted successfully");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to delete sprint",
+      );
+    }
+  };
+
+  const handleStartSprint = (sprint: Sprint) => {
+    const hasActive = sprintList.some((s) => s.status === "active");
+    if (hasActive) {
+      toast.error(
+        "An active sprint already exists. Please complete it before starting a new one.",
+      );
+      return;
+    }
+    setStartingSprint(sprint);
+  };
+
+  const handleCompleteSprint = async (sprint: Sprint) => {
+    const columnTasks = (project?.columns || []).flatMap(
+      (col) => col.tasks || [],
+    );
+    const allTasks = [
+      ...(project?.plannedTasks || []),
+      ...(project?.archivedTasks || []),
+      ...columnTasks,
+    ];
+
+    const doneSlugsList = (project?.columns || [])
+      .filter((col) => col.isFinal || col.slug === "done")
+      .map((col) => col.slug);
+    if (doneSlugsList.length === 0) {
+      doneSlugsList.push("done");
+    }
+    const finalSlugsSet = new Set(doneSlugsList);
+
+    const incomplete = allTasks.filter(
+      (task) => task.sprintId === sprint.id && !finalSlugsSet.has(task.status),
+    );
+
+    if (incomplete.length === 0) {
+      try {
+        await completeSprint({ id: sprint.id, destinationSprintId: null });
+        toast.success("Sprint completed successfully");
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "Failed to complete sprint",
+        );
+      }
+    } else {
+      setIncompleteTasksForComplete(incomplete);
+      setCompletingSprint(sprint);
+    }
+  };
 
   const handleCreateSprint = async () => {
     try {
@@ -718,23 +787,19 @@ function RouteComponent() {
           </div>
         </div>
 
-        {sprintList.length > 0 && (
-          <div className="shrink-0 max-h-[40%] overflow-y-auto border-b border-border/80 bg-card px-3 py-3 md:px-4 flex flex-col gap-2">
-            {sprintList.map((sprint) => (
-              <SprintBlock
-                key={sprint.id}
-                sprint={sprint}
-                onEdit={setEditingSprint}
-                onCreateIssue={() => setIsTaskModalOpen(true)}
-              />
-            ))}
-          </div>
-        )}
-
         <div className="flex-1 overflow-hidden bg-card h-full">
           {sortedProject ? (
             <BacklogListView
               project={sortedProject}
+              sprints={sprintList}
+              onEditSprint={setEditingSprint}
+              onStartSprint={handleStartSprint}
+              onCompleteSprint={handleCompleteSprint}
+              onDeleteSprint={handleDeleteSprint}
+              onCreateSprintIssue={(sprint) => {
+                setDefaultSprintId(sprint.id);
+                setIsTaskModalOpen(true);
+              }}
               disableDragDrop={sort.field !== "position"}
             />
           ) : (
@@ -753,8 +818,12 @@ function RouteComponent() {
         <CreateTaskModal
           open={isTaskModalOpen}
           projectId={projectId}
-          onClose={() => setIsTaskModalOpen(false)}
+          onClose={() => {
+            setIsTaskModalOpen(false);
+            setDefaultSprintId(null);
+          }}
           status="planned"
+          defaultSprintId={defaultSprintId}
         />
 
         <SprintEditDialog
@@ -762,6 +831,29 @@ function RouteComponent() {
           onClose={() => setEditingSprint(null)}
           projectId={projectId}
           sprint={editingSprint}
+          mode="edit"
+        />
+
+        <SprintEditDialog
+          open={startingSprint !== null}
+          onClose={() => setStartingSprint(null)}
+          projectId={projectId}
+          sprint={startingSprint}
+          mode="start"
+        />
+
+        <SprintCompleteDialog
+          open={completingSprint !== null}
+          onClose={() => {
+            setCompletingSprint(null);
+            setIncompleteTasksForComplete([]);
+          }}
+          projectId={projectId}
+          workspaceId={workspaceId}
+          sprint={completingSprint}
+          incompleteTasks={incompleteTasksForComplete}
+          allSprints={sprintList}
+          projectSlug={project?.slug}
         />
 
         <TaskDetailsSheet

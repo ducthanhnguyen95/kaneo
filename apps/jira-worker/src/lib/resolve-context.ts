@@ -1,5 +1,7 @@
 import type { HandlerResult } from "../handlers";
 import type {
+  AttachmentContext,
+  AttachmentDeleteContext,
   IssueLink,
   JiraSyncConfig,
   OutboxItem,
@@ -11,7 +13,30 @@ export type ResolvedContext = {
   config: JiraSyncConfig;
   issueLink: IssueLink | null;
   credential: SyncCredential;
+  attachment: AttachmentContext | null;
+  attachmentDelete: AttachmentDeleteContext | null;
 };
+
+/**
+ * Decide what to do when an operation has no linked Jira issue yet.
+ *
+ * - When issue creation is enabled for new tasks, the link is almost certainly
+ *   still being created — `create_issue` is enqueued first but may be in retry
+ *   backoff, during which a follow-up (field/assign/attachment) can be claimed
+ *   ahead of it. Retry so the operation applies once the issue exists, instead
+ *   of silently dropping the create-time change.
+ * - When issue creation is disabled, the task is simply not synced to Jira, so
+ *   there is nothing to do.
+ */
+export function noIssueLinkResult(config: JiraSyncConfig): HandlerResult {
+  if (config.createIssueOnTaskCreated === false) {
+    return { status: "done" };
+  }
+  return {
+    status: "retry",
+    error: "Linked Jira issue not created yet; waiting for create_issue",
+  };
+}
 
 /**
  * WORKER-TOKEN: resolve everything a project-scoped operation needs and enforce
@@ -29,7 +54,11 @@ export async function resolveSyncContext(
   if (!context) {
     return {
       ok: false,
-      result: { status: "dead", error: "Outbox item context not found" },
+      result: {
+        status: "dead",
+        error: "Outbox item context not found",
+        code: "unknown",
+      },
     };
   }
 
@@ -39,6 +68,7 @@ export async function resolveSyncContext(
       result: {
         status: "dead",
         error: "Jira integration config missing or removed",
+        code: "unknown",
       },
     };
   }
@@ -49,6 +79,7 @@ export async function resolveSyncContext(
       result: {
         status: "dead",
         error: "Missing actor_user_id; cannot resolve a Jira credential",
+        code: "missing_account_mapping",
       },
     };
   }
@@ -59,6 +90,7 @@ export async function resolveSyncContext(
       result: {
         status: "dead",
         error: `Actor has no Jira credential for ${context.config.siteUrl}`,
+        code: "missing_account_mapping",
       },
     };
   }
@@ -69,6 +101,7 @@ export async function resolveSyncContext(
       result: {
         status: "dead",
         error: "Actor's Jira credential is invalid (re-connect required)",
+        code: "missing_account_mapping",
       },
     };
   }
@@ -79,6 +112,7 @@ export async function resolveSyncContext(
       result: {
         status: "dead",
         error: "Failed to decrypt the actor's Jira API token",
+        code: "missing_account_mapping",
       },
     };
   }
@@ -89,6 +123,8 @@ export async function resolveSyncContext(
       config: context.config,
       issueLink: context.issueLink,
       credential: context.credential,
+      attachment: context.attachment ?? null,
+      attachmentDelete: context.attachmentDelete ?? null,
     },
   };
 }

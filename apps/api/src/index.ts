@@ -3,7 +3,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import { createNodeWebSocket } from "@hono/node-ws";
 import type { Session, User } from "better-auth/types";
-import { eq } from "drizzle-orm";
+import { eq, isNull } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -615,6 +615,42 @@ export function createApp() {
   };
 }
 
+async function seedSlackReminderSettings() {
+  const settings = await db
+    .select()
+    .from(schema.slackReminderSettingTable)
+    .limit(1);
+  if (settings.length === 0) {
+    console.log("🌱 Seeding default Slack reminder settings...");
+    const [inserted] = await db
+      .insert(schema.slackReminderSettingTable)
+      .values({
+        dueDateReminderTime: "00:05",
+        dueDateReminderDays: 3,
+        overdueWarningTime: "06:00",
+        overdueWarningDays: 1,
+        dailyDigestTime: "09:00",
+        dailyDigestDaysOfWeek: [1, 2, 3, 4, 5],
+      })
+      .returning({ id: schema.slackReminderSettingTable.id });
+    console.log("🌱 Default Slack reminder settings seeded!");
+
+    if (inserted) {
+      const defaultId = inserted.id;
+      const updated = await db
+        .update(schema.projectTable)
+        .set({ slackReminderSettingId: defaultId })
+        .where(isNull(schema.projectTable.slackReminderSettingId))
+        .returning({ id: schema.projectTable.id });
+      if (updated.length > 0) {
+        console.log(
+          `🌱 Backfilled ${updated.length} existing projects with default Slack reminder settings ID.`,
+        );
+      }
+    }
+  }
+}
+
 export async function runStartupTasks() {
   const currentDir = dirname(fileURLToPath(import.meta.url));
 
@@ -626,6 +662,8 @@ export async function runStartupTasks() {
     migrationsFolder: `${currentDir}/../drizzle`,
   });
   console.log("✅ Database migrated successfully!");
+
+  await seedSlackReminderSettings();
 
   // After Drizzle migrations: apikey table must exist so we can align columns
   // with Better Auth (reference_id + nullable user_id).
@@ -762,5 +800,7 @@ export type AppType =
   | typeof invitationPublicApi
   | typeof oauthApi
   | typeof integrationApi;
+
+export { SprintDuration } from "./sprint/sprintDuration";
 
 export default app;

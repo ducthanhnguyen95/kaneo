@@ -10,6 +10,11 @@ export const syncFieldKeys = [
   "description",
   "priority",
   "comment",
+  "dueDate",
+  "startDate",
+  "estimate",
+  "attachment",
+  "labels",
 ] as const;
 
 const syncFieldsSchema = v.object({
@@ -19,6 +24,11 @@ const syncFieldsSchema = v.object({
   description: v.optional(v.boolean()),
   priority: v.optional(v.boolean()),
   comment: v.optional(v.boolean()),
+  dueDate: v.optional(v.boolean()),
+  startDate: v.optional(v.boolean()),
+  estimate: v.optional(v.boolean()),
+  attachment: v.optional(v.boolean()),
+  labels: v.optional(v.boolean()),
 });
 
 export const jiraConfigSchema = v.object({
@@ -29,6 +39,10 @@ export const jiraConfigSchema = v.object({
   statusMapping: v.optional(v.record(v.string(), v.string())),
   priorityMapping: v.optional(v.record(v.string(), v.string())),
   syncFields: v.optional(syncFieldsSchema),
+  // Jira has no universal "start date" core field, so syncing it requires the
+  // project's custom field id (e.g. "customfield_10015"). When unset, start
+  // date changes are skipped (soft) even if syncFields.startDate is on.
+  startDateFieldId: v.optional(v.string()),
   // Hierarchy (§8): MVP defaults to "flat"; "leaf"/"tree" are post-MVP.
   hierarchyStrategy: v.optional(v.picklist(hierarchyStrategies)),
   issueTypeMapping: v.optional(v.record(v.string(), v.string())),
@@ -74,6 +88,11 @@ export const defaultJiraConfig: Pick<
     description: true,
     priority: true,
     comment: true,
+    dueDate: true,
+    startDate: true,
+    estimate: true,
+    attachment: true,
+    labels: true,
   },
   statusMapping: {},
   priorityMapping: {},

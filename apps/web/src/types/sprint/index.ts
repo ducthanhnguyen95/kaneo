@@ -5,6 +5,7 @@ type Sprint = {
   projectId: string;
   name: string;
   goal: string | null;
+  duration: string;
   status: SprintStatus;
   startDate: string | null;
   endDate: string | null;

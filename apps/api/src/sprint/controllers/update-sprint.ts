@@ -1,8 +1,10 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { sprintTable } from "../../database/schema";
 import { publishEvent } from "../../events";
+
+import type { SprintDuration } from "../sprintDuration";
 
 // BR-04 data constraints for the Edit Sprint modal.
 const NAME_MAX_LENGTH = 255;
@@ -13,6 +15,7 @@ async function updateSprint(
   data: {
     name?: string;
     goal?: string | null;
+    duration?: SprintDuration;
     startDate?: string | null;
     endDate?: string | null;
   },
@@ -20,7 +23,7 @@ async function updateSprint(
   const [existing] = await db
     .select()
     .from(sprintTable)
-    .where(eq(sprintTable.id, id))
+    .where(and(eq(sprintTable.id, id), isNull(sprintTable.deletedAt)))
     .limit(1);
 
   if (!existing) {
@@ -31,6 +34,38 @@ async function updateSprint(
     throw new HTTPException(400, {
       message: "A completed sprint cannot be edited",
     });
+  }
+
+  if (existing.status === "active") {
+    if (data.startDate !== undefined) {
+      const existingTime = existing.startDate
+        ? new Date(existing.startDate).getTime()
+        : null;
+      const inputTime = data.startDate
+        ? new Date(data.startDate).getTime()
+        : null;
+      if (existingTime !== inputTime) {
+        throw new HTTPException(400, {
+          message: "Cannot update start date of an active sprint",
+        });
+      }
+    }
+    if (data.endDate !== undefined) {
+      const existingTime = existing.endDate
+        ? new Date(existing.endDate).getTime()
+        : null;
+      const inputTime = data.endDate ? new Date(data.endDate).getTime() : null;
+      if (existingTime !== inputTime) {
+        throw new HTTPException(400, {
+          message: "Cannot update end date of an active sprint",
+        });
+      }
+    }
+    if (data.duration !== undefined && data.duration !== existing.duration) {
+      throw new HTTPException(400, {
+        message: "Cannot update duration of an active sprint",
+      });
+    }
   }
 
   const updates: Partial<typeof sprintTable.$inferInsert> = {};
@@ -59,6 +94,10 @@ async function updateSprint(
       });
     }
     updates.goal = trimmedGoal;
+  }
+
+  if (data.duration !== undefined) {
+    updates.duration = data.duration;
   }
 
   if (data.startDate !== undefined) {

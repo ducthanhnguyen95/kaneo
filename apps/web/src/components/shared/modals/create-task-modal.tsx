@@ -1,13 +1,17 @@
 import { useLocation } from "@tanstack/react-router";
 import { produce } from "immer";
 import {
+  Bookmark,
   Bug,
   CalendarIcon,
   Check,
   CheckSquare,
   FlaskConical,
   GitPullRequest,
+  HelpCircle,
+  Network,
   Plus,
+  RefreshCw,
   Search,
   Tag,
   UserIcon,
@@ -16,6 +20,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import TaskDescriptionEditor from "@/components/task/task-description-editor";
+import TaskParentPopover from "@/components/task/task-parent-popover";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -45,6 +50,8 @@ import useCreateTask from "@/hooks/mutations/task/use-create-task";
 import { useDeleteTask } from "@/hooks/mutations/task/use-delete-task";
 import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
 import useGetLabelsByWorkspace from "@/hooks/queries/label/use-get-labels-by-workspace";
+import { useGetSprints } from "@/hooks/queries/sprint/use-get-sprints";
+import { useGetTasks } from "@/hooks/queries/task/use-get-tasks";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
 import { cn } from "@/lib/cn";
@@ -59,17 +66,24 @@ type CreateTaskModalProps = {
   onClose: () => void;
   status?: string;
   projectId?: string;
+  defaultSprintId?: string | null;
 };
 
-type Priority = "no-priority" | "low" | "medium" | "high" | "urgent";
-
-type WorkItemType = "task" | "bug" | "change_request" | "uat_bug";
+type WorkItemType =
+  | "story"
+  | "task"
+  | "bug"
+  | "change_request"
+  | "uat_bug"
+  | "other";
 
 const WORK_ITEM_TYPES = [
+  { value: "story", icon: Bookmark, color: "text-green-500" },
   { value: "task", icon: CheckSquare, color: "text-blue-500" },
   { value: "bug", icon: Bug, color: "text-red-500" },
   { value: "change_request", icon: GitPullRequest, color: "text-amber-500" },
   { value: "uat_bug", icon: FlaskConical, color: "text-orange-500" },
+  { value: "other", icon: HelpCircle, color: "text-purple-500" },
 ] as const;
 
 type LabelColor =
@@ -116,11 +130,42 @@ function normalizeTask(
   };
 }
 
+type Priority = "no-priority" | "low" | "medium" | "high" | "urgent";
+
+function isValidParent(
+  childType: string,
+  parentType: string | null | undefined,
+): boolean {
+  if (!parentType) return true;
+  if (childType === "epic") return false;
+  if (childType === "story") return parentType === "epic";
+  if (
+    childType === "task" ||
+    childType === "bug" ||
+    childType === "change_request" ||
+    childType === "uat_bug" ||
+    childType === "other"
+  ) {
+    return parentType === "epic" || parentType === "story";
+  }
+  if (childType === "subtask") {
+    return (
+      parentType === "task" ||
+      parentType === "bug" ||
+      parentType === "change_request" ||
+      parentType === "uat_bug" ||
+      parentType === "other"
+    );
+  }
+  return true;
+}
+
 function CreateTaskModal({
   open,
   onClose,
   status,
   projectId,
+  defaultSprintId,
 }: CreateTaskModalProps) {
   const { t } = useTranslation();
   const { project, setProject } = useProjectStore();
@@ -199,6 +244,16 @@ function CreateTaskModal({
   const [createMore, setCreateMore] = useState(false);
   const [labels, setLabels] = useState<Label[]>([]);
   const [draftTask, setDraftTask] = useState<Task | null>(null);
+  const [parentId, setParentId] = useState<string | null>(null);
+  const [sprintId, setSprintId] = useState<string | null>(
+    defaultSprintId || null,
+  );
+
+  useEffect(() => {
+    if (open) {
+      setSprintId(defaultSprintId || null);
+    }
+  }, [open, defaultSprintId]);
 
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [labelsStep, setLabelsStep] = useState<PopoverStep>("select");
@@ -209,6 +264,51 @@ function CreateTaskModal({
   const routeProjectId =
     location.pathname.match(/\/project\/([^/]+)/)?.[1] ?? null;
   const resolvedProjectId = projectId || project?.id || routeProjectId || "";
+
+  const { data: sprints = [] } = useGetSprints(
+    resolvedProjectId,
+    "planned,active",
+  );
+
+  const activeAndPlannedSprints = useMemo(() => {
+    return sprints
+      .filter((s) => s.status !== "completed")
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      );
+  }, [sprints]);
+
+  const selectedSprint = useMemo(() => {
+    return sprints.find((s) => s.id === sprintId);
+  }, [sprints, sprintId]);
+
+  const { data: projectTasksData } = useGetTasks(resolvedProjectId, {
+    types: "epic,story,task,subtask,bug,change_request,uat_bug,other",
+  });
+  const projectTasks = useMemo(() => {
+    if (!projectTasksData) return [];
+    const colTasks =
+      projectTasksData.columns?.flatMap((col: any) => col.tasks) || [];
+    const planned = projectTasksData.plannedTasks || [];
+    const archived = projectTasksData.archivedTasks || [];
+    return [...colTasks, ...planned, ...archived];
+  }, [projectTasksData]);
+
+  useEffect(() => {
+    if (taskType === "epic") {
+      setParentId(null);
+      return;
+    }
+    if (parentId && projectTasks.length > 0) {
+      const parentTask = projectTasks.find((t) => t.id === parentId);
+      if (parentTask) {
+        if (!isValidParent(taskType, parentTask.type)) {
+          setParentId(null);
+        }
+      }
+    }
+  }, [taskType, parentId, projectTasks]);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const draftCreationPromiseRef = useRef<Promise<Task> | null>(null);
@@ -259,6 +359,8 @@ function CreateTaskModal({
     draftCreationPromiseRef.current = null;
     didSubmitRef.current = false;
     setDraftTask(null);
+    setParentId(null);
+    setSprintId(null);
     onClose();
 
     if (shouldDeleteDraft) {
@@ -348,6 +450,9 @@ function CreateTaskModal({
       startDate: startDate ? startDate.toISOString() : undefined,
       dueDate: dueDate ? dueDate.toISOString() : undefined,
       status: draftStatus,
+      type: taskType,
+      parentId: parentId,
+      sprintId: sprintId || undefined,
     }).then((task) => normalizeTask(task));
 
     draftCreationPromiseRef.current = draftPromise;
@@ -377,6 +482,9 @@ function CreateTaskModal({
     resolvedProjectId,
     title,
     t,
+    parentId,
+    taskType,
+    sprintId,
   ]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -399,6 +507,9 @@ function CreateTaskModal({
               startDate: startDate ? startDate.toISOString() : null,
               dueDate: dueDate ? dueDate.toISOString() : null,
               projectId: resolvedProjectId,
+              type: taskType,
+              parentId: parentId,
+              sprintId: sprintId,
             }),
           )
         : normalizeTask(
@@ -412,6 +523,8 @@ function CreateTaskModal({
               dueDate: dueDate ? dueDate.toISOString() : undefined,
               status: taskStatus,
               type: taskType,
+              parentId: parentId,
+              sprintId: sprintId || undefined,
             }),
           );
 
@@ -445,6 +558,7 @@ function CreateTaskModal({
         setStartDate(undefined);
         setDueDate(undefined);
         setLabels([]);
+        setSprintId(null);
         setLabelsStep("select");
         setSearchValue("");
         setSelectedColor("gray");
@@ -452,6 +566,7 @@ function CreateTaskModal({
         draftCreationPromiseRef.current = null;
         didSubmitRef.current = false;
         setDraftTask(null);
+        setParentId(null);
       } else {
         handleClose();
       }
@@ -482,7 +597,7 @@ function CreateTaskModal({
     if (status) {
       return t(`tasks:status.${status}`);
     }
-    return t("tasks:status.in-progress");
+    return t("tasks:status.to-do");
   }, [status, t]);
   const selectedUser = workspaceUsers?.members?.find(
     (u) => u.userId === assigneeId,
@@ -711,6 +826,62 @@ function CreateTaskModal({
                           {t(`tasks:types.${type.value}`)}
                         </span>
                         {taskType === type.value && (
+                          <Check className="ml-auto h-4 w-4" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(
+                      "flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors border border-border hover:bg-accent/50",
+                      sprintId
+                        ? "bg-accent/30 text-foreground"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>
+                      {selectedSprint
+                        ? selectedSprint.name.length > 15
+                          ? `${selectedSprint.name.slice(0, 15)}...`
+                          : selectedSprint.name
+                        : t("tasks:sprint.sprint", { defaultValue: "Sprint" })}
+                    </span>
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent className="w-48 p-1" align="start">
+                  <div className="space-y-1 max-h-60 overflow-y-auto">
+                    <button
+                      type="button"
+                      className="w-full flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-accent/50 text-left transition-colors h-8 rounded"
+                      onClick={() => setSprintId(null)}
+                    >
+                      <span className="text-sm">
+                        {t("tasks:sprint.noSprint", {
+                          defaultValue: "No sprint",
+                        })}
+                      </span>
+                      {sprintId === null && (
+                        <Check className="ml-auto h-4 w-4" />
+                      )}
+                    </button>
+                    {activeAndPlannedSprints.map((sprint) => (
+                      <button
+                        key={sprint.id}
+                        type="button"
+                        className="w-full flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-accent/50 text-left transition-colors h-8 rounded"
+                        onClick={() => setSprintId(sprint.id)}
+                      >
+                        <span className="text-sm truncate flex-1">
+                          {sprint.name}
+                        </span>
+                        {sprintId === sprint.id && (
                           <Check className="ml-auto h-4 w-4" />
                         )}
                       </button>
@@ -1063,6 +1234,44 @@ function CreateTaskModal({
                   )}
                 </PopoverContent>
               </Popover>
+
+              {taskType !== "epic" && (
+                <TaskParentPopover
+                  projectId={resolvedProjectId}
+                  currentType={taskType}
+                  parentId={parentId}
+                  onChange={setParentId}
+                >
+                  <button
+                    type="button"
+                    className={cn(
+                      "flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors border border-border hover:bg-accent/50",
+                      parentId
+                        ? "bg-accent/30 text-foreground"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    <Network className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                    {(() => {
+                      const parentTask = projectTasks.find(
+                        (t) => t.id === parentId,
+                      );
+                      const projectSlug = project?.slug || "";
+                      return parentTask ? (
+                        <span className="truncate max-w-[150px]">
+                          {projectSlug}-{parentTask.number}: {parentTask.title}
+                        </span>
+                      ) : (
+                        <span>
+                          {t("tasks:properties.parentNone", {
+                            defaultValue: "Parent (None)",
+                          })}
+                        </span>
+                      );
+                    })()}
+                  </button>
+                </TaskParentPopover>
+              )}
             </div>
           </div>
 

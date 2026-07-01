@@ -6,5 +6,7 @@ export function useGetEpics(projectId: string) {
     queryKey: ["epics", projectId],
     queryFn: () => getEpics(projectId),
     enabled: Boolean(projectId),
+    refetchOnMount: "always",
+    staleTime: 0,
   });
 }

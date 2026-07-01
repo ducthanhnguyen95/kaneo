@@ -22,7 +22,8 @@ export type TaskType =
   | "subtask"
   | "bug"
   | "change_request"
-  | "uat_bug";
+  | "uat_bug"
+  | "other";
 
 export type TaskAncestor = {
   id: string;
@@ -49,6 +50,8 @@ type Task = {
   assigneeImage?: string | null;
   projectId: string;
   columnId?: string | null;
+  sprintId?: string | null;
+  sprintName?: string | null;
   labels?: TaskLabel[];
   externalLinks?: TaskExternalLink[];
   type: TaskType;

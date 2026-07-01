@@ -3,17 +3,28 @@ import { routeOperation } from "./handlers";
 import { processLookup } from "./handlers/lookup";
 import { kaneoApi } from "./lib/api-client";
 import { computeBackoffMs } from "./lib/retry";
+import type { AlertCode } from "./lib/slack-alert";
 import { sendDeadLetterAlert } from "./lib/slack-alert";
 import type { OutboxItem } from "./types";
 
 async function deadLetter(
   item: OutboxItem,
   error: string,
-  issueKey?: string | null,
+  details?: {
+    issueKey?: string | null;
+    issueUrl?: string | null;
+    code?: AlertCode;
+  },
 ): Promise<void> {
   // ALERT-1: surface the dead-letter to Slack before recording it, so an
   // operator can act even if the API call below races a shutdown.
-  await sendDeadLetterAlert({ item, reason: error, issueKey });
+  await sendDeadLetterAlert({
+    item,
+    reason: error,
+    code: details?.code,
+    issueKey: details?.issueKey,
+    issueUrl: details?.issueUrl,
+  });
   await kaneoApi.dead(item.id, error);
 }
 
@@ -31,7 +42,9 @@ async function processItem(item: OutboxItem): Promise<void> {
 
   const handler = routeOperation(item.operation);
   if (!handler) {
-    await deadLetter(item, `No handler for operation "${item.operation}"`);
+    await deadLetter(item, `No handler for operation "${item.operation}"`, {
+      code: "unknown",
+    });
     return;
   }
 
@@ -40,14 +53,23 @@ async function processItem(item: OutboxItem): Promise<void> {
     if (result.status === "done") {
       await kaneoApi.complete(item.id);
     } else if (result.status === "dead") {
-      await deadLetter(item, result.error, result.issueKey);
+      await deadLetter(item, result.error, {
+        issueKey: result.issueKey,
+        issueUrl: result.issueUrl,
+        code: result.code,
+      });
     } else {
       // Retry vs dead-letter-on-exhaustion is decided server-side; the worker
       // reports the failure plus a backoff (honoring Retry-After when set).
       const delay = result.retryDelayMs ?? computeBackoffMs(item.attempts);
       const outcome = await kaneoApi.retry(item.id, result.error, delay);
       if (outcome === "dead") {
-        await sendDeadLetterAlert({ item, reason: result.error });
+        // Exhausted retries on a transient failure (network/timeout, 429, 5xx).
+        await sendDeadLetterAlert({
+          item,
+          reason: result.error,
+          code: "network_timeout",
+        });
       }
     }
   } catch (error) {
@@ -58,7 +80,12 @@ async function processItem(item: OutboxItem): Promise<void> {
       computeBackoffMs(item.attempts),
     );
     if (outcome === "dead") {
-      await sendDeadLetterAlert({ item, reason: message });
+      // A thrown fetch error (DNS, connection reset, timeout) is transient.
+      await sendDeadLetterAlert({
+        item,
+        reason: message,
+        code: "network_timeout",
+      });
     }
   }
 }

@@ -5,13 +5,26 @@ import { subscribeToEvent } from "../events";
 import type {
   IntegrationPlugin,
   PluginContext,
+  TaskAssigneeChangedEvent,
+  TaskAttachmentAddedEvent,
   TaskCommentCreatedEvent,
   TaskCreatedEvent,
   TaskDescriptionChangedEvent,
+  TaskDueDateChangedEvent,
+  TaskEstimatedTimeChangedEvent,
+  TaskLabelChangedEvent,
   TaskPriorityChangedEvent,
+  TaskStartDateChangedEvent,
   TaskStatusChangedEvent,
   TaskTitleChangedEvent,
 } from "./types";
+
+type LabelEventPayload = {
+  label: { name?: string };
+  taskId: string;
+  userId?: string | null;
+  projectId: string;
+};
 
 const plugins = new Map<string, IntegrationPlugin>();
 let eventSubscriptionsInitialized = false;
@@ -39,6 +52,8 @@ export function initializeEventSubscriptions(): void {
     status: string;
     number: number;
     projectId: string;
+    startDate: Date | null;
+    dueDate: Date | null;
   }>("task.created", async (data) => {
     await broadcastTaskCreated({
       taskId: data.taskId,
@@ -50,6 +65,8 @@ export function initializeEventSubscriptions(): void {
       priority: data.priority,
       status: data.status,
       number: data.number,
+      startDate: data.startDate,
+      dueDate: data.dueDate,
     });
   });
 
@@ -125,6 +142,8 @@ export function initializeEventSubscriptions(): void {
     taskId: string;
     userId: string;
     comment: string;
+    content: string;
+    id?: string;
     projectId: string;
   }>("task.comment_created", async (data) => {
     await broadcastTaskCommentCreated({
@@ -132,8 +151,141 @@ export function initializeEventSubscriptions(): void {
       projectId: data.projectId,
       userId: data.userId,
       comment: data.comment,
+      content: data.content,
+      commentId: data.id,
     });
   });
+
+  subscribeToEvent<{
+    taskId: string;
+    userId: string | null;
+    newAssigneeId?: string | null;
+    title: string;
+    projectId: string;
+  }>("task.assignee_changed", async (data) => {
+    await broadcastTaskAssigneeChanged({
+      taskId: data.taskId,
+      projectId: data.projectId,
+      userId: data.userId,
+      newAssigneeId: data.newAssigneeId ?? null,
+      title: data.title,
+    });
+  });
+
+  // Unassigning a task clears the Jira assignee, so it maps to the same hook
+  // with a null assignee id.
+  subscribeToEvent<{
+    taskId: string;
+    userId: string | null;
+    title: string;
+    projectId: string;
+  }>("task.unassigned", async (data) => {
+    await broadcastTaskAssigneeChanged({
+      taskId: data.taskId,
+      projectId: data.projectId,
+      userId: data.userId,
+      newAssigneeId: null,
+      title: data.title,
+    });
+  });
+
+  subscribeToEvent<{
+    taskId: string;
+    userId: string | null;
+    oldDueDate: Date | null;
+    newDueDate: Date | null;
+    title: string;
+    projectId: string;
+  }>("task.due_date_changed", async (data) => {
+    await broadcastTaskDueDateChanged({
+      taskId: data.taskId,
+      projectId: data.projectId,
+      userId: data.userId,
+      oldDueDate: data.oldDueDate,
+      newDueDate: data.newDueDate,
+      title: data.title,
+    });
+  });
+
+  subscribeToEvent<{
+    taskId: string;
+    userId: string | null;
+    oldStartDate: Date | null;
+    newStartDate: Date | null;
+    title: string;
+    projectId: string;
+  }>("task.start_date_changed", async (data) => {
+    await broadcastTaskStartDateChanged({
+      taskId: data.taskId,
+      projectId: data.projectId,
+      userId: data.userId,
+      oldStartDate: data.oldStartDate,
+      newStartDate: data.newStartDate,
+      title: data.title,
+    });
+  });
+
+  subscribeToEvent<{
+    taskId: string;
+    userId: string | null;
+    oldEstimatedTime: number | null;
+    newEstimatedTime: number | null;
+    projectId: string;
+  }>("task.estimated_time_changed", async (data) => {
+    await broadcastTaskEstimatedTimeChanged({
+      taskId: data.taskId,
+      projectId: data.projectId,
+      userId: data.userId,
+      oldEstimatedTime: data.oldEstimatedTime,
+      newEstimatedTime: data.newEstimatedTime,
+    });
+  });
+
+  subscribeToEvent<{
+    taskId: string;
+    userId: string | null;
+    assetId: string;
+    filename: string;
+    projectId: string;
+  }>("task.attachment_added", async (data) => {
+    await broadcastTaskAttachmentAdded({
+      taskId: data.taskId,
+      projectId: data.projectId,
+      userId: data.userId,
+      assetId: data.assetId,
+      filename: data.filename,
+    });
+  });
+
+  // A label attached to a task fires `label_assigned` (attach existing label /
+  // bulk update) or `label_created` (the task-labels popover creates the label
+  // straight onto the task). Both mean "this task now has this label", so route
+  // them to the same Jira add. Detaching fires `label_unassigned` (explicit
+  // detach) or `label_deleted` (popover remove); both map to a Jira remove.
+  const onLabelAdded = async (data: LabelEventPayload) => {
+    if (!data.label?.name) return;
+    await broadcastTaskLabelAssigned({
+      taskId: data.taskId,
+      projectId: data.projectId,
+      userId: data.userId ?? null,
+      labelName: data.label.name,
+    });
+  };
+
+  const onLabelRemoved = async (data: LabelEventPayload) => {
+    if (!data.label?.name) return;
+    await broadcastTaskLabelUnassigned({
+      taskId: data.taskId,
+      projectId: data.projectId,
+      userId: data.userId ?? null,
+      labelName: data.label.name,
+    });
+  };
+
+  subscribeToEvent<LabelEventPayload>("task.label_assigned", onLabelAdded);
+  subscribeToEvent<LabelEventPayload>("task.label_created", onLabelAdded);
+  subscribeToEvent<LabelEventPayload>("task.label_unassigned", onLabelRemoved);
+  subscribeToEvent<LabelEventPayload>("task.label_deleted", onLabelRemoved);
 
   eventSubscriptionsInitialized = true;
   console.log("✓ Plugin event subscriptions initialized");
@@ -294,6 +446,160 @@ export async function broadcastTaskCommentCreated(
     } catch (error) {
       console.error(
         `Plugin ${plugin.type} error on task.comment_created:`,
+        error,
+      );
+    }
+  }
+}
+
+export async function broadcastTaskAssigneeChanged(
+  event: TaskAssigneeChangedEvent,
+): Promise<void> {
+  const integrations = await getActiveIntegrations(event.projectId);
+
+  for (const integration of integrations) {
+    const plugin = getPlugin(integration.type);
+    if (!plugin?.onTaskAssigneeChanged) continue;
+
+    const context = createContext(integration);
+
+    try {
+      await plugin.onTaskAssigneeChanged(event, context);
+    } catch (error) {
+      console.error(
+        `Plugin ${plugin.type} error on task.assignee_changed:`,
+        error,
+      );
+    }
+  }
+}
+
+export async function broadcastTaskDueDateChanged(
+  event: TaskDueDateChangedEvent,
+): Promise<void> {
+  const integrations = await getActiveIntegrations(event.projectId);
+
+  for (const integration of integrations) {
+    const plugin = getPlugin(integration.type);
+    if (!plugin?.onTaskDueDateChanged) continue;
+
+    const context = createContext(integration);
+
+    try {
+      await plugin.onTaskDueDateChanged(event, context);
+    } catch (error) {
+      console.error(
+        `Plugin ${plugin.type} error on task.due_date_changed:`,
+        error,
+      );
+    }
+  }
+}
+
+export async function broadcastTaskStartDateChanged(
+  event: TaskStartDateChangedEvent,
+): Promise<void> {
+  const integrations = await getActiveIntegrations(event.projectId);
+
+  for (const integration of integrations) {
+    const plugin = getPlugin(integration.type);
+    if (!plugin?.onTaskStartDateChanged) continue;
+
+    const context = createContext(integration);
+
+    try {
+      await plugin.onTaskStartDateChanged(event, context);
+    } catch (error) {
+      console.error(
+        `Plugin ${plugin.type} error on task.start_date_changed:`,
+        error,
+      );
+    }
+  }
+}
+
+export async function broadcastTaskEstimatedTimeChanged(
+  event: TaskEstimatedTimeChangedEvent,
+): Promise<void> {
+  const integrations = await getActiveIntegrations(event.projectId);
+
+  for (const integration of integrations) {
+    const plugin = getPlugin(integration.type);
+    if (!plugin?.onTaskEstimatedTimeChanged) continue;
+
+    const context = createContext(integration);
+
+    try {
+      await plugin.onTaskEstimatedTimeChanged(event, context);
+    } catch (error) {
+      console.error(
+        `Plugin ${plugin.type} error on task.estimated_time_changed:`,
+        error,
+      );
+    }
+  }
+}
+
+export async function broadcastTaskAttachmentAdded(
+  event: TaskAttachmentAddedEvent,
+): Promise<void> {
+  const integrations = await getActiveIntegrations(event.projectId);
+
+  for (const integration of integrations) {
+    const plugin = getPlugin(integration.type);
+    if (!plugin?.onTaskAttachmentAdded) continue;
+
+    const context = createContext(integration);
+
+    try {
+      await plugin.onTaskAttachmentAdded(event, context);
+    } catch (error) {
+      console.error(
+        `Plugin ${plugin.type} error on task.attachment_added:`,
+        error,
+      );
+    }
+  }
+}
+
+export async function broadcastTaskLabelAssigned(
+  event: TaskLabelChangedEvent,
+): Promise<void> {
+  const integrations = await getActiveIntegrations(event.projectId);
+
+  for (const integration of integrations) {
+    const plugin = getPlugin(integration.type);
+    if (!plugin?.onTaskLabelAssigned) continue;
+
+    const context = createContext(integration);
+
+    try {
+      await plugin.onTaskLabelAssigned(event, context);
+    } catch (error) {
+      console.error(
+        `Plugin ${plugin.type} error on task.label_assigned:`,
+        error,
+      );
+    }
+  }
+}
+
+export async function broadcastTaskLabelUnassigned(
+  event: TaskLabelChangedEvent,
+): Promise<void> {
+  const integrations = await getActiveIntegrations(event.projectId);
+
+  for (const integration of integrations) {
+    const plugin = getPlugin(integration.type);
+    if (!plugin?.onTaskLabelUnassigned) continue;
+
+    const context = createContext(integration);
+
+    try {
+      await plugin.onTaskLabelUnassigned(event, context);
+    } catch (error) {
+      console.error(
+        `Plugin ${plugin.type} error on task.label_unassigned:`,
         error,
       );
     }

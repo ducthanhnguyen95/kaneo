@@ -1,10 +1,12 @@
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
+import { useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod/v4";
 import useInviteWorkspaceUser from "@/hooks/mutations/workspace-user/use-invite-workspace-user";
+import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { toast } from "@/lib/toast";
 import { Route } from "@/routes/_layout/_authenticated/dashboard/workspace/$workspaceId/members";
 import { Button } from "../ui/button";
@@ -18,14 +20,24 @@ import {
   FormMessage,
 } from "../ui/form";
 import { Input } from "../ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
 
 type Props = {
   open: boolean;
   onClose: () => void;
 };
 
+type InvitableRole = "owner" | "admin" | "member";
+
 const teamMemberSchema = z.object({
   email: z.string(),
+  role: z.enum(["owner", "admin", "member"]),
 });
 
 type TeamMemberFormValues = z.infer<typeof teamMemberSchema>;
@@ -35,17 +47,25 @@ function InviteTeamMemberModal({ open, onClose }: Props) {
   const { mutateAsync } = useInviteWorkspaceUser();
   const queryClient = useQueryClient();
   const { workspaceId } = Route.useParams();
+  const { isOwner } = useWorkspacePermission();
+
+  // Owners may grant any role; admins can only invite admins or members.
+  const availableRoles: InvitableRole[] = useMemo(
+    () => (isOwner ? ["owner", "admin", "member"] : ["admin", "member"]),
+    [isOwner],
+  );
 
   const form = useForm<TeamMemberFormValues>({
     resolver: standardSchemaResolver(teamMemberSchema),
     defaultValues: {
       email: "",
+      role: "member",
     },
   });
 
-  const onSubmit = async ({ email }: TeamMemberFormValues) => {
+  const onSubmit = async ({ email, role }: TeamMemberFormValues) => {
     try {
-      await mutateAsync({ email, workspaceId, role: "member" }); // TODO: role and email
+      await mutateAsync({ email, workspaceId, role });
       await queryClient.refetchQueries({
         queryKey: ["workspace-users", workspaceId],
       });
@@ -75,7 +95,7 @@ function InviteTeamMemberModal({ open, onClose }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={resetAndCloseModal}>
-      <DialogPopup className="w-full max-w-md">
+      <DialogPopup className="w-full max-w-md" showCloseButton={false}>
         <div className="bg-card rounded-lg shadow-xl">
           <div className="flex items-center justify-between p-4 border-b border-border">
             <DialogTitle className="text-lg font-semibold text-foreground">
@@ -108,6 +128,40 @@ function InviteTeamMemberModal({ open, onClose }: Props) {
                             className="bg-card/50"
                             autoFocus
                           />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <div>
+                  <FormField
+                    control={form.control}
+                    name="role"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="block text-sm font-medium text-foreground mb-1">
+                          {t("team:membersTable.columns.role")}
+                        </FormLabel>
+                        <FormControl>
+                          <Select
+                            value={field.value}
+                            onValueChange={field.onChange}
+                          >
+                            <SelectTrigger className="bg-card/50">
+                              <SelectValue>
+                                {t(`team:roles.${field.value}`)}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {availableRoles.map((role) => (
+                                <SelectItem key={role} value={role}>
+                                  {t(`team:roles.${role}`)}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </FormControl>
                         <FormMessage />
                       </FormItem>

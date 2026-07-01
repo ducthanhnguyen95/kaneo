@@ -3,15 +3,19 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
+import { getPrivateObject } from "../storage/s3";
 import {
   claimNextLookupRequest,
   claimNextOutboxItem,
   completeLookupRequest,
   completeOutboxItem,
   deadLetterOutboxItem,
+  deleteAttachmentLink,
   failLookupRequest,
+  getOutboxAttachmentAsset,
   getOutboxItemContext,
   getSyncCredential,
+  recordAttachmentLink,
   recordCredentialValidation,
   recordIssueLink,
   retryOutboxItem,
@@ -82,6 +86,11 @@ const issueLinkSchema = v.object({
   externalId: v.pipe(v.string(), v.minLength(1)),
   url: v.pipe(v.string(), v.minLength(1)),
   title: v.optional(v.nullable(v.string())),
+});
+const attachmentLinkSchema = v.object({
+  jiraAttachmentId: v.pipe(v.string(), v.minLength(1)),
+  url: v.pipe(v.string(), v.minLength(1)),
+  filename: v.pipe(v.string(), v.minLength(1)),
 });
 const lookupResultSchema = v.object({
   result: v.any(),
@@ -280,6 +289,96 @@ const app = jiraSync
         url,
         title: title ?? null,
       });
+      if (!ok) {
+        throw new HTTPException(404, {
+          message: "Outbox item not found or not task-scoped",
+        });
+      }
+      return c.json({ success: true });
+    },
+  )
+  .get(
+    "/items/:id/attachment-file",
+    describeRoute({
+      operationId: "getJiraOutboxAttachmentFile",
+      tags: ["Jira Sync"],
+      description:
+        "Stream the file bytes for an attachment outbox item from object storage",
+      security: [],
+      responses: {
+        200: { description: "The attachment file bytes" },
+        404: { description: "Item not an attachment, or asset missing" },
+      },
+    }),
+    validator("param", idParamSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const asset = await getOutboxAttachmentAsset(id);
+      if (!asset) {
+        throw new HTTPException(404, {
+          message: "Attachment asset not found",
+        });
+      }
+
+      const object = await getPrivateObject(asset.objectKey);
+
+      c.header("Content-Type", asset.mimeType);
+      // The worker reads this header to name the multipart upload field.
+      c.header("X-Attachment-Filename", encodeURIComponent(asset.filename));
+      if (object.contentLength !== undefined) {
+        c.header("Content-Length", String(object.contentLength));
+      }
+
+      return c.body(object.body as ReadableStream);
+    },
+  )
+  .post(
+    "/items/:id/attachment-link",
+    describeRoute({
+      operationId: "recordJiraAttachmentLink",
+      tags: ["Jira Sync"],
+      description: "Persist the Jira attachment created for the item's asset",
+      security: [],
+      responses: {
+        200: { description: "Attachment link recorded" },
+        404: { description: "Item not found or not task-scoped" },
+      },
+    }),
+    validator("param", idParamSchema),
+    validator("json", attachmentLinkSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { jiraAttachmentId, url, filename } = c.req.valid("json");
+      const ok = await recordAttachmentLink(id, {
+        jiraAttachmentId,
+        url,
+        filename,
+      });
+      if (!ok) {
+        throw new HTTPException(404, {
+          message: "Outbox item not found or not task-scoped",
+        });
+      }
+      return c.json({ success: true });
+    },
+  )
+  .post(
+    "/items/:id/attachment-unlink",
+    describeRoute({
+      operationId: "deleteJiraAttachmentLink",
+      tags: ["Jira Sync"],
+      description:
+        "Remove the recorded Jira attachment link after a Jira-side delete",
+      security: [],
+      responses: {
+        200: { description: "Attachment link removed" },
+        404: { description: "Item not found or not task-scoped" },
+      },
+    }),
+    validator("param", idParamSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const ok = await deleteAttachmentLink(id);
       if (!ok) {
         throw new HTTPException(404, {
           message: "Outbox item not found or not task-scoped",

@@ -10,7 +10,7 @@ async function getTaskChildren(
     param: { projectId },
     query: {
       parentId,
-      types: types ?? "story,task,subtask,bug,change_request,uat_bug",
+      types: types ?? "story,task,subtask,bug,change_request,uat_bug,other",
     },
   });
 

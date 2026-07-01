@@ -15,6 +15,9 @@ function useCreateTimeEntry() {
       queryClient.invalidateQueries({
         queryKey: ["activities", variables.taskId],
       });
+      queryClient.invalidateQueries({ queryKey: ["my-time-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["workspace-timesheet"] });
+      queryClient.invalidateQueries({ queryKey: ["employee-timesheet"] });
     },
   });
 }

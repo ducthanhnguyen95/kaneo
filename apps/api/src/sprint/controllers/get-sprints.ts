@@ -1,14 +1,20 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import db from "../../database";
 import { sprintTable } from "../../database/schema";
 
-async function getSprints(projectId: string) {
-  // BR-01 / AC-02: sprint blocks stack newest-on-top. Active sprint comes
-  // first, then planned sprints (most recently created first), then completed.
+async function getSprints(projectId: string, statuses?: string[]) {
+  const conditions = [
+    eq(sprintTable.projectId, projectId),
+    isNull(sprintTable.deletedAt),
+  ];
+  if (statuses && statuses.length > 0) {
+    conditions.push(inArray(sprintTable.status, statuses));
+  }
+
   const sprints = await db
     .select()
     .from(sprintTable)
-    .where(eq(sprintTable.projectId, projectId))
+    .where(and(...conditions))
     .orderBy(
       sql`CASE ${sprintTable.status}
         WHEN 'active' THEN 0

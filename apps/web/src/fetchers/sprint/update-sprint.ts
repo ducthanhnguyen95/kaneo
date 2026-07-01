@@ -10,12 +10,13 @@ async function updateSprint({
   id,
   name,
   goal,
+  duration,
   startDate,
   endDate,
 }: UpdateSprintRequest) {
   const response = await client.sprint[":id"].$put({
     param: { id },
-    json: { name, goal, startDate, endDate },
+    json: { name, goal, duration, startDate, endDate },
   });
 
   if (!response.ok) {

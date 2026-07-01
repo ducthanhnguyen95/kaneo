@@ -1,13 +1,16 @@
-name: Auto build & push Slack Integration image
+name: Auto build, push & deploy Slack Integration
 
 on:
   push:
     branches:
-      - main
+      - dev
+      - prd
     paths:
       - "apps/slack-integration/**"
+      - "packages/**"
       - "pnpm-lock.yaml"
       - "package.json"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/docker-auto-slack-integration.yml"
   workflow_dispatch:
 
@@ -26,6 +29,8 @@ env:
 jobs:
   build-and-push:
     runs-on: ubuntu-24.04
+    outputs:
+      image_tag: ${{ github.ref_name }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -49,8 +54,10 @@ jobs:
         with:
           images: ${{ env.IMAGE }}
           tags: |
-            type=raw,value=latest,enable=${{ github.ref_name == 'main' }}
-            type=sha,format=short,prefix=${{ github.ref_name }}-
+            type=raw,value=dev,enable=${{ github.ref_name == 'dev' }}
+            type=raw,value=prd,enable=${{ github.ref_name == 'prd' }}
+            type=sha,format=short,prefix=dev-,enable=${{ github.ref_name == 'dev' }}
+            type=sha,format=short,prefix=prd-,enable=${{ github.ref_name == 'prd' }}
 
       - name: Build and push image
         uses: docker/build-push-action@v7
@@ -61,5 +68,63 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=slack-${{ github.ref_name }}
+          cache-to: type=gha,mode=max,scope=slack-${{ github.ref_name }}
+
+  deploy-dev:
+    needs: build-and-push
+    if: ${{ github.ref_name == 'dev' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Deploy slack-integration (dev) over SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: ${{ secrets.EC2_SSH_PORT || 22 }}
+          envs: EC2_SLACK_DEV_PATH
+          script: |
+            set -e
+            cd "${EC2_SLACK_DEV_PATH:-/opt/slack-integration-dev}"
+            docker compose pull
+            docker compose up -d --remove-orphans
+            docker image prune -f
+            echo "Waiting for health check..."
+            for i in $(seq 1 12); do
+              if curl -sf http://127.0.0.1:3001/health >/dev/null; then
+                echo "slack-integration dev is healthy"
+                docker compose ps
+                exit 0
+              fi
+              sleep 5
+            done
+            echo "Health check failed" >&2
+            docker compose ps
+            exit 1
+        env:
+          EC2_SLACK_DEV_PATH: ${{ secrets.EC2_SLACK_DEV_PATH }}
+
+  deploy-prd:
+    needs: build-and-push
+    if: ${{ github.ref_name == 'prd' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Deploy slack-integration (prd) over SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: ${{ secrets.EC2_SSH_PORT || 22 }}
+          envs: EC2_SLACK_PRD_PATH
+          script: |
+            set -e
+            cd "${EC2_SLACK_PRD_PATH:-/opt/slack-integration-prd}"
+            docker compose pull
+            docker compose up -d --remove-orphans
+            docker image prune -f
+            echo "slack-integration containers after deploy:"
+            docker compose ps
+        env:
+          EC2_SLACK_PRD_PATH: ${{ secrets.EC2_SLACK_PRD_PATH }}

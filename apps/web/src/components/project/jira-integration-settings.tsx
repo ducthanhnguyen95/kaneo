@@ -38,7 +38,7 @@ export function JiraIntegrationSettings({ projectId }: { projectId: string }) {
   const [projectKey, setProjectKey] = useState("");
   const [defaultIssueType, setDefaultIssueType] = useState("Task");
   const [createOnTaskCreated, setCreateOnTaskCreated] = useState(true);
-  const [syncStatus, setSyncStatus] = useState(true);
+  const [syncChanges, setSyncChanges] = useState(true);
   const [statusMapping, setStatusMapping] = useState<Record<string, string>>(
     {},
   );
@@ -51,7 +51,9 @@ export function JiraIntegrationSettings({ projectId }: { projectId: string }) {
     setProjectKey(config.jiraProjectKey ?? "");
     setDefaultIssueType(config.defaultIssueType ?? "Task");
     setCreateOnTaskCreated(config.createIssueOnTaskCreated ?? true);
-    setSyncStatus(config.syncFields?.status ?? true);
+    // A single master switch controls all field syncing; status doubles as its
+    // persisted proxy (defaults on for a fresh integration).
+    setSyncChanges(config.syncFields?.status ?? true);
     setStatusMapping(config.statusMapping ?? {});
   }, [config]);
 
@@ -117,7 +119,23 @@ export function JiraIntegrationSettings({ projectId }: { projectId: string }) {
           defaultIssueType: defaultIssueType.trim() || "Task",
           createIssueOnTaskCreated: createOnTaskCreated,
           statusMapping: cleanedMapping,
-          syncFields: { status: syncStatus },
+          // Preserve advanced config the UI doesn't expose yet.
+          priorityMapping: config?.priorityMapping,
+          startDateFieldId: config?.startDateFieldId,
+          // One master switch toggles syncing for every supported field.
+          syncFields: {
+            status: syncChanges,
+            assignee: syncChanges,
+            title: syncChanges,
+            description: syncChanges,
+            priority: syncChanges,
+            comment: syncChanges,
+            dueDate: syncChanges,
+            startDate: syncChanges,
+            estimate: syncChanges,
+            attachment: syncChanges,
+            labels: syncChanges,
+          },
         },
       });
       toast.success("Jira integration saved");
@@ -149,7 +167,7 @@ export function JiraIntegrationSettings({ projectId }: { projectId: string }) {
       setProjectKey("");
       setDefaultIssueType("Task");
       setCreateOnTaskCreated(true);
-      setSyncStatus(true);
+      setSyncChanges(true);
       setStatusMapping({});
       toast.success("Jira integration removed");
     } catch (error) {
@@ -295,19 +313,31 @@ export function JiraIntegrationSettings({ projectId }: { projectId: string }) {
       <div className="space-y-3 rounded-md border border-border bg-sidebar p-4">
         <h3 className="font-medium">Sync options</h3>
         <div className="flex items-center justify-between rounded-md border px-3 py-2">
-          <span className="text-sm font-medium">
-            Create a Jira issue when a task is created
-          </span>
+          <div className="space-y-0.5">
+            <span className="text-sm font-medium">
+              Create Jira issues for new tasks
+            </span>
+            <p className="text-xs text-muted-foreground">
+              When a task is created, create a linked Jira issue and sync the
+              values already set on it (description, priority, assignee,
+              due/start date).
+            </p>
+          </div>
           <Switch
             checked={createOnTaskCreated}
             onCheckedChange={setCreateOnTaskCreated}
           />
         </div>
         <div className="flex items-center justify-between rounded-md border px-3 py-2">
-          <span className="text-sm font-medium">
-            Sync status changes to Jira
-          </span>
-          <Switch checked={syncStatus} onCheckedChange={setSyncStatus} />
+          <div className="space-y-0.5">
+            <span className="text-sm font-medium">Sync changes to Jira</span>
+            <p className="text-xs text-muted-foreground">
+              Sync later edits — status, title, description, priority, assignee,
+              due/start date, estimate, comments, and attachments — to the
+              linked Jira issue. Requires the task to have a linked issue.
+            </p>
+          </div>
+          <Switch checked={syncChanges} onCheckedChange={setSyncChanges} />
         </div>
       </div>
 

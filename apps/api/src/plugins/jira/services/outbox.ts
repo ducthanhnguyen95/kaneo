@@ -3,14 +3,25 @@ import db from "../../../database";
 import {
   externalLinkTable,
   jiraSyncOutboxTable,
+  jiraUserCredentialTable,
 } from "../../../database/schema";
-import { JIRA_ISSUE_RESOURCE_TYPE } from "../../../jira/sync-service";
+import {
+  JIRA_ATTACHMENT_RESOURCE_TYPE,
+  JIRA_ISSUE_RESOURCE_TYPE,
+} from "../../../jira/sync-service";
 
 type EnqueueParams = {
   integrationId: string;
   taskId: string;
   actorUserId: string | null;
-  operation: "create_issue" | "transition" | "update_field";
+  operation:
+    | "create_issue"
+    | "transition"
+    | "update_field"
+    | "comment"
+    | "assign"
+    | "attachment"
+    | "attachment_delete";
   payload: Record<string, unknown>;
   dedupeKey: string;
 };
@@ -32,6 +43,59 @@ export async function enqueueOutboxItem(params: EnqueueParams): Promise<void> {
     payload: params.payload,
     dedupeKey: params.dedupeKey,
   });
+}
+
+/**
+ * Resolve the Jira accountId for a Kaneo user on a given site. Jira's assignee
+ * API needs an accountId, not an email/name, so we look it up from the user's
+ * own connected Jira credential. Returns null when the user hasn't connected
+ * Jira for this site (the worker then soft-skips the assignment).
+ *
+ * Resolved here (API side, with DB access) and embedded in the outbox payload
+ * so the DB-less worker never has to map identities itself.
+ */
+export async function resolveJiraAccountId(
+  userId: string,
+  siteUrl: string,
+): Promise<string | null> {
+  const normalizedSite = siteUrl.trim().replace(/\/+$/, "");
+  const credential = await db.query.jiraUserCredentialTable.findFirst({
+    where: and(
+      eq(jiraUserCredentialTable.userId, userId),
+      eq(jiraUserCredentialTable.siteUrl, normalizedSite),
+    ),
+    columns: { jiraAccountId: true },
+  });
+
+  return credential?.jiraAccountId ?? null;
+}
+
+/**
+ * Of the given Kaneo asset ids, return the subset that already have a recorded
+ * Jira attachment link for this task. Used when a description edit removes an
+ * embedded attachment: only assets actually synced to Jira need a delete intent,
+ * so we never enqueue churn for images that were never uploaded.
+ */
+export async function filterSyncedAttachmentAssetIds(
+  taskId: string,
+  integrationId: string,
+  assetIds: string[],
+): Promise<string[]> {
+  if (assetIds.length === 0) {
+    return [];
+  }
+
+  const links = await db.query.externalLinkTable.findMany({
+    where: and(
+      eq(externalLinkTable.taskId, taskId),
+      eq(externalLinkTable.integrationId, integrationId),
+      eq(externalLinkTable.resourceType, JIRA_ATTACHMENT_RESOURCE_TYPE),
+      inArray(externalLinkTable.externalId, assetIds),
+    ),
+    columns: { externalId: true },
+  });
+
+  return links.map((link) => link.externalId);
 }
 
 export async function hasJiraIssueLink(

@@ -1,5 +1,5 @@
 import { produce } from "immer";
-import { Archive, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import CreateTaskModal from "@/components/shared/modals/create-task-modal";
@@ -61,7 +61,9 @@ export function ColumnHeader({ column }: ColumnHeaderProps) {
       </div>
 
       <div className="flex items-center">
-        {column.isFinal && column.tasks.length > 0 && (
+        {/*
+        // TODO: Remove archive button if no longer needed
+        column.isFinal && column.tasks.length > 0 && (
           <button
             type="button"
             onClick={() => setIsArchiveModalOpen(true)}
@@ -70,7 +72,8 @@ export function ColumnHeader({ column }: ColumnHeaderProps) {
           >
             <Archive className="w-4 h-4 text-muted-foreground" />
           </button>
-        )}
+        )
+        */}
         <button
           type="button"
           onClick={() => setIsTaskModalOpen(true)}

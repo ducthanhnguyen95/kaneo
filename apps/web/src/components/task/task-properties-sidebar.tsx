@@ -7,7 +7,10 @@ import {
   Copy,
   Eye,
   GitBranch,
+  Network,
   Plus,
+  RefreshCw,
+  X,
 } from "lucide-react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,12 +28,14 @@ import labelColors from "@/constants/label-colors";
 import { getApiUrl } from "@/fetchers/get-api-url";
 import { useFollowTask } from "@/hooks/mutations/task/use-follow-task";
 import { useUnfollowTask } from "@/hooks/mutations/task/use-unfollow-task";
+import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
 import { useGetColumns } from "@/hooks/queries/column/use-get-columns";
 import useGetGiteaIntegration from "@/hooks/queries/gitea-integration/use-get-gitea-integration";
 import useGetGithubIntegration from "@/hooks/queries/github-integration/use-get-github-integration";
 import useGetLabelsByTask from "@/hooks/queries/label/use-get-labels-by-task";
 import useGetProject from "@/hooks/queries/project/use-get-project";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
+import { useGetSprints } from "@/hooks/queries/sprint/use-get-sprints";
 import useGetTask from "@/hooks/queries/task/use-get-task";
 import { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
 import { authClient } from "@/lib/auth-client";
@@ -45,7 +50,9 @@ import TaskAssigneePopover from "./task-assignee-popover";
 import TaskDueDatePopover from "./task-due-date-popover";
 import TaskLabelsPopover from "./task-labels-popover";
 import TaskMovePopover from "./task-move-popover";
+import TaskParentPopover from "./task-parent-popover";
 import TaskPriorityPopover from "./task-priority-popover";
+import TaskSprintPopover from "./task-sprint-popover";
 import TaskStartDatePopover from "./task-start-date-popover";
 import TaskStatusPopover from "./task-status-popover";
 import TaskTypeBadge from "./task-type-badge";
@@ -93,6 +100,7 @@ export default function TaskPropertiesSidebar({
   const currentUserId = session?.user?.id;
   const { mutate: follow } = useFollowTask();
   const { mutate: unfollow } = useUnfollowTask();
+  const { mutateAsync: updateTaskMutation } = useUpdateTask();
 
   useEffect(() => {
     return () => {
@@ -125,6 +133,14 @@ export default function TaskPropertiesSidebar({
   const { data: githubIntegration } = useGetGithubIntegration(projectId);
   const { data: giteaIntegration } = useGetGiteaIntegration(projectId);
   const { data: workspaceProjects = [] } = useGetProjects({ workspaceId });
+  const { data: sprints = [] } = useGetSprints(projectId);
+  const activeSprint = sprints.find((s) => s.id === task?.sprintId);
+  const rawSprintName = task?.sprintName || activeSprint?.name;
+  const sprintName = rawSprintName
+    ? rawSprintName.length > 15
+      ? `${rawSprintName.slice(0, 15)}...`
+      : rawSprintName
+    : t("tasks:sprint.noSprint", { defaultValue: "No sprint" });
   const canMoveTask =
     Boolean(task) && workspaceProjects.some((p) => p.id !== task?.projectId);
   const statusColumn = columns.find(
@@ -335,6 +351,22 @@ export default function TaskPropertiesSidebar({
                     {task.reporter?.name || "Unassigned"} (Reporter)
                   </span>
                 </div>
+              )}
+              {task && (
+                <TaskSprintPopover task={task}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="justify-start h-7 px-1.5 gap-1.5"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-muted-foreground" />
+                    <span
+                      className={`text-xs font-semibold ${task.sprintId ? "" : "text-muted-foreground"}`}
+                    >
+                      {sprintName}
+                    </span>
+                  </Button>
+                </TaskSprintPopover>
               )}
               {task && (
                 <TaskStartDatePopover task={task}>
@@ -566,6 +598,22 @@ export default function TaskPropertiesSidebar({
                       {task.reporter?.name || "Unassigned"} (Reporter)
                     </span>
                   </div>
+                )}
+                {task && (
+                  <TaskSprintPopover task={task}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="justify-start h-7 px-1.5 gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-muted-foreground" />
+                      <span
+                        className={`text-xs font-semibold ${task.sprintId ? "" : "text-muted-foreground"}`}
+                      >
+                        {sprintName}
+                      </span>
+                    </Button>
+                  </TaskSprintPopover>
                 )}
                 {task && (
                   <TaskStartDatePopover task={task}>
@@ -802,6 +850,22 @@ export default function TaskPropertiesSidebar({
                   </div>
                 )}
                 {task && (
+                  <TaskSprintPopover task={task}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="justify-start h-7 px-1.5 gap-1.5 w-full"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-muted-foreground" />
+                      <span
+                        className={`text-xs font-semibold ${task.sprintId ? "" : "text-muted-foreground"}`}
+                      >
+                        {sprintName}
+                      </span>
+                    </Button>
+                  </TaskSprintPopover>
+                )}
+                {task && (
                   <TaskStartDatePopover task={task}>
                     <Button
                       variant="ghost"
@@ -928,6 +992,65 @@ export default function TaskPropertiesSidebar({
               )}
             </div>
           </div>
+          {task && task.type !== "epic" && (
+            <div className="flex flex-col gap-1 px-2">
+              <span className="text-xs font-medium text-foreground/70">
+                {t("tasks:properties.parent")}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <TaskParentPopover task={task} workspaceId={workspaceId}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-xs font-medium gap-1.5 text-foreground justify-start max-w-[200px] truncate"
+                  >
+                    <Network className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                    {task.parent ? (
+                      <>
+                        <span className="font-semibold text-foreground/90 shrink-0">
+                          {projectSlug}-{task.parent.number}
+                        </span>
+                        <span className="truncate text-muted-foreground font-normal">
+                          {task.parent.title}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground font-normal">
+                        {t("tasks:properties.parentNone", {
+                          defaultValue: "Parent (None)",
+                        })}
+                      </span>
+                    )}
+                  </Button>
+                </TaskParentPopover>
+
+                {task.parent && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground hover:bg-accent rounded"
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      try {
+                        await updateTaskMutation({
+                          ...task,
+                          parentId: null,
+                        });
+                      } catch (err) {
+                        toast.error(
+                          err instanceof Error
+                            ? err.message
+                            : "Failed to clear parent",
+                        );
+                      }
+                    }}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -21,7 +21,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { produce } from "immer";
 import { Archive, ChevronRight, Clock, Flag, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { priorityColorsTaskCard } from "@/constants/priority-colors";
 import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
@@ -30,18 +30,32 @@ import { cn } from "@/lib/cn";
 import useBacklogBulkSelectionStore from "@/store/backlog-bulk-selection";
 import useProjectStore from "@/store/project";
 import type { ProjectWithTasks } from "@/types/project";
+import type Sprint from "@/types/sprint";
 import type Task from "@/types/task";
 import BacklogBulkToolbar from "../bulk-selection/backlog-bulk-toolbar";
 import CreateTaskModal from "../shared/modals/create-task-modal";
+import SprintBlock from "../sprint/sprint-block";
 import BacklogTaskRow from "./backlog-task-row";
 
 type BacklogListViewProps = {
   project?: ProjectWithTasks;
+  sprints: Sprint[];
+  onEditSprint: (sprint: Sprint) => void;
+  onStartSprint?: (sprint: Sprint) => void;
+  onCompleteSprint?: (sprint: Sprint) => void;
+  onDeleteSprint?: (sprint: Sprint) => void;
+  onCreateSprintIssue: (sprint: Sprint) => void;
   disableDragDrop?: boolean;
 };
 
 function BacklogListView({
   project,
+  sprints,
+  onEditSprint,
+  onStartSprint,
+  onCompleteSprint,
+  onDeleteSprint,
+  onCreateSprintIssue,
   disableDragDrop = false,
 }: BacklogListViewProps) {
   const { t } = useTranslation();
@@ -60,28 +74,81 @@ function BacklogListView({
   const [expandedSections, setExpandedSections] = useState<
     Record<string, boolean>
   >({
-    planned: true,
-    archived: true,
+    backlog: true,
+    completed: true,
   });
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [activeColumn, setActiveColumn] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (project) {
-      const visibleTaskIds: string[] = [];
-      if (expandedSections.planned) {
-        visibleTaskIds.push(
-          ...(project.plannedTasks || []).map((task) => task.id),
-        );
-      }
-      if (expandedSections.archived) {
-        visibleTaskIds.push(
-          ...(project.archivedTasks || []).map((task) => task.id),
-        );
-      }
-      setAvailableTasks(visibleTaskIds);
+  const allTasks = useMemo(() => {
+    if (!project) return [];
+    const columnTasks = (project.columns || []).flatMap(
+      (col) => col.tasks || [],
+    );
+    return [
+      ...(project.plannedTasks || []),
+      ...(project.archivedTasks || []),
+      ...columnTasks,
+    ];
+  }, [project]);
+
+  const doneSlugs = useMemo(() => {
+    if (!project) return new Set<string>(["done"]);
+    const slugs = (project.columns || [])
+      .filter((col) => col.isFinal || col.slug === "done")
+      .map((col) => col.slug);
+    if (slugs.length === 0) {
+      slugs.push("done");
     }
-  }, [project, expandedSections, setAvailableTasks]);
+    return new Set(slugs);
+  }, [project]);
+
+  const plannedTasks = useMemo(() => {
+    return allTasks.filter(
+      (task) => task.sprintId === null && !doneSlugs.has(task.status),
+    );
+  }, [allTasks, doneSlugs]);
+
+  const archivedTasks = useMemo(() => {
+    return allTasks.filter((task) => {
+      const isDone = doneSlugs.has(task.status);
+      if (!isDone) return false;
+      if (!task.sprintId) return true;
+      const sprint = sprints.find((s) => s.id === task.sprintId);
+      return !sprint || sprint.status === "completed";
+    });
+  }, [allTasks, sprints, doneSlugs]);
+
+  const getSprintTasks = (sprintId: string) => {
+    return allTasks
+      .filter(
+        (task) =>
+          task.sprintId === sprintId &&
+          task.type !== "epic" &&
+          task.type !== "subtask",
+      )
+      .sort(
+        (a, b) =>
+          new Date(b.updatedAt || b.createdAt).getTime() -
+          new Date(a.updatedAt || a.createdAt).getTime(),
+      );
+  };
+
+  const activeTask = useMemo(() => {
+    if (!activeId) return undefined;
+    return allTasks.find((task) => task.id === activeId);
+  }, [allTasks, activeId]);
+
+  useEffect(() => {
+    const visibleTaskIds: string[] = [];
+    if (expandedSections.backlog) {
+      visibleTaskIds.push(...plannedTasks.map((task) => task.id));
+    }
+    if (expandedSections.completed) {
+      visibleTaskIds.push(...archivedTasks.map((task) => task.id));
+    }
+    setAvailableTasks(visibleTaskIds);
+  }, [plannedTasks, archivedTasks, expandedSections, setAvailableTasks]);
 
   useEffect(() => {
     clearFocus();
@@ -142,19 +209,17 @@ function BacklogListView({
       return;
     }
 
-    if (over.id === "planned" || over.id === "archived") {
+    if (over.id === "backlog" || over.id === "completed") {
       setOverColumnId(over.id.toString());
       return;
     }
 
     const taskId = over.id.toString();
-    const plannedTasks = project?.plannedTasks || [];
-    const archivedTasks = project?.archivedTasks || [];
 
     if (plannedTasks.some((task) => task.id === taskId)) {
-      setOverColumnId("planned");
+      setOverColumnId("backlog");
     } else if (archivedTasks.some((task) => task.id === taskId)) {
-      setOverColumnId("archived");
+      setOverColumnId("completed");
     } else {
       setOverColumnId(null);
     }
@@ -170,109 +235,136 @@ function BacklogListView({
     const activeTaskId = active.id.toString();
     const overId = over.id.toString();
 
-    const plannedTasks = project.plannedTasks || [];
-    const archivedTasks = project.archivedTasks || [];
-    const activeTask = [...plannedTasks, ...archivedTasks].find(
-      (task) => task.id === activeTaskId,
-    );
+    if (activeTaskId === overId) return;
 
+    const activeTask = allTasks.find((task) => task.id === activeTaskId);
     if (!activeTask) return;
 
-    let targetSection = overId;
-    if (overId !== "planned" && overId !== "archived") {
-      if (plannedTasks.some((task) => task.id === overId)) {
-        targetSection = "planned";
-      } else if (archivedTasks.some((task) => task.id === overId)) {
-        targetSection = "archived";
-      } else {
-        return;
+    // Determine target sprintId and status
+    let targetSprintId: string | null = activeTask.sprintId || null;
+    let targetStatus = activeTask.status;
+
+    if (overId === "backlog" || overId === "planned") {
+      targetSprintId = null;
+      targetStatus = "planned";
+    } else if (overId === "completed" || overId === "archived") {
+      targetSprintId = null;
+      targetStatus = "done";
+    } else if (sprints.some((s) => s.id === overId)) {
+      targetSprintId = overId;
+      if (activeTask.status === "planned") {
+        targetStatus = "to-do";
+      }
+    } else {
+      // Over another task
+      const overTask = allTasks.find((t) => t.id === overId);
+      if (overTask) {
+        targetSprintId = overTask.sprintId || null;
+        if (overTask.sprintId) {
+          if (activeTask.status === "planned") {
+            targetStatus = "to-do";
+          }
+        } else {
+          if (overTask.status === "planned") {
+            targetStatus = "planned";
+          } else {
+            targetStatus = "done";
+          }
+        }
       }
     }
 
+    // Optimistic local update
     const updatedProject = produce(project, (draft) => {
-      const sourceSection =
-        activeTask.status === "planned"
-          ? draft.plannedTasks || []
-          : draft.archivedTasks || [];
+      let foundTask: Task | undefined;
+      let sourceTaskIndex = -1;
 
-      const sourceTaskIndex = sourceSection.findIndex(
-        (task) => task.id === activeTaskId,
-      );
-      const task = sourceSection[sourceTaskIndex];
-
-      if (!task) return;
-
-      if (activeTask.status === "planned") {
-        draft.plannedTasks =
-          draft.plannedTasks?.filter((t) => t.id !== activeTaskId) || [];
-      } else {
-        draft.archivedTasks =
-          draft.archivedTasks?.filter((t) => t.id !== activeTaskId) || [];
+      // 1. Search in plannedTasks
+      sourceTaskIndex =
+        draft.plannedTasks?.findIndex((t) => t.id === activeTaskId) ?? -1;
+      if (sourceTaskIndex !== -1) {
+        foundTask = draft.plannedTasks?.[sourceTaskIndex];
+        draft.plannedTasks?.splice(sourceTaskIndex, 1);
       }
 
-      if (activeTask.status === targetSection) {
-        const targetSectionTasks =
-          activeTask.status === "planned"
+      // 2. Search in archivedTasks if not found
+      if (!foundTask) {
+        sourceTaskIndex =
+          draft.archivedTasks?.findIndex((t) => t.id === activeTaskId) ?? -1;
+        if (sourceTaskIndex !== -1) {
+          foundTask = draft.archivedTasks?.[sourceTaskIndex];
+          draft.archivedTasks?.splice(sourceTaskIndex, 1);
+        }
+      }
+
+      // 3. Search in column tasks if not found
+      if (!foundTask && draft.columns) {
+        for (const col of draft.columns) {
+          sourceTaskIndex = col.tasks.findIndex((t) => t.id === activeTaskId);
+          if (sourceTaskIndex !== -1) {
+            foundTask = col.tasks[sourceTaskIndex];
+            col.tasks.splice(sourceTaskIndex, 1);
+            break;
+          }
+        }
+      }
+
+      if (!foundTask) return;
+
+      foundTask.sprintId = targetSprintId;
+      foundTask.status = targetStatus;
+
+      if (targetSprintId === null) {
+        const destTasks =
+          targetStatus === "planned"
             ? draft.plannedTasks || []
             : draft.archivedTasks || [];
+        let destinationIndex = destTasks.findIndex((t) => t.id === overId);
 
-        let destinationIndex = targetSectionTasks.findIndex(
-          (t) => t.id === overId,
-        );
-
-        if (sourceTaskIndex <= destinationIndex) {
-          destinationIndex += 1;
-        }
-
-        if (activeTask.status === "planned") {
-          draft.plannedTasks?.splice(destinationIndex, 0, task);
+        if (
+          activeTask.status === targetStatus &&
+          sourceTaskIndex !== -1 &&
+          destinationIndex !== -1
+        ) {
+          if (sourceTaskIndex <= destinationIndex) {
+            destinationIndex += 1;
+          }
         } else {
-          draft.archivedTasks?.splice(destinationIndex, 0, task);
+          destinationIndex = destTasks.length;
         }
 
-        const finalTasks =
-          activeTask.status === "planned"
-            ? draft.plannedTasks || []
-            : draft.archivedTasks || [];
+        if (targetStatus === "planned") {
+          draft.plannedTasks = draft.plannedTasks || [];
+          draft.plannedTasks.splice(destinationIndex, 0, foundTask);
 
-        finalTasks.forEach((t, index) => {
-          updateTask({
-            ...t,
-            position: index,
+          // Update position for backend persistence
+          draft.plannedTasks.forEach((t, index) => {
+            updateTask({ ...t, position: index });
           });
-        });
+        } else {
+          draft.archivedTasks = draft.archivedTasks || [];
+          draft.archivedTasks.splice(destinationIndex, 0, foundTask);
+
+          draft.archivedTasks.forEach((t, index) => {
+            updateTask({ ...t, position: index });
+          });
+        }
       } else {
-        task.status = targetSection;
-
-        if (targetSection === "planned") {
-          draft.plannedTasks = [...(draft.plannedTasks || []), task];
-        } else {
-          draft.archivedTasks = [...(draft.archivedTasks || []), task];
+        // Drop inside a sprint
+        if (draft.columns) {
+          const col =
+            draft.columns.find((c) => c.slug === targetStatus) ||
+            draft.columns.find((c) => c.slug === "to-do") ||
+            draft.columns[0];
+          if (col) {
+            col.tasks = [...col.tasks, foundTask];
+          }
         }
-
-        const updatedTasks =
-          targetSection === "planned"
-            ? draft.plannedTasks || []
-            : draft.archivedTasks || [];
-
-        updatedTasks.forEach((t, index) => {
-          updateTask({
-            ...t,
-            status: targetSection,
-            position: index,
-          });
-        });
-
-        const sourceTasks =
-          activeTask.status === "planned"
-            ? draft.plannedTasks || []
-            : draft.archivedTasks || [];
-
-        sourceTasks.forEach((t, index) => {
-          updateTask({
-            ...t,
-            position: index,
-          });
+        // Save to DB
+        updateTask({
+          ...foundTask,
+          sprintId: targetSprintId,
+          status: targetStatus,
         });
       }
     });
@@ -391,13 +483,6 @@ function BacklogListView({
     return null;
   }
 
-  const plannedTasks = project.plannedTasks || [];
-  const archivedTasks = project.archivedTasks || [];
-
-  const activeTask =
-    project.plannedTasks.find((task) => task.id === activeId) ||
-    project.archivedTasks.find((task) => task.id === activeId);
-
   return (
     <DndContext
       sensors={sensors}
@@ -407,19 +492,40 @@ function BacklogListView({
       onDragEnd={handleDragEnd}
       modifiers={[snapCenterToCursor]}
     >
-      <div className="w-full h-full overflow-auto bg-muted/20">
-        <div className="divide-y divide-border/50">
+      <div className="w-full h-full overflow-auto bg-muted/20 p-3 md:p-4 flex flex-col gap-4">
+        {sprints.length > 0 && (
+          <div className="flex flex-col gap-3">
+            {sprints.map((sprint) => {
+              const sprintTasks = getSprintTasks(sprint.id);
+              return (
+                <SprintBlock
+                  key={sprint.id}
+                  sprint={sprint}
+                  tasks={sprintTasks}
+                  issueCount={sprintTasks.length}
+                  onEdit={onEditSprint}
+                  onStart={onStartSprint}
+                  onComplete={onCompleteSprint}
+                  onDelete={onDeleteSprint}
+                  onCreateIssue={onCreateSprintIssue}
+                />
+              );
+            })}
+          </div>
+        )}
+
+        <div className="divide-y divide-border/50 border border-border/80 rounded-lg bg-card overflow-hidden">
           <BacklogSection
-            sectionId="planned"
-            title={t("tasks:backlog.sections.planned")}
+            sectionId="backlog"
+            title={t("tasks:backlog.sections.backlog")}
             icon={Clock}
             tasks={plannedTasks}
             showAddButton={true}
           />
 
           <BacklogSection
-            sectionId="archived"
-            title={t("tasks:backlog.sections.archived")}
+            sectionId="completed"
+            title={t("tasks:backlog.sections.completed")}
             icon={Archive}
             tasks={archivedTasks}
           />

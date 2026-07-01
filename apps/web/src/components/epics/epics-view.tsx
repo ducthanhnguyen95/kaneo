@@ -61,6 +61,14 @@ type EpicNode = {
   progress: { completed: number; total: number };
 };
 
+type ColumnMeta = {
+  slug: string;
+  name: string;
+  icon: string | null;
+  color: string | null;
+  isFinal: boolean;
+};
+
 type EpicsViewProps = {
   projectId: string;
   workspaceId: string;
@@ -76,10 +84,42 @@ const STATUS_COLORS: Record<string, string> = {
   done: "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300",
   backlog: "bg-muted text-muted-foreground",
   planned: "bg-muted text-muted-foreground",
+  archived: "bg-muted text-muted-foreground",
 };
 
-function StatusBadge({ status }: { status: string }) {
-  const colorClass = STATUS_COLORS[status] ?? "bg-muted text-muted-foreground";
+const FINAL_STATUS_COLOR =
+  "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300";
+
+function isValidCssColor(value: string): boolean {
+  const probe = new Option().style;
+  probe.color = value;
+  return probe.color !== "";
+}
+
+function StatusBadge({ status, meta }: { status: string; meta?: ColumnMeta }) {
+  const label = meta?.name ?? status.replace(/-/g, " ");
+  const customColor =
+    meta?.color && isValidCssColor(meta.color) ? meta.color : null;
+
+  if (customColor) {
+    return (
+      <span
+        className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide border"
+        style={{
+          color: customColor,
+          borderColor: customColor,
+          backgroundColor: `color-mix(in srgb, ${customColor} 14%, transparent)`,
+        }}
+      >
+        {label}
+      </span>
+    );
+  }
+
+  const colorClass =
+    STATUS_COLORS[status] ??
+    (meta?.isFinal ? FINAL_STATUS_COLOR : "bg-muted text-muted-foreground");
+
   return (
     <span
       className={cn(
@@ -87,7 +127,7 @@ function StatusBadge({ status }: { status: string }) {
         colorClass,
       )}
     >
-      {status.replace(/-/g, " ")}
+      {label}
     </span>
   );
 }
@@ -97,6 +137,7 @@ function EpicTableRow({
   projectId,
   workspaceId,
   projectSlug,
+  columnMap,
   depth = 0,
   selectedTaskId,
   onSelectTask,
@@ -105,6 +146,7 @@ function EpicTableRow({
   projectId: string;
   workspaceId: string;
   projectSlug: string;
+  columnMap: Map<string, ColumnMeta>;
   depth?: number;
   selectedTaskId?: string;
   onSelectTask: (taskId: string) => void;
@@ -261,7 +303,7 @@ function EpicTableRow({
 
         {/* Status */}
         <td className="w-36 px-3 py-2">
-          <StatusBadge status={node.status} />
+          <StatusBadge status={node.status} meta={columnMap.get(node.status)} />
         </td>
 
         {/* Assignee */}
@@ -417,6 +459,7 @@ function EpicTableRow({
             projectId={projectId}
             workspaceId={workspaceId}
             projectSlug={projectSlug}
+            columnMap={columnMap}
             depth={depth + 1}
             selectedTaskId={selectedTaskId}
             onSelectTask={onSelectTask}
@@ -487,7 +530,13 @@ export default function EpicsView({
     }
   }, [isCreatingEpic]);
 
-  const epics: EpicNode[] = (data as { data?: EpicNode[] })?.data ?? [];
+  const epicsData = data as
+    | { data?: EpicNode[]; columns?: ColumnMeta[] }
+    | undefined;
+  const epics: EpicNode[] = epicsData?.data ?? [];
+  const columnMap = new Map<string, ColumnMeta>(
+    (epicsData?.columns ?? []).map((c) => [c.slug, c]),
+  );
 
   const handleCreateEpic = async () => {
     if (!newEpicTitle.trim() || isSubmittingRef.current) return;
@@ -653,6 +702,7 @@ export default function EpicsView({
                 projectId={projectId}
                 workspaceId={workspaceId}
                 projectSlug={projectSlug}
+                columnMap={columnMap}
                 depth={0}
                 selectedTaskId={selectedTaskId}
                 onSelectTask={handleSelectTask}

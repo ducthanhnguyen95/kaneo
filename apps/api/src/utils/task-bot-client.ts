@@ -145,6 +145,7 @@ export async function sendToTaskBot(
         "Content-Type": "application/json",
       },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000),
       ...(process.env.NODE_ENV !== "production" && {
         rejectUnauthorized: false,
       }),

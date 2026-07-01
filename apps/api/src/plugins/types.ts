@@ -17,6 +17,11 @@ export type TaskCreatedEvent = {
   priority: string | null;
   status: string;
   number: number;
+  // Initial field values set at creation time. Used by the Jira plugin to sync
+  // them to the freshly created issue (via follow-up outbox items), not just on
+  // a later update.
+  startDate?: Date | null;
+  dueDate?: Date | null;
 };
 
 export type TaskStatusChangedEvent = {
@@ -57,7 +62,68 @@ export type TaskCommentCreatedEvent = {
   taskId: string;
   projectId: string;
   userId: string;
+  // Pre-formatted message used by chat plugins (e.g. `"Alice" commented: hi`).
   comment: string;
+  // Raw comment body, synced verbatim to Jira (attributed to the actor's token).
+  content: string;
+  // Kaneo activity id of the comment; used to build a stable dedupe key.
+  commentId?: string;
+};
+
+export type TaskAssigneeChangedEvent = {
+  taskId: string;
+  projectId: string;
+  // The actor performing the change (used to resolve the syncing credential).
+  userId: string | null;
+  // The newly-assigned Kaneo user id, or null when the task is unassigned.
+  newAssigneeId: string | null;
+  title: string;
+};
+
+export type TaskDueDateChangedEvent = {
+  taskId: string;
+  projectId: string;
+  userId: string | null;
+  oldDueDate: Date | null;
+  newDueDate: Date | null;
+  title: string;
+};
+
+export type TaskStartDateChangedEvent = {
+  taskId: string;
+  projectId: string;
+  userId: string | null;
+  oldStartDate: Date | null;
+  newStartDate: Date | null;
+  title: string;
+};
+
+export type TaskEstimatedTimeChangedEvent = {
+  taskId: string;
+  projectId: string;
+  userId: string | null;
+  // Estimated time in minutes (Kaneo's unit), or null when cleared.
+  oldEstimatedTime: number | null;
+  newEstimatedTime: number | null;
+};
+
+export type TaskAttachmentAddedEvent = {
+  taskId: string;
+  projectId: string;
+  userId: string | null;
+  // Kaneo asset id of the newly uploaded attachment.
+  assetId: string;
+  filename: string;
+};
+
+// Fired when a label is attached to / detached from a task. The same shape is
+// reused for both directions; the registry picks the right plugin hook.
+export type TaskLabelChangedEvent = {
+  taskId: string;
+  projectId: string;
+  userId: string | null;
+  // The Kaneo label name being added or removed.
+  labelName: string;
 };
 
 export type TaskEvent =
@@ -66,7 +132,13 @@ export type TaskEvent =
   | TaskPriorityChangedEvent
   | TaskTitleChangedEvent
   | TaskDescriptionChangedEvent
-  | TaskCommentCreatedEvent;
+  | TaskCommentCreatedEvent
+  | TaskAssigneeChangedEvent
+  | TaskDueDateChangedEvent
+  | TaskStartDateChangedEvent
+  | TaskEstimatedTimeChangedEvent
+  | TaskAttachmentAddedEvent
+  | TaskLabelChangedEvent;
 
 export type ExternalMetadata = {
   type: "issue" | "pull_request" | "branch";
@@ -107,6 +179,13 @@ export type IntegrationPlugin = {
   onTaskTitleChanged?: TaskEventHandler<TaskTitleChangedEvent>;
   onTaskDescriptionChanged?: TaskEventHandler<TaskDescriptionChangedEvent>;
   onTaskCommentCreated?: TaskEventHandler<TaskCommentCreatedEvent>;
+  onTaskAssigneeChanged?: TaskEventHandler<TaskAssigneeChangedEvent>;
+  onTaskDueDateChanged?: TaskEventHandler<TaskDueDateChangedEvent>;
+  onTaskStartDateChanged?: TaskEventHandler<TaskStartDateChangedEvent>;
+  onTaskEstimatedTimeChanged?: TaskEventHandler<TaskEstimatedTimeChangedEvent>;
+  onTaskAttachmentAdded?: TaskEventHandler<TaskAttachmentAddedEvent>;
+  onTaskLabelAssigned?: TaskEventHandler<TaskLabelChangedEvent>;
+  onTaskLabelUnassigned?: TaskEventHandler<TaskLabelChangedEvent>;
 
   handleWebhook?: WebhookHandler;
   getTaskMetadata?: MetadataProvider;

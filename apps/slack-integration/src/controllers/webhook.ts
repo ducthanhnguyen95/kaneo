@@ -29,14 +29,157 @@ function formatEstimate(value: string | number | null | undefined): string {
   return `${minutes}m`;
 }
 
+function convertMarkdownLinksToSlack(text: string): string {
+  if (!text) return "";
+  // regex match [text](url) exclude images (starts with !)
+  return text.replace(
+    /(?<!!)\[([^\]]+)\]\((https?:\/\/[^\s]+)\)/g,
+    (match, linkText, url) => {
+      let cleanUrl = url.trim();
+      // Handle balanced parentheses for markdown links containing parenthesis (e.g. Wikipedia or nested parameters)
+      while (cleanUrl.endsWith(")")) {
+        const openCount = (cleanUrl.match(/\(/g) || []).length;
+        const closeCount = (cleanUrl.match(/\)/g) || []).length;
+        if (closeCount > openCount) {
+          cleanUrl = cleanUrl.slice(0, -1);
+        } else {
+          break;
+        }
+      }
+      const trimmedText = linkText.trim();
+      if (
+        trimmedText === cleanUrl ||
+        trimmedText.startsWith("http://") ||
+        trimmedText.startsWith("https://")
+      ) {
+        return cleanUrl;
+      }
+      return `<${cleanUrl}|${trimmedText}>`;
+    },
+  );
+}
+
+async function formatCommentAssets(comment: string): Promise<string> {
+  if (!comment) return "";
+
+  const imageRegex =
+    /!\[([^\]]*)\]\((?:https?:\/\/[^/]+)?\/api\/asset\/([a-zA-Z0-9_-]+)\)/g;
+  const attachmentRegex = /<kaneo-attachment\s+[^>]*url="([^"]+)"[^>]*>/g;
+
+  let formatted = comment;
+
+  // 1. Process images
+  const imageMatches = [...comment.matchAll(imageRegex)];
+  for (const match of imageMatches) {
+    const fullMatch = match[0];
+    const altText = match[1];
+    const assetId = match[2];
+
+    let filename = altText || "image";
+    let url = "";
+
+    try {
+      const res = await pool.query(
+        'SELECT filename FROM "asset" WHERE id = $1',
+        [assetId],
+      );
+      if (res.rows.length > 0) {
+        filename = res.rows[0].filename;
+      }
+    } catch (err) {
+      log.error(`[Webhook] Error resolving asset for id ${assetId}:`, err);
+    }
+
+    const apiUrl = process.env.KANEO_API_URL || "http://localhost:1337";
+    const base = apiUrl.endsWith("/api") ? apiUrl : `${apiUrl}/api`;
+    url = `${base}/asset/${assetId}`;
+
+    formatted = formatted.replace(fullMatch, `<${url}|${filename}>`);
+  }
+
+  // 2. Process kaneo-attachment tags
+  const attachmentMatches = [...comment.matchAll(attachmentRegex)];
+  for (const match of attachmentMatches) {
+    const fullMatch = match[0];
+    const fullUrl = match[1];
+
+    const assetIdMatch = fullUrl.match(/\/api\/asset\/([a-zA-Z0-9_-]+)/);
+    const assetId = assetIdMatch ? assetIdMatch[1] : null;
+
+    let filename = "";
+    const filenameAttrMatch = fullMatch.match(/filename="([^"]+)"/);
+    if (filenameAttrMatch) {
+      filename = filenameAttrMatch[1];
+    }
+
+    if (assetId) {
+      try {
+        const res = await pool.query(
+          'SELECT filename FROM "asset" WHERE id = $1',
+          [assetId],
+        );
+        if (res.rows.length > 0) {
+          filename = res.rows[0].filename;
+        }
+      } catch (err) {
+        log.error(`[Webhook] Error resolving asset for id ${assetId}:`, err);
+      }
+    }
+
+    if (!filename) filename = "attachment";
+
+    const apiUrl = process.env.KANEO_API_URL || "http://localhost:1337";
+    const base = apiUrl.endsWith("/api") ? apiUrl : `${apiUrl}/api`;
+    const finalUrl = assetId ? `${base}/asset/${assetId}` : fullUrl;
+
+    formatted = formatted.replace(fullMatch, `<${finalUrl}|${filename}>`);
+  }
+
+  return formatted;
+}
+
+function formatSlackCommentBody(formattedComment: string): string {
+  if (!formattedComment) return "";
+
+  const assetMatches = [
+    ...formattedComment.matchAll(
+      /<(https?:\/\/[^/]+)?\/api\/asset\/([a-zA-Z0-9_-]+)\|([^>]+)>/g,
+    ),
+  ];
+
+  let cleanText = formattedComment;
+  const files: string[] = [];
+
+  for (const match of assetMatches) {
+    cleanText = cleanText.replace(match[0], "");
+    files.push(match[0]);
+  }
+
+  // Clean up whitespace & multiple newlines
+  cleanText = cleanText.replace(/\n{3,}/g, "\n\n").trim();
+
+  let finalBody = cleanText ? `"${cleanText}"` : "";
+  if (files.length > 0) {
+    const filesList = files.map((file) => `📎 ${file}`).join("\n");
+    if (finalBody) {
+      finalBody += `\n${filesList}`;
+    } else {
+      finalBody = filesList;
+    }
+  }
+
+  return finalBody;
+}
+
 async function formatCommentMentions(comment: string | null): Promise<string> {
   if (!comment) return "";
 
-  const mentionRegex = /<mention\s+id="([^"]+)">([^<]+)<\/mention>/g;
-  const matches = [...comment.matchAll(mentionRegex)];
-  if (matches.length === 0) return comment;
+  // Format inline files & images first
+  let formatted = await formatCommentAssets(comment);
 
-  let formatted = comment;
+  const mentionRegex = /<mention\s+id="([^"]+)">([^<]+)<\/mention>/g;
+  const matches = [...formatted.matchAll(mentionRegex)];
+  if (matches.length === 0) return formatted;
 
   for (const match of matches) {
     const fullTag = match[0];
@@ -140,34 +283,37 @@ export function handleKaneoWebhook(app: App) {
       const getSlackIdsForEmails = async (
         emails: string[],
       ): Promise<string[]> => {
-        const slackIds: string[] = [];
-        for (const email of emails) {
-          if (!email) continue;
-          try {
-            const dbResult = await pool.query(
-              'SELECT slack_id FROM "slack-integration".user_mapping WHERE email = $1',
-              [email.toLowerCase()],
-            );
-            if (dbResult.rows.length > 0) {
-              slackIds.push(dbResult.rows[0].slack_id);
-            } else {
+        const uniqueEmails = [
+          ...new Set(emails.filter(Boolean).map((e) => e.toLowerCase())),
+        ];
+        const results = await Promise.all(
+          uniqueEmails.map(async (email) => {
+            try {
+              const dbResult = await pool.query(
+                'SELECT slack_id FROM "slack-integration".user_mapping WHERE email = $1',
+                [email],
+              );
+              if (dbResult.rows.length > 0) {
+                return dbResult.rows[0].slack_id;
+              }
               const slackId = await getSlackIdByEmail(email, app);
               if (slackId) {
-                slackIds.push(slackId);
                 await pool.query(
                   'INSERT INTO "slack-integration".user_mapping (email, slack_id) VALUES ($1, $2) ON CONFLICT (email) DO UPDATE SET slack_id = EXCLUDED.slack_id',
-                  [email.toLowerCase(), slackId],
+                  [email, slackId],
                 );
+                return slackId;
               }
+            } catch (err) {
+              log.error(
+                `[Webhook] Error resolving Slack ID for email ${email}:`,
+                err,
+              );
             }
-          } catch (err) {
-            log.error(
-              `[Webhook] Error resolving Slack ID for email ${email}:`,
-              err,
-            );
-          }
-        }
-        return slackIds;
+            return null;
+          }),
+        );
+        return results.filter((id): id is string => !!id);
       };
 
       // 1. Daily Digest Event
@@ -302,6 +448,8 @@ export function handleKaneoWebhook(app: App) {
                   oldVal = formatEstimate(changeItem.oldValue);
                   newVal = formatEstimate(changeItem.newValue);
                 }
+                oldVal = convertMarkdownLinksToSlack(oldVal);
+                newVal = convertMarkdownLinksToSlack(newVal);
                 if (oldVal !== newVal) {
                   changesText += `\n• *${label}*: ${oldVal} → ${newVal}`;
                 }
@@ -310,16 +458,16 @@ export function handleKaneoWebhook(app: App) {
 
             if (changesText) {
               const text = `📝 *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* đã được cập nhật bởi *${actor_name || "Hệ thống"}*:${changesText}`;
-              for (const slackId of slackIds) {
-                try {
-                  await sendSlackDM(slackId, text, app);
-                } catch (err) {
-                  log.error(
-                    `[Webhook] Error sending update DM to ${slackId}:`,
-                    err,
-                  );
-                }
-              }
+              await Promise.all(
+                slackIds.map((slackId) =>
+                  sendSlackDM(slackId, text, app).catch((err) =>
+                    log.error(
+                      `[Webhook] Error sending update DM to ${slackId}:`,
+                      err,
+                    ),
+                  ),
+                ),
+              );
               return res.status(200).json({
                 success: true,
                 message: `Task update notifications sent to ${slackIds.length} users`,
@@ -392,16 +540,16 @@ export function handleKaneoWebhook(app: App) {
         if (recipientEmails.size > 0) {
           const slackIds = await getSlackIdsForEmails([...recipientEmails]);
           const text = `Cập nhật trạng thái: Người dùng *${actor_name || "Hệ thống"}* đã chuyển trạng thái ticket *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* từ *${oldStatus || "Không rõ"}* sang *${newStatus || status}*.`;
-          for (const slackId of slackIds) {
-            try {
-              await sendSlackDM(slackId, text, app);
-            } catch (err) {
-              log.error(
-                `[Webhook] Error sending status change DM to ${slackId}:`,
-                err,
-              );
-            }
-          }
+          await Promise.all(
+            slackIds.map((slackId) =>
+              sendSlackDM(slackId, text, app).catch((err) =>
+                log.error(
+                  `[Webhook] Error sending status change DM to ${slackId}:`,
+                  err,
+                ),
+              ),
+            ),
+          );
           return res.status(200).json({
             success: true,
             message: `Status change DMs sent to ${slackIds.length} users`,
@@ -415,16 +563,21 @@ export function handleKaneoWebhook(app: App) {
         const mentionSlackIds = await getSlackIdsForEmails(mentionEmails);
 
         const formattedComment = await formatCommentMentions(comment);
+        const formattedBody = formatSlackCommentBody(formattedComment);
+        const finalBody = convertMarkdownLinksToSlack(formattedBody);
 
         // Send mention DMs
-        for (const slackId of mentionSlackIds) {
-          try {
-            const text = `💬 ${actorSlackTag} đã nhắc tên bạn trong một bình luận tại ticket *<${task_url}|[${project_slug}-${task_number}] ${task_name}>*:\n"${formattedComment}"`;
-            await sendSlackDM(slackId, text, app);
-          } catch (err) {
-            log.error(`[Webhook] Error sending mention DM to ${slackId}:`, err);
-          }
-        }
+        await Promise.all(
+          mentionSlackIds.map((slackId) => {
+            const text = `💬 ${actorSlackTag} đã nhắc tên bạn trong một bình luận tại ticket *<${task_url}|[${project_slug}-${task_number}] ${task_name}>*:\n${finalBody}`;
+            return sendSlackDM(slackId, text, app).catch((err) =>
+              log.error(
+                `[Webhook] Error sending mention DM to ${slackId}:`,
+                err,
+              ),
+            );
+          }),
+        );
 
         // Send standard comment DMs to followers and assignee
         const otherEmails = new Set<string>();
@@ -440,17 +593,17 @@ export function handleKaneoWebhook(app: App) {
 
         if (otherEmails.size > 0) {
           const otherSlackIds = await getSlackIdsForEmails([...otherEmails]);
-          const text = `💬 Có bình luận mới tại ticket bạn đang theo dõi/xử lý *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* từ *${actor_name || "Hệ thống"}*:\n"${formattedComment}"`;
-          for (const slackId of otherSlackIds) {
-            try {
-              await sendSlackDM(slackId, text, app);
-            } catch (err) {
-              log.error(
-                `[Webhook] Error sending comment update DM to ${slackId}:`,
-                err,
-              );
-            }
-          }
+          const text = `💬 Có bình luận mới tại ticket bạn đang theo dõi/xử lý *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* từ *${actor_name || "Hệ thống"}*:\n${finalBody}`;
+          await Promise.all(
+            otherSlackIds.map((slackId) =>
+              sendSlackDM(slackId, text, app).catch((err) =>
+                log.error(
+                  `[Webhook] Error sending comment update DM to ${slackId}:`,
+                  err,
+                ),
+              ),
+            ),
+          );
         }
 
         return res
@@ -464,7 +617,9 @@ export function handleKaneoWebhook(app: App) {
           const [slackId] = await getSlackIdsForEmails([assignee_email]);
           if (slackId) {
             const formattedDueDate = due_date
-              ? new Date(due_date).toLocaleDateString("vi-VN")
+              ? new Date(due_date).toLocaleDateString("vi-VN", {
+                  timeZone: "Asia/Ho_Chi_Minh",
+                })
               : "chưa xác định";
             try {
               const text = `⚠️ *[Nhắc nhở hạn chót]* Ticket của bạn *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* sắp đến hạn vào ngày *${formattedDueDate}*. Vui lòng cập nhật tiến độ công việc.`;
@@ -493,16 +648,16 @@ export function handleKaneoWebhook(app: App) {
         if (overdueRecipients.size > 0) {
           const slackIds = await getSlackIdsForEmails([...overdueRecipients]);
           const text = `🚨 *[Cảnh báo quá hạn]* *<${task_url}|[${project_slug}-${task_number}] ${task_name}>* đã quá hạn ngày nhưng chưa được hoàn thành.`;
-          for (const slackId of slackIds) {
-            try {
-              await sendSlackDM(slackId, text, app);
-            } catch (err) {
-              log.error(
-                `[Webhook] Error sending overdue DM to ${slackId}:`,
-                err,
-              );
-            }
-          }
+          await Promise.all(
+            slackIds.map((slackId) =>
+              sendSlackDM(slackId, text, app).catch((err) =>
+                log.error(
+                  `[Webhook] Error sending overdue DM to ${slackId}:`,
+                  err,
+                ),
+              ),
+            ),
+          );
           return res
             .status(200)
             .json({ success: true, message: "Overdue warnings sent" });

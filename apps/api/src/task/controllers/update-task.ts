@@ -23,6 +23,7 @@ async function updateTask(
   currentUserId?: string,
   type?: string,
   parentId?: string | null,
+  sprintId?: string | null,
 ) {
   const existingTask = await db.query.taskTable.findFirst({
     where: eq(taskTable.id, id),
@@ -36,9 +37,10 @@ async function updateTask(
 
   await assertValidTaskStatus(status, projectId);
 
-  if (type !== undefined) {
-    await assertValidTaskHierarchy(type, parentId);
-  }
+  const resolvedType = type !== undefined ? type : existingTask.type;
+  const resolvedParentId =
+    parentId !== undefined ? parentId : existingTask.parentId;
+  await assertValidTaskHierarchy(resolvedType, resolvedParentId);
 
   const column = await db.query.columnTable.findFirst({
     where: and(
@@ -62,6 +64,7 @@ async function updateTask(
       userId: userId || null,
       ...(type !== undefined ? { type } : {}),
       ...(parentId !== undefined ? { parentId: parentId || null } : {}),
+      ...(sprintId !== undefined ? { sprintId: sprintId || null } : {}),
     })
     .where(eq(taskTable.id, id))
     .returning();
@@ -90,6 +93,69 @@ async function updateTask(
     });
   }
 
+  // Emit granular field-change events so integrations (e.g. Jira sync) react to
+  // edits made through the full task editor, mirroring the inline controllers.
+  if ((existingTask.priority || "") !== (updatedTask.priority || "")) {
+    await publishEvent("task.priority_changed", {
+      taskId: updatedTask.id,
+      projectId: updatedTask.projectId,
+      userId: currentUserId,
+      oldPriority: existingTask.priority ?? "",
+      newPriority: updatedTask.priority ?? "",
+      title: updatedTask.title,
+    });
+  }
+
+  if (
+    (existingTask.startDate?.getTime() ?? null) !==
+    (updatedTask.startDate?.getTime() ?? null)
+  ) {
+    await publishEvent("task.start_date_changed", {
+      taskId: updatedTask.id,
+      projectId: updatedTask.projectId,
+      userId: currentUserId,
+      oldStartDate: existingTask.startDate ?? null,
+      newStartDate: updatedTask.startDate ?? null,
+      title: updatedTask.title,
+    });
+  }
+
+  if (
+    (existingTask.dueDate?.getTime() ?? null) !==
+    (updatedTask.dueDate?.getTime() ?? null)
+  ) {
+    await publishEvent("task.due_date_changed", {
+      taskId: updatedTask.id,
+      projectId: updatedTask.projectId,
+      userId: currentUserId,
+      oldDueDate: existingTask.dueDate ?? null,
+      newDueDate: updatedTask.dueDate ?? null,
+      title: updatedTask.title,
+    });
+  }
+
+  if ((existingTask.userId || null) !== (updatedTask.userId || null)) {
+    if (updatedTask.userId) {
+      await publishEvent("task.assignee_changed", {
+        taskId: updatedTask.id,
+        projectId: updatedTask.projectId,
+        userId: currentUserId,
+        oldAssignee: existingTask.userId,
+        newAssigneeId: updatedTask.userId,
+        title: updatedTask.title,
+        type: "assignee_changed",
+      });
+    } else {
+      await publishEvent("task.unassigned", {
+        taskId: updatedTask.id,
+        projectId: updatedTask.projectId,
+        userId: currentUserId,
+        title: updatedTask.title,
+        type: "unassigned",
+      });
+    }
+  }
+
   const changes: Record<string, { oldValue: string; newValue: string }> = {};
 
   if (existingTask.title !== updatedTask.title) {
@@ -110,22 +176,29 @@ async function updateTask(
       newValue: updatedTask.priority || "",
     };
   }
-
   const oldStartDate = existingTask.startDate
-    ? new Date(existingTask.startDate).toLocaleDateString("vi-VN")
+    ? new Date(existingTask.startDate).toLocaleDateString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+      })
     : "";
   const newStartDate = updatedTask.startDate
-    ? new Date(updatedTask.startDate).toLocaleDateString("vi-VN")
+    ? new Date(updatedTask.startDate).toLocaleDateString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+      })
     : "";
   if (oldStartDate !== newStartDate) {
     changes.startDate = { oldValue: oldStartDate, newValue: newStartDate };
   }
 
   const oldDueDate = existingTask.dueDate
-    ? new Date(existingTask.dueDate).toLocaleDateString("vi-VN")
+    ? new Date(existingTask.dueDate).toLocaleDateString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+      })
     : "";
   const newDueDate = updatedTask.dueDate
-    ? new Date(updatedTask.dueDate).toLocaleDateString("vi-VN")
+    ? new Date(updatedTask.dueDate).toLocaleDateString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+      })
     : "";
   if (oldDueDate !== newDueDate) {
     changes.dueDate = { oldValue: oldDueDate, newValue: newDueDate };

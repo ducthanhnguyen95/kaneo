@@ -22,6 +22,7 @@ COPY packages/typescript-config ./packages/typescript-config
 COPY packages/libs ./packages/libs
 COPY i18n ./i18n
 COPY apps/web ./apps/web
+COPY apps/api/src/sprint/sprintDuration.ts ./apps/api/src/sprint/sprintDuration.ts
 
 # Build the application
 WORKDIR /app/apps/web

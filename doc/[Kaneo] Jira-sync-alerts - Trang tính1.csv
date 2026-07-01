@@ -1,0 +1,54 @@
+#,Loại thông báo,Nội dung
+1,Không có đường đi status hợp lệ trong Jira workflow,"Invalid workflow transition
+- Issue: GLE-1765 (gắn link ticket)
+- Operation: transition
+- Link Kaneo: <>
+- Reason: Current status does not allow direct transition to {Trạng thái đích}
+- Actor: {user gây ra thay đổi}
+- Solution: Check Jira workflow or status mapping configuration"
+2,User Kaneo chưa mapping Jira account,"Missing Jira account mapping
+- Issue: GLE-1765
+- Operator: <>
+- Link Kaneo: <>
+- Reason: No corresponding Jira account found for Kaneo user
+- User: {kaneo_user_account}
+- Solution: Configure user mapping between Kaneo and Jira"
+3,Status mapping sai hoặc Jira project không có status đó,"Invalid target status
+- Issue: GLE-1765
+- Operation: transition
+- Link Kaneo: <>
+- Reason: Target status “{status}” does not exist in Jira project workflow
+- Solution: Verify status mapping configuration"
+4,Tạo ticket thất bại,"Create task failed
+- Operator: create_issue
+- Link Kaneo: <>
+- Reason: Unable to create issue in Jira
+- Solution: Check Jira API response or required field configuration"
+5,Account (assignee/actor) có nhưng không có quyền project,"Permission denied
+- Issue: GLE-1765
+- Operator: <>
+- Link Kaneo: <>
+- Reason: Insufficient permission to perform transition in Jira project
+- Solution: Check user role permissions in Jira project
+"
+6,"Jira bắt required field (priority, assignee, etc.) nhưng ticket Kaneo không có thông tin","Field validation error
+- Issue: GLE-1765
+- Operator: <>
+- Link Kaneo: <>
+- Reason: Required field validation failed in Jira (missing or invalid fields)
+- Solution: Verify required fields configuration in Jira project"
+7,Issue key sai / đã bị delete,"Issue not found in Jira
+- Issue: GLE-1765
+- Operator: <>
+- Link Kaneo: <>
+- Reason: Jira issue not found or has been deleted
+- Solution: Verify issue key or re-create issue"
+8,Timeout khi đồng bộ Jira,"Network / timeout error
+- Reason: Jira API request timeout
+- Solution: Retry sync or check network connectivity"
+9,Update được nhưng fail một số field khác,"Partial sync failureI
+- Issue: GLE-1765
+- Operator: <>
+- Link Kaneo: <>
+- Reason: Some fields were not updated in Jira
+- Solution: Check field mapping configuration"

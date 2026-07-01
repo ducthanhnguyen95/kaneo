@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import db from "../database";
-import { taskTable, userTable } from "../database/schema";
+import { assetTable, taskTable, userTable } from "../database/schema";
 import { subscribeToEvent } from "../events";
 import { notificationSchema } from "../schemas";
 import { sendToTaskBot } from "../utils/task-bot-client";
@@ -560,14 +560,103 @@ subscribeToEvent<{
   newDescription: string;
 }>("task.description_changed", async (data) => {
   try {
-    updateOrCreateBuffer(
-      data.taskId,
-      data.projectId,
-      data.userId,
-      "description",
-      data.oldDescription,
-      data.newDescription,
-    );
+    const oldDescription = data.oldDescription || "";
+    const newDescription = data.newDescription || "";
+
+    const imageRegex =
+      /!\[([^\]]*)\]\((?:https?:\/\/[^/]+)?\/api\/asset\/([a-zA-Z0-9_-]+)\)/g;
+    const attachmentRegex =
+      /<kaneo-attachment\s+[^>]*url="(?:https?:\/\/[^/]+)?\/api\/asset\/([a-zA-Z0-9_-]+)"[^>]*>/g;
+
+    const oldAssetIds = [
+      ...oldDescription.matchAll(/\/api\/asset\/([a-zA-Z0-9_-]+)/g),
+    ].map((m) => m[1]);
+    const newAssetIds = [
+      ...newDescription.matchAll(/\/api\/asset\/([a-zA-Z0-9_-]+)/g),
+    ].map((m) => m[1]);
+
+    const oldUniqueIds = [...new Set(oldAssetIds)];
+    const newUniqueIds = [...new Set(newAssetIds)];
+
+    const hasAttachmentsChanged =
+      oldUniqueIds.length !== newUniqueIds.length ||
+      oldUniqueIds.some((id, index) => id !== newUniqueIds[index]);
+
+    // Clean description of any image/attachment references
+    const cleanOldDesc = oldDescription
+      .replace(imageRegex, "")
+      .replace(attachmentRegex, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+
+    const cleanNewDesc = newDescription
+      .replace(imageRegex, "")
+      .replace(attachmentRegex, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+
+    if (cleanOldDesc !== cleanNewDesc) {
+      updateOrCreateBuffer(
+        data.taskId,
+        data.projectId,
+        data.userId,
+        "description",
+        cleanOldDesc,
+        cleanNewDesc,
+      );
+    }
+
+    if (hasAttachmentsChanged) {
+      const allIds = [...new Set([...oldUniqueIds, ...newUniqueIds])];
+      const assetMap = new Map<string, { filename: string; url: string }>();
+
+      if (allIds.length > 0) {
+        const assets = await db
+          .select({ id: assetTable.id, filename: assetTable.filename })
+          .from(assetTable)
+          .where(inArray(assetTable.id, allIds));
+
+        for (const asset of assets) {
+          const apiUrl = process.env.KANEO_API_URL || "http://localhost:1337";
+          const base = apiUrl.endsWith("/api") ? apiUrl : `${apiUrl}/api`;
+          assetMap.set(asset.id, {
+            filename: asset.filename,
+            url: `${base}/asset/${asset.id}`,
+          });
+        }
+      }
+
+      const oldVal = oldUniqueIds
+        .map((id) => {
+          const asset = assetMap.get(id);
+          const name = asset?.filename || `file-${id}`;
+          const url =
+            asset?.url ||
+            `${process.env.KANEO_API_URL || "http://localhost:1337"}/api/asset/${id}`;
+          return `<${url}|${name}>`;
+        })
+        .join(", ");
+
+      const newVal = newUniqueIds
+        .map((id) => {
+          const asset = assetMap.get(id);
+          const name = asset?.filename || `file-${id}`;
+          const url =
+            asset?.url ||
+            `${process.env.KANEO_API_URL || "http://localhost:1337"}/api/asset/${id}`;
+          return `<${url}|${name}>`;
+        })
+        .join(", ");
+
+      updateOrCreateBuffer(
+        data.taskId,
+        data.projectId,
+        data.userId,
+        "attachments",
+        oldVal,
+        newVal,
+      );
+    }
   } catch (err) {
     console.error("Lỗi khi xử lý buffer task.description_changed:", err);
   }
@@ -582,10 +671,14 @@ subscribeToEvent<{
 }>("task.due_date_changed", async (data) => {
   try {
     const oldVal = data.oldDueDate
-      ? new Date(data.oldDueDate).toLocaleDateString("vi-VN")
+      ? new Date(data.oldDueDate).toLocaleDateString("vi-VN", {
+          timeZone: "Asia/Ho_Chi_Minh",
+        })
       : "";
     const newVal = data.newDueDate
-      ? new Date(data.newDueDate).toLocaleDateString("vi-VN")
+      ? new Date(data.newDueDate).toLocaleDateString("vi-VN", {
+          timeZone: "Asia/Ho_Chi_Minh",
+        })
       : "";
     updateOrCreateBuffer(
       data.taskId,

@@ -21,6 +21,12 @@ export function useMoveTask() {
         queryKey: ["tasks", result.destinationProjectId],
       });
       queryClient.invalidateQueries({
+        queryKey: ["epics", result.sourceProjectId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["epics", result.destinationProjectId],
+      });
+      queryClient.invalidateQueries({
         queryKey: ["projects"],
       });
       queryClient.invalidateQueries({

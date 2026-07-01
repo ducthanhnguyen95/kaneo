@@ -58,6 +58,7 @@ async function createLabel(
       });
 
       await publishEvent("task.label_created", {
+        label,
         projectId: task.projectId,
         taskId: task.id,
         userId: userId,

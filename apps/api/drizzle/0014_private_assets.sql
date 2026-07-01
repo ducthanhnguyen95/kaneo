@@ -20,7 +20,7 @@ ALTER TABLE "asset" ADD CONSTRAINT "asset_project_id_project_id_fk" FOREIGN KEY 
 ALTER TABLE "asset" ADD CONSTRAINT "asset_task_id_task_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."task"("id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
 ALTER TABLE "asset" ADD CONSTRAINT "asset_activity_id_activity_id_fk" FOREIGN KEY ("activity_id") REFERENCES "public"."activity"("id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
 ALTER TABLE "asset" ADD CONSTRAINT "asset_created_by_user_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE cascade;--> statement-breakpoint
-CREATE INDEX "asset_workspaceId_idx" ON "asset" USING btree ("workspace_id");--> statement-breakpoint
-CREATE INDEX "asset_projectId_idx" ON "asset" USING btree ("project_id");--> statement-breakpoint
-CREATE INDEX "asset_taskId_idx" ON "asset" USING btree ("task_id");--> statement-breakpoint
-CREATE INDEX "asset_activityId_idx" ON "asset" USING btree ("activity_id");
+CREATE INDEX IF NOT EXISTS "asset_workspaceId_idx" ON "asset" USING btree ("workspace_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "asset_projectId_idx" ON "asset" USING btree ("project_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "asset_taskId_idx" ON "asset" USING btree ("task_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "asset_activityId_idx" ON "asset" USING btree ("activity_id");

@@ -200,6 +200,27 @@ export const invitationTable = pgTable(
   ],
 );
 
+export const slackReminderSettingTable = pgTable("slack_reminder_setting", {
+  id: text("id")
+    .$defaultFn(() => createId())
+    .primaryKey(),
+  dueDateReminderTime: text("due_date_reminder_time")
+    .default("00:05")
+    .notNull(),
+  dueDateReminderDays: integer("due_date_reminder_days").default(3).notNull(),
+  overdueWarningTime: text("overdue_warning_time").default("06:00").notNull(),
+  overdueWarningDays: integer("overdue_warning_days").default(1).notNull(),
+  dailyDigestTime: text("daily_digest_time").default("09:00").notNull(),
+  dailyDigestDaysOfWeek: jsonb("daily_digest_days_of_week")
+    .notNull()
+    .default([1, 2, 3, 4, 5]),
+  createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { mode: "date" })
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
 export const projectTable = pgTable(
   "project",
   {
@@ -219,6 +240,10 @@ export const projectTable = pgTable(
     // Monotonic counter for default sprint names (BR-03). Never decreases,
     // even when sprints are deleted, so sprint numbers stay unique per project.
     sprintSeq: integer("sprint_seq").notNull().default(0),
+    slackReminderSettingId: text("slack_reminder_setting_id").references(
+      () => slackReminderSettingTable.id,
+      { onDelete: "set null" },
+    ),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     isPublic: boolean("is_public").default(false),
     archivedAt: timestamp("archived_at", { mode: "date" }),
@@ -242,9 +267,11 @@ export const sprintTable = pgTable(
       }),
     name: text("name").notNull(),
     goal: text("goal"),
+    duration: text("duration").notNull().default("custom"),
     status: text("status").notNull().default("planned"),
     startDate: timestamp("start_date", { mode: "date" }),
     endDate: timestamp("end_date", { mode: "date" }),
+    deletedAt: timestamp("deleted_at", { mode: "date" }),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date" })
       .defaultNow()
@@ -347,6 +374,10 @@ export const taskTable = pgTable(
       onDelete: "set null",
       onUpdate: "cascade",
     }),
+    sprintId: text("sprint_id").references(() => sprintTable.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
     estimatedTime: integer("estimated_time"),
     progress: integer("progress").default(0),
     isDeleted: boolean("is_deleted").notNull().default(false),
@@ -417,26 +448,34 @@ export const taskReminderSentTable = pgTable(
   ],
 );
 
-export const timeEntryTable = pgTable("time_entry", {
-  id: text("id")
-    .$defaultFn(() => createId())
-    .primaryKey(),
-  taskId: text("task_id")
-    .notNull()
-    .references(() => taskTable.id, {
+export const timeEntryTable = pgTable(
+  "time_entry",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    taskId: text("task_id")
+      .notNull()
+      .references(() => taskTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    userId: text("user_id").references(() => userTable.id, {
       onDelete: "cascade",
       onUpdate: "cascade",
     }),
-  userId: text("user_id").references(() => userTable.id, {
-    onDelete: "cascade",
-    onUpdate: "cascade",
-  }),
-  description: text("description"),
-  startTime: timestamp("start_time", { mode: "date" }).notNull(),
-  endTime: timestamp("end_time", { mode: "date" }),
-  duration: integer("duration").default(0),
-  createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
-});
+    description: text("description"),
+    startTime: timestamp("start_time", { mode: "date" }).notNull(),
+    endTime: timestamp("end_time", { mode: "date" }),
+    duration: integer("duration").default(0),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("time_entry_taskId_idx").on(table.taskId),
+    index("time_entry_userId_idx").on(table.userId),
+    index("time_entry_startTime_idx").on(table.startTime),
+  ],
+);
 
 export const activityTable = pgTable(
   "activity",

@@ -40,6 +40,7 @@ import updateTaskDueDate from "./controllers/update-task-due-date";
 import updateTaskEstimatedTime from "./controllers/update-task-estimated-time";
 import updateTaskPriority from "./controllers/update-task-priority";
 import updateTaskProgress from "./controllers/update-task-progress";
+import updateTaskSprint from "./controllers/update-task-sprint";
 import updateTaskStatus from "./controllers/update-task-status";
 import updateTaskTitle from "./controllers/update-task-title";
 import {
@@ -265,6 +266,7 @@ const task = new Hono<{
         type: v.optional(v.picklist(VALID_TASK_TYPES)),
         parentId: v.optional(v.nullable(v.string())),
         labelIds: v.optional(v.array(v.string())),
+        sprintId: v.optional(v.nullable(v.string())),
       }),
     ),
     workspaceAccess.fromProject("projectId"),
@@ -281,6 +283,7 @@ const task = new Hono<{
         type,
         parentId,
         labelIds,
+        sprintId,
       } = c.req.valid("json");
 
       const task = await createTask({
@@ -296,6 +299,7 @@ const task = new Hono<{
         type,
         parentId,
         labelIds,
+        sprintId,
       });
 
       return c.json(task);
@@ -429,6 +433,7 @@ const task = new Hono<{
         userId: v.optional(v.string()),
         type: v.optional(v.picklist(VALID_TASK_TYPES)),
         parentId: v.optional(v.nullable(v.string())),
+        sprintId: v.optional(v.nullable(v.string())),
       }),
     ),
     workspaceAccess.fromTask(),
@@ -446,6 +451,7 @@ const task = new Hono<{
         userId,
         type,
         parentId,
+        sprintId,
       } = c.req.valid("json");
 
       const currentUserId = c.get("userId");
@@ -464,6 +470,7 @@ const task = new Hono<{
         currentUserId,
         type,
         parentId,
+        sprintId,
       );
 
       return c.json(task);
@@ -978,25 +985,39 @@ const task = new Hono<{
               id: assetTable.id,
             });
 
-      const [task] = await db
-        .select({ title: taskTable.title, status: taskTable.status })
-        .from(taskTable)
-        .where(eq(taskTable.id, taskContext.taskId))
-        .limit(1);
+      if (surface !== "description") {
+        const [task] = await db
+          .select({ title: taskTable.title, status: taskTable.status })
+          .from(taskTable)
+          .where(eq(taskTable.id, taskContext.taskId))
+          .limit(1);
 
-      await publishEvent("task.updated", {
-        taskId: taskContext.taskId,
-        projectId: taskContext.projectId,
-        title: task?.title || "",
-        status: task?.status || "",
-        userId: userId || "",
-        changes: {
-          attachments: {
-            oldValue: existingAsset?.filename || "",
-            newValue: filename,
+        await publishEvent("task.updated", {
+          taskId: taskContext.taskId,
+          projectId: taskContext.projectId,
+          title: task?.title || "",
+          status: task?.status || "",
+          userId: userId || "",
+          changes: {
+            attachments: {
+              oldValue: existingAsset?.filename || "",
+              newValue: filename,
+            },
           },
-        },
-      });
+        });
+      }
+
+      // Only a brand-new asset is a new attachment to sync; re-finalizing an
+      // existing object key (same asset) must not re-enqueue a Jira upload.
+      if (!existingAsset) {
+        await publishEvent("task.attachment_added", {
+          taskId: taskContext.taskId,
+          projectId: taskContext.projectId,
+          userId: userId || "",
+          assetId: asset.id,
+          filename,
+        });
+      }
 
       return c.json({
         id: asset.id,
@@ -1117,6 +1138,43 @@ const task = new Hono<{
       const { id } = c.req.valid("param");
       const sent = await flushTaskUpdateBuffer(id);
       return c.json({ success: true, sent });
+    },
+  )
+  .put(
+    "/sprint/:id",
+    describeRoute({
+      operationId: "updateTaskSprint",
+      tags: ["Tasks"],
+      description: "Assign or remove a task to/from a sprint",
+      responses: {
+        200: {
+          description: "Task sprint updated successfully",
+          content: {
+            "application/json": { schema: resolver(taskSchema) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    validator(
+      "json",
+      v.object({
+        sprintId: v.nullable(v.string()),
+      }),
+    ),
+    workspaceAccess.fromTask(),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { sprintId } = c.req.valid("json");
+      const currentUserId = c.get("userId");
+
+      const task = await updateTaskSprint({
+        id,
+        sprintId,
+        currentUserId,
+      });
+
+      return c.json(task);
     },
   );
 

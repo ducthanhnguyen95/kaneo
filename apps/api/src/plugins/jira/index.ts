@@ -1,7 +1,16 @@
 import type { IntegrationPlugin } from "../types";
 import { validateJiraConfig } from "./config";
+import { handleTaskAssigneeChanged } from "./events/task-assignee-changed";
+import { handleTaskAttachmentAdded } from "./events/task-attachment-added";
+import { handleTaskCommentCreated } from "./events/task-comment-created";
 import { handleTaskCreated } from "./events/task-created";
 import { handleTaskDescriptionChanged } from "./events/task-description-changed";
+import { handleTaskDueDateChanged } from "./events/task-due-date-changed";
+import { handleTaskEstimatedTimeChanged } from "./events/task-estimated-time-changed";
+import { handleTaskLabelAssigned } from "./events/task-label-assigned";
+import { handleTaskLabelUnassigned } from "./events/task-label-unassigned";
+import { handleTaskPriorityChanged } from "./events/task-priority-changed";
+import { handleTaskStartDateChanged } from "./events/task-start-date-changed";
 import { handleTaskStatusChanged } from "./events/task-status-changed";
 import { handleTaskTitleChanged } from "./events/task-title-changed";
 
@@ -22,5 +31,14 @@ export const jiraPlugin: IntegrationPlugin = {
   onTaskStatusChanged: handleTaskStatusChanged,
   onTaskTitleChanged: handleTaskTitleChanged,
   onTaskDescriptionChanged: handleTaskDescriptionChanged,
+  onTaskPriorityChanged: handleTaskPriorityChanged,
+  onTaskCommentCreated: handleTaskCommentCreated,
+  onTaskAssigneeChanged: handleTaskAssigneeChanged,
+  onTaskDueDateChanged: handleTaskDueDateChanged,
+  onTaskStartDateChanged: handleTaskStartDateChanged,
+  onTaskEstimatedTimeChanged: handleTaskEstimatedTimeChanged,
+  onTaskAttachmentAdded: handleTaskAttachmentAdded,
+  onTaskLabelAssigned: handleTaskLabelAssigned,
+  onTaskLabelUnassigned: handleTaskLabelUnassigned,
   validateConfig: validateJiraConfig,
 };

@@ -3,6 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
   projectTable,
+  sprintTable,
   taskFollowerTable,
   taskTable,
   userTable,
@@ -75,10 +76,13 @@ async function getTask(taskId: string) {
       estimatedTime: taskTable.estimatedTime,
       progress: taskTable.progress,
       reporterId: taskTable.reporterId,
+      sprintId: taskTable.sprintId,
+      sprintName: sprintTable.name,
     })
     .from(taskTable)
     .leftJoin(userTable, eq(taskTable.userId, userTable.id))
     .leftJoin(projectTable, eq(taskTable.projectId, projectTable.id))
+    .leftJoin(sprintTable, eq(taskTable.sprintId, sprintTable.id))
     .where(and(eq(taskTable.id, taskId), eq(taskTable.isDeleted, false)))
     .limit(1);
 

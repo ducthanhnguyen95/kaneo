@@ -1,12 +1,28 @@
 import { getApiUrl } from "@/fetchers/get-api-url";
 
+export type JiraSyncFields = {
+  status?: boolean;
+  assignee?: boolean;
+  title?: boolean;
+  description?: boolean;
+  priority?: boolean;
+  comment?: boolean;
+  dueDate?: boolean;
+  startDate?: boolean;
+  estimate?: boolean;
+  attachment?: boolean;
+  labels?: boolean;
+};
+
 export type JiraIntegrationConfig = {
   siteUrl: string;
   jiraProjectKey: string;
   defaultIssueType: string;
   createIssueOnTaskCreated?: boolean;
   statusMapping?: Record<string, string>;
-  syncFields?: { status?: boolean };
+  priorityMapping?: Record<string, string>;
+  startDateFieldId?: string;
+  syncFields?: JiraSyncFields;
 };
 
 export type JiraIntegration = {

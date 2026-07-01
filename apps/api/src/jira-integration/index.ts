@@ -43,9 +43,21 @@ const saveConfigSchema = v.object({
   defaultIssueType: v.optional(v.pipe(v.string(), v.minLength(1))),
   createIssueOnTaskCreated: v.optional(v.boolean()),
   statusMapping: v.optional(v.record(v.string(), v.string())),
+  priorityMapping: v.optional(v.record(v.string(), v.string())),
+  startDateFieldId: v.optional(v.string()),
   syncFields: v.optional(
     v.object({
       status: v.optional(v.boolean()),
+      assignee: v.optional(v.boolean()),
+      title: v.optional(v.boolean()),
+      description: v.optional(v.boolean()),
+      priority: v.optional(v.boolean()),
+      comment: v.optional(v.boolean()),
+      dueDate: v.optional(v.boolean()),
+      startDate: v.optional(v.boolean()),
+      estimate: v.optional(v.boolean()),
+      attachment: v.optional(v.boolean()),
+      labels: v.optional(v.boolean()),
     }),
   ),
 });
@@ -162,10 +174,13 @@ jiraIntegration
           previous.createIssueOnTaskCreated ??
           true,
         statusMapping: body.statusMapping ?? previous.statusMapping ?? {},
+        priorityMapping: body.priorityMapping ?? previous.priorityMapping ?? {},
+        startDateFieldId:
+          body.startDateFieldId ?? previous.startDateFieldId ?? undefined,
+        // Merge over defaults + previous so partial updates keep other toggles.
         syncFields: {
           ...previous.syncFields,
-          status:
-            body.syncFields?.status ?? previous.syncFields?.status ?? true,
+          ...body.syncFields,
         },
       };
 

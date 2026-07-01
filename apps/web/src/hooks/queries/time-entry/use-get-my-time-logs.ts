@@ -18,6 +18,7 @@ function useGetMyTimeLogs({
     queryKey: ["my-time-logs", workspaceId, period, from, to],
     queryFn: () => getMyTimeLogs({ workspaceId, period, from, to }),
     enabled: !!workspaceId && (period !== "custom" || (!!from && !!to)),
+    refetchOnMount: true,
   });
 }
 

@@ -22,11 +22,14 @@ export const projectSchema = v.object({
   archivedAt: v.nullable(v.date()),
 });
 
+import { SprintDuration } from "./sprint/sprintDuration";
+
 export const sprintSchema = v.object({
   id: v.string(),
   projectId: v.string(),
   name: v.string(),
   goal: v.nullable(v.string()),
+  duration: v.enum_(SprintDuration),
   status: v.picklist(["planned", "active", "completed"] as const),
   startDate: v.nullable(v.date()),
   endDate: v.nullable(v.date()),
@@ -54,6 +57,7 @@ export const taskSchema = v.object({
   dueDate: v.optional(v.date()),
   createdAt: v.date(),
   type: v.picklist(VALID_TASK_TYPES),
+  sprintId: v.optional(v.nullable(v.string())),
   reporterId: v.optional(v.nullable(v.string())),
   reporter: v.optional(
     v.nullable(
@@ -223,6 +227,12 @@ export const slackIntegrationSchema = v.object({
   maskedWebhookUrl: v.string(),
   events: integrationEventsSchema,
   isActive: v.nullable(v.boolean()),
+  dueDateReminderTime: v.optional(v.string()),
+  dueDateReminderDays: v.optional(v.number()),
+  overdueWarningTime: v.optional(v.string()),
+  overdueWarningDays: v.optional(v.number()),
+  dailyDigestTime: v.optional(v.string()),
+  dailyDigestDaysOfWeek: v.optional(v.array(v.number())),
   createdAt: v.date(),
   updatedAt: v.date(),
 });

@@ -1,6 +1,8 @@
 import { Readable } from "node:stream";
 import {
+  CreateBucketCommand,
   GetObjectCommand,
+  HeadBucketCommand,
   PutObjectCommand,
   S3Client,
   type S3ClientConfig,
@@ -233,11 +235,50 @@ export function validateTaskAssetUploadInput(
   }
 }
 
+let bucketCreated = false;
+
+async function ensureBucketExists(client: S3Client, bucketName: string) {
+  if (bucketCreated) return;
+  try {
+    await client.send(new HeadBucketCommand({ Bucket: bucketName }));
+    bucketCreated = true;
+  } catch (err: any) {
+    const isNotFound =
+      err.name === "NotFound" ||
+      err.$metadata?.httpStatusCode === 404 ||
+      err.name === "NoSuchBucket";
+
+    if (isNotFound) {
+      try {
+        await client.send(new CreateBucketCommand({ Bucket: bucketName }));
+        bucketCreated = true;
+        console.log(`[Storage] Bucket "${bucketName}" created successfully.`);
+      } catch (createErr) {
+        console.warn(
+          `[Storage] Failed to auto-create bucket "${bucketName}":`,
+          createErr,
+        );
+      }
+    } else if (err.$metadata?.httpStatusCode === 403) {
+      // AccessDenied - bucket likely exists but credentials are restricted (typical in prod).
+      bucketCreated = true;
+    } else {
+      console.warn(
+        `[Storage] Error checking bucket "${bucketName}":`,
+        err.message || err,
+      );
+    }
+  }
+}
+
 export async function createTaskImageUploadUrl(
   context: TaskImageUploadContext,
 ): Promise<TaskImageUploadUrl> {
   const config = getStorageConfig();
   const client = getClient(config);
+
+  await ensureBucketExists(client, config.bucket);
+
   const key = buildObjectKey(context);
 
   const command = new PutObjectCommand({

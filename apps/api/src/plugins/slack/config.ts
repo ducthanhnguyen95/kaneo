@@ -15,9 +15,14 @@ export const slackEventKeys = [
 export type SlackEventKey = (typeof slackEventKeys)[number];
 
 export const slackConfigSchema = v.object({
-  webhookUrl: v.pipe(
-    v.string(),
-    v.regex(slackWebhookUrlPattern, "Invalid Slack webhook URL"),
+  webhookUrl: v.optional(
+    v.union([
+      v.literal(""),
+      v.pipe(
+        v.string(),
+        v.regex(slackWebhookUrlPattern, "Invalid Slack webhook URL"),
+      ),
+    ]),
   ),
   channelName: v.optional(v.string()),
   events: v.optional(

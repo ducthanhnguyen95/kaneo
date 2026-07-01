@@ -17,6 +17,7 @@ async function createTask(
   priority: string,
   type?: string,
   parentId?: string | null,
+  sprintId?: string | null,
 ) {
   if (!projectId) {
     throw new Error("No project selected for task creation");
@@ -39,8 +40,10 @@ async function createTask(
         | "bug"
         | "change_request"
         | "uat_bug"
+        | "other"
         | undefined,
       parentId: parentId ?? undefined,
+      sprintId: sprintId ?? undefined,
     },
     param: { projectId },
   });
