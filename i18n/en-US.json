@@ -1559,7 +1559,11 @@
 				"create": "Create Sprint",
 				"edit": "Edit sprint",
 				"save": "Save",
-				"cancel": "Cancel"
+				"cancel": "Cancel",
+				"showCompleted": "Show completed sprints",
+				"hideCompleted": "Hide completed sprints",
+				"showCompletedShort": "Show Completed",
+				"hideCompletedShort": "Hide Completed"
 			},
 			"fields": {
 				"name": "Sprint name",

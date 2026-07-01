@@ -108,6 +108,10 @@ async function sendSlackMessage(
   body: string,
   data: SlackEventData,
 ): Promise<void> {
+  if (!config.webhookUrl) {
+    return;
+  }
+
   const issueKey =
     data.taskNumber !== null ? `#${data.taskNumber}` : "Task update";
   const escapedIssueKey = escapeSlack(issueKey);

@@ -77,6 +77,7 @@ function EventToggle({
 }
 
 function isValidSlackWebhookUrl(value: string): boolean {
+  if (!value) return true;
   return (
     z.url().safeParse(value).success &&
     /^https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9]+\/[A-Za-z0-9]+\/[A-Za-z0-9]+$/i.test(
@@ -90,8 +91,8 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
   const schema = React.useMemo(
     () =>
       z.object({
-        webhookUrl: z.string(),
-        channelName: z.string(),
+        webhookUrl: z.string().optional().or(z.literal("")),
+        channelName: z.string().optional().or(z.literal("")),
         taskCreated: z.boolean(),
         taskStatusChanged: z.boolean(),
         taskPriorityChanged: z.boolean(),
@@ -186,7 +187,7 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
       };
 
       if (!isConnected) {
-        if (!trimmedWebhookUrl || !isValidSlackWebhookUrl(trimmedWebhookUrl)) {
+        if (trimmedWebhookUrl && !isValidSlackWebhookUrl(trimmedWebhookUrl)) {
           form.setError("webhookUrl", {
             message: t("settings:slackIntegration.validation.webhookInvalid"),
           });
@@ -196,8 +197,8 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
         await createIntegration({
           projectId,
           data: {
-            webhookUrl: trimmedWebhookUrl,
-            channelName: values.channelName || undefined,
+            webhookUrl: trimmedWebhookUrl || undefined,
+            channelName: values.channelName?.trim() || undefined,
             events,
             dueDateReminderTime: values.dueDateReminderTime,
             dueDateReminderDays: values.dueDateReminderDays,
