@@ -1,18 +1,21 @@
-name: Auto build & push kaneo image
+name: Auto build, push & deploy kaneo image
 
 on:
   push:
     branches:
-      - main
+      - dev
+      - prd
     paths:
       - "apps/api/**"
       - "apps/web/**"
       - "packages/**"
       - "i18n/**"
-      - "Dockerfile.kaneo"
+      - "nginx/**"
       - "deploy/**"
+      - "Dockerfile.kaneo"
       - "pnpm-lock.yaml"
       - "package.json"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/docker-auto.yml"
   workflow_dispatch:
 
@@ -21,7 +24,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 env:
@@ -31,9 +34,28 @@ env:
 jobs:
   build-and-push:
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      # On prd merges, bump the patch version so the built image (and the
+      # version shown in the web UI) reflects a new release.
+      - name: Resolve version (bump patch on prd)
+        id: version
+        run: |
+          if [ "${{ github.ref_name }}" = "prd" ]; then
+            NEW=$(node -e "const fs=require('fs');let t=fs.readFileSync('package.json','utf8');const cur=JSON.parse(t).version;const p=cur.split('.');p[2]=String(Number(p[2])+1);const nv=p.join('.');t=t.replace('\"version\": \"'+cur+'\"','\"version\": \"'+nv+'\"');fs.writeFileSync('package.json',t);console.log(nv);")
+            echo "version=$NEW" >> "$GITHUB_OUTPUT"
+            echo "Bumped version to $NEW"
+          else
+            CUR=$(node -p "require('./package.json').version")
+            echo "version=$CUR" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -54,9 +76,11 @@ jobs:
         with:
           images: ${{ env.IMAGE }}
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=sha,format=short
-            type=raw,value=${{ github.ref_name }},enable=${{ github.ref_type == 'branch' }}
+            type=raw,value=dev,enable=${{ github.ref_name == 'dev' }}
+            type=sha,format=short,prefix=dev-,enable=${{ github.ref_name == 'dev' }}
+            type=raw,value=prd,enable=${{ github.ref_name == 'prd' }}
+            type=sha,format=short,prefix=prd-,enable=${{ github.ref_name == 'prd' }}
+            type=raw,value=${{ steps.version.outputs.version }},enable=${{ github.ref_name == 'prd' }}
 
       - name: Build and push
         uses: docker/build-push-action@v7
@@ -67,5 +91,116 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=kaneo-${{ github.ref_name }}
+          cache-to: type=gha,mode=max,scope=kaneo-${{ github.ref_name }}
+
+      # Persist the bumped version back to prd. [skip ci] prevents this push
+      # from re-triggering the workflow.
+      - name: Commit version bump (prd only)
+        if: ${{ github.ref_name == 'prd' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add package.json
+          git commit -m "chore(release): bump version to ${{ steps.version.outputs.version }} [skip ci]" || {
+            echo "No version change to commit"
+            exit 0
+          }
+          git push origin HEAD:prd
+
+  deploy-dev:
+    needs: build-and-push
+    if: ${{ github.ref_name == 'dev' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Deploy kaneo (dev) over SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: ${{ secrets.EC2_SSH_PORT || 22 }}
+          envs: EC2_KANEO_DEV_PATH
+          script: |
+            set -e
+            cd "${EC2_KANEO_DEV_PATH:-/opt/kaneo-dev}"
+            # --- Backup database before pulling new image (best-effort) ---
+            mkdir -p backups
+            STAMP=$(date +%Y%m%d_%H%M%S)
+            if docker compose ps --status running --services | grep -qx postgres; then
+              echo "Backing up database..."
+              docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+                | gzip > "backups/kaneo_${STAMP}.sql.gz" \
+                && echo "Backup saved: backups/kaneo_${STAMP}.sql.gz" \
+                || echo "WARNING: backup failed, continuing deploy"
+              find backups -name 'kaneo_*.sql.gz' -mtime +14 -delete || true
+            else
+              echo "postgres service not running yet — skipping backup (first deploy?)"
+            fi
+            docker compose pull
+            docker compose up -d --remove-orphans
+            docker image prune -f
+            echo "Waiting for health check..."
+            for i in $(seq 1 24); do
+              if curl -sf http://127.0.0.1:5273/api/health >/dev/null; then
+                echo "kaneo dev is healthy"
+                docker compose ps
+                exit 0
+              fi
+              sleep 5
+            done
+            echo "Health check failed — recent logs:" >&2
+            docker compose ps
+            docker compose logs --tail=80 kaneo || true
+            exit 1
+        env:
+          EC2_KANEO_DEV_PATH: ${{ secrets.EC2_KANEO_DEV_PATH }}
+
+  deploy-prd:
+    needs: build-and-push
+    if: ${{ github.ref_name == 'prd' }}
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - name: Deploy kaneo (prd) over SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: ${{ secrets.EC2_SSH_PORT || 22 }}
+          envs: EC2_KANEO_PRD_PATH
+          script: |
+            set -e
+            cd "${EC2_KANEO_PRD_PATH:-/opt/kaneo}"
+            # --- Backup database before pulling new image (best-effort) ---
+            mkdir -p backups
+            STAMP=$(date +%Y%m%d_%H%M%S)
+            if docker compose ps --status running --services | grep -qx postgres; then
+              echo "Backing up database..."
+              docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+                | gzip > "backups/kaneo_${STAMP}.sql.gz" \
+                && echo "Backup saved: backups/kaneo_${STAMP}.sql.gz" \
+                || echo "WARNING: backup failed, continuing deploy"
+              find backups -name 'kaneo_*.sql.gz' -mtime +14 -delete || true
+            else
+              echo "postgres service not running yet — skipping backup (first deploy?)"
+            fi
+            docker compose pull
+            docker compose up -d --remove-orphans
+            docker image prune -f
+            echo "Waiting for health check..."
+            for i in $(seq 1 24); do
+              if curl -sf http://127.0.0.1:5173/api/health >/dev/null; then
+                echo "kaneo prd is healthy"
+                docker compose ps
+                exit 0
+              fi
+              sleep 5
+            done
+            echo "Health check failed — recent logs:" >&2
+            docker compose ps
+            docker compose logs --tail=80 kaneo || true
+            exit 1
+        env:
+          EC2_KANEO_PRD_PATH: ${{ secrets.EC2_KANEO_PRD_PATH }}
