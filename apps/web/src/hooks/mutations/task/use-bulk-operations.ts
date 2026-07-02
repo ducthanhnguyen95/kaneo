@@ -7,6 +7,7 @@ export function useBulkOperations() {
 
   const invalidateCommon = () => {
     queryClientRef.invalidateQueries({ queryKey: ["tasks"] });
+    queryClientRef.invalidateQueries({ queryKey: ["task-children"] });
     queryClientRef.invalidateQueries({ queryKey: ["epics"] });
     queryClientRef.invalidateQueries({ queryKey: ["projects"] });
   };

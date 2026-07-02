@@ -30,6 +30,10 @@ async function getTaskChildren(
   allTasks.push(...(data.archivedTasks as Task[]));
   allTasks.push(...(data.plannedTasks as Task[]));
 
+  // Columns arrive grouped by status; sort by task number so the list
+  // keeps a stable order when a task's status changes
+  allTasks.sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+
   return allTasks;
 }
 
