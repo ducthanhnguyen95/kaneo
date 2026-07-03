@@ -17,6 +17,10 @@ export type OutboxItem = {
   id: string;
   integrationId: string | null;
   taskId: string | null;
+  // Resolved server-side (from the task) so alerts can build a valid Kaneo deep
+  // link. `null` when the task/project has been deleted.
+  projectId: string | null;
+  workspaceId: string | null;
   actorUserId: string | null;
   actor: OutboxActor | null;
   operation: string;
