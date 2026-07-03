@@ -7,6 +7,8 @@ import {
   jiraLookupRequestTable,
   jiraSyncOutboxTable,
   jiraUserCredentialTable,
+  projectTable,
+  taskTable,
   userTable,
 } from "../database/schema";
 import { decryptSecret } from "../notification-preferences/secrets";
@@ -59,6 +61,11 @@ export type OutboxActor = {
 
 export type ClaimedOutboxItem = OutboxItemDto & {
   actor: OutboxActor | null;
+  // Resolved server-side so the DB-less worker can build a valid deep link back
+  // to the task (`/dashboard/workspace/:workspaceId/project/:projectId/task/:taskId`)
+  // in dead-letter Slack alerts. `null` when the task/project no longer exists.
+  projectId: string | null;
+  workspaceId: string | null;
 };
 
 async function resolveActor(
@@ -72,6 +79,33 @@ async function resolveActor(
     columns: { id: true, name: true, email: true },
   });
   return user ?? null;
+}
+
+/**
+ * Resolve the task's project + workspace so the worker can construct a valid
+ * Kaneo deep link in alerts. Returns nulls when the task (or its project) has
+ * been deleted, in which case the alert simply omits the link.
+ */
+async function resolveTaskLocation(
+  taskId: string | null,
+): Promise<{ projectId: string | null; workspaceId: string | null }> {
+  if (!taskId) {
+    return { projectId: null, workspaceId: null };
+  }
+  const [row] = await db
+    .select({
+      projectId: taskTable.projectId,
+      workspaceId: projectTable.workspaceId,
+    })
+    .from(taskTable)
+    .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
+    .where(eq(taskTable.id, taskId))
+    .limit(1);
+
+  return {
+    projectId: row?.projectId ?? null,
+    workspaceId: row?.workspaceId ?? null,
+  };
 }
 
 /**
@@ -131,9 +165,13 @@ export async function claimNextOutboxItem(
   }
 
   // Enrich with the actor's display identity so the worker can show
-  // "Name (email)" in alerts without touching the database itself.
+  // "Name (email)" in alerts without touching the database itself, plus the
+  // task's project/workspace so the worker can build a valid deep link.
   const actor = await resolveActor(claimedItem.actorUserId);
-  return { ...claimedItem, actor };
+  const { projectId, workspaceId } = await resolveTaskLocation(
+    claimedItem.taskId,
+  );
+  return { ...claimedItem, actor, projectId, workspaceId };
 }
 
 export async function completeOutboxItem(id: string): Promise<boolean> {

@@ -128,9 +128,13 @@ function buildText({
 
   lines.push(`• Operation: \`${item.operation}\``);
 
-  if (item.taskId) {
+  // Build a deep link that matches the web route:
+  // /dashboard/workspace/:workspaceId/project/:projectId/task/:taskId
+  // The project/workspace are resolved server-side at claim time; when either is
+  // missing (task/project deleted) we omit the link rather than emit a 404 URL.
+  if (item.taskId && item.projectId && item.workspaceId) {
     lines.push(
-      `• Link Kaneo: ${workerConfig.clientBaseUrl}/dashboard/tasks/${item.taskId}`,
+      `• Link Kaneo: ${workerConfig.clientBaseUrl}/dashboard/workspace/${item.workspaceId}/project/${item.projectId}/task/${item.taskId}`,
     );
   }
 
