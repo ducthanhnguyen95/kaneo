@@ -1452,7 +1452,7 @@
 			"copyTaskBranch": "Copy task branch",
 			"start": "Start",
 			"startDate": "Start date",
-			"noDate": "No date",
+			"noDate": "Due date",
 			"standaloneWarning": "This task is not linked to any Story or Epic. Assign it to a Story for better organization.",
 			"type": "Type",
 			"parent": "Parent",

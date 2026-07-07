@@ -381,7 +381,7 @@ export default function TaskPropertiesSidebar({
                     >
                       {task.startDate
                         ? formatDateShort(task.startDate)
-                        : t("tasks:properties.start")}
+                        : t("tasks:properties.startDate")}
                     </span>
                   </Button>
                 </TaskStartDatePopover>
@@ -628,7 +628,7 @@ export default function TaskPropertiesSidebar({
                       >
                         {task.startDate
                           ? formatDateShort(task.startDate)
-                          : t("tasks:properties.start")}
+                          : t("tasks:properties.startDate")}
                       </span>
                     </Button>
                   </TaskStartDatePopover>
