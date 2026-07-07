@@ -13,6 +13,7 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
 } from "@/components/ui/context-menu";
+import { useBulkOperations } from "@/hooks/mutations/task/use-bulk-operations";
 import { useDuplicateTask } from "@/hooks/mutations/task/use-duplicate-task";
 import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
 import { useUpdateTaskAssignee } from "@/hooks/mutations/task/use-update-task-assignee";
@@ -28,6 +29,7 @@ import { generateLink } from "@/lib/generate-link";
 import { getPriorityLabel } from "@/lib/i18n/domain";
 import { getPriorityIcon } from "@/lib/priority";
 import { toast } from "@/lib/toast";
+import useBulkSelectionStore from "@/store/bulk-selection";
 import useProjectStore from "@/store/project";
 import type Task from "@/types/task";
 
@@ -38,12 +40,15 @@ type TaskCardContext = {
 
 type TaskCardContextMenuContentProps = {
   task: Task;
+  /** Target tasks when the row belongs to a local multi-selection (e.g. epic subtask list) */
+  tasks?: Task[];
   taskCardContext: TaskCardContext;
   onDeleteClick: () => void;
 };
 
 export default function TaskCardContextMenuContent({
   task,
+  tasks,
   taskCardContext,
   onDeleteClick,
 }: TaskCardContextMenuContentProps) {
@@ -74,6 +79,17 @@ export default function TaskCardContextMenuContent({
   const { mutateAsync: updateTaskDescription } = useUpdateTaskDescription();
   const { mutateAsync: updateTaskDueDate } = useUpdateTaskDueDate();
   const { mutateAsync: duplicateTask } = useDuplicateTask();
+  const { selectedTaskIds, clearSelection } = useBulkSelectionStore();
+  const { bulkChangeStatus, bulkPriority, bulkAssign } = useBulkOperations();
+
+  const isPartOfStoreSelection =
+    selectedTaskIds.size > 1 && selectedTaskIds.has(task.id);
+  const bulkTaskIds =
+    tasks && tasks.length > 1
+      ? tasks.map((t) => t.id)
+      : isPartOfStoreSelection
+        ? Array.from(selectedTaskIds)
+        : null;
 
   const usersOptions = useMemo(() => {
     return workspaceUsers?.members?.map((member) => ({
@@ -108,30 +124,58 @@ export default function TaskCardContextMenuContent({
 
   const handleChange = async (field: keyof Task, value: string | Date) => {
     try {
-      switch (field) {
-        case "priority":
-          await updateTaskPriority({ ...task, priority: value as string });
-          break;
-        case "status":
-          await updateTaskStatus({ ...task, status: value as string });
-          break;
-        case "userId":
-          await updateTaskAssignee({ ...task, userId: value as string });
-          break;
-        case "title":
-          await updateTaskTitle({ ...task, title: value as string });
-          break;
-        case "description":
-          await updateTaskDescription({
-            ...task,
-            description: value as string,
-          });
-          break;
-        default:
-          await updateTask({
-            ...task,
-            [field]: value,
-          });
+      if (bulkTaskIds) {
+        switch (field) {
+          case "status":
+            await bulkChangeStatus({
+              taskIds: bulkTaskIds,
+              status: value as string,
+            });
+            if (isPartOfStoreSelection) clearSelection();
+            break;
+          case "priority":
+            await bulkPriority({
+              taskIds: bulkTaskIds,
+              priority: value as string,
+            });
+            if (isPartOfStoreSelection) clearSelection();
+            break;
+          case "userId":
+            await bulkAssign({
+              taskIds: bulkTaskIds,
+              userId: value as string,
+            });
+            if (isPartOfStoreSelection) clearSelection();
+            break;
+          default:
+            await updateTask({ ...task, [field]: value });
+        }
+      } else {
+        switch (field) {
+          case "priority":
+            await updateTaskPriority({ ...task, priority: value as string });
+            break;
+          case "status":
+            await updateTaskStatus({ ...task, status: value as string });
+            break;
+          case "userId":
+            await updateTaskAssignee({ ...task, userId: value as string });
+            break;
+          case "title":
+            await updateTaskTitle({ ...task, title: value as string });
+            break;
+          case "description":
+            await updateTaskDescription({
+              ...task,
+              description: value as string,
+            });
+            break;
+          default:
+            await updateTask({
+              ...task,
+              [field]: value,
+            });
+        }
       }
     } catch (error) {
       toast.error(

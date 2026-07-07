@@ -111,6 +111,7 @@ export default function SubtaskRow({
 
         <TaskCardContextMenuContent
           task={task}
+          tasks={tasks}
           taskCardContext={{
             projectId,
             worskpaceId: workspaceId,
