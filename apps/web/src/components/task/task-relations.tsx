@@ -62,6 +62,7 @@ type TaskItem = {
   title: string;
   number: number | null;
   status: string;
+  label: string;
 };
 
 type TaskGroup = {
@@ -138,6 +139,8 @@ export default function TaskRelations({
   );
   existingRelatedTaskIds.add(taskId);
 
+  const projectSlug = project?.slug ?? "";
+
   const allTasks = useMemo(() => {
     if (!projectData) return [];
     const tasks: TaskItem[] = [];
@@ -147,15 +150,21 @@ export default function TaskRelations({
         tasks: TaskItem[];
       }>) {
         if (col.tasks) {
-          for (const t of col.tasks) {
-            tasks.push(t);
+          for (const task of col.tasks) {
+            tasks.push({
+              id: task.id,
+              title: task.title,
+              number: task.number,
+              status: task.status,
+              label: `${projectSlug}-${task.number} ${task.title}`.trim(),
+            });
           }
         }
       }
     }
 
     return tasks;
-  }, [projectData]);
+  }, [projectData, projectSlug]);
 
   const finalStatusSlugs = useMemo(() => {
     if (!projectData) return new Set<string>();
@@ -173,15 +182,26 @@ export default function TaskRelations({
     (t) => !existingRelatedTaskIds.has(t.id),
   );
 
+  const searchedTasks = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return filteredTasks;
+
+    return filteredTasks.filter((task) => {
+      const key = `${projectSlug}-${task.number}`.toLowerCase();
+      const title = task.title.toLowerCase();
+      return title.includes(query) || key.includes(query);
+    });
+  }, [filteredTasks, projectSlug, searchQuery]);
+
   const commandGroups = useMemo<TaskGroup[]>(() => {
     return [
       {
         value: "tasks",
         label: t("tasks:relations.tasksInProject"),
-        items: filteredTasks,
+        items: searchedTasks,
       },
     ];
-  }, [filteredTasks, t]);
+  }, [searchedTasks, t]);
 
   const handleLinkTask = async (targetTaskId: string) => {
     try {
@@ -379,7 +399,7 @@ export default function TaskRelations({
 
       <CommandDialog open={commandOpen} onOpenChange={setCommandOpen}>
         <CommandDialogPopup>
-          <Command items={commandGroups}>
+          <Command items={commandGroups} mode="none">
             <CommandInput
               placeholder={t("tasks:relations.searchPlaceholder")}
               value={searchQuery}
@@ -403,13 +423,13 @@ export default function TaskRelations({
                         {(item: TaskItem) => (
                           <CommandItem
                             key={item.id}
-                            value={`${project?.slug}-${item.number} ${item.title}`}
+                            value={item.label}
                             onClick={() => handleLinkTask(item.id)}
                             className="flex items-center gap-3 py-2"
                           >
                             {getColumnIcon(item.status, false)}
                             <span className="text-xs text-muted-foreground shrink-0 font-mono">
-                              {project?.slug}-{item.number}
+                              {projectSlug}-{item.number}
                             </span>
                             <span className="text-sm truncate flex-1">
                               {item.title}
