@@ -37,6 +37,7 @@ export default function SortControl({ sort, onSortChange }: SortControlProps) {
     { field: "createdAt", label: t("tasks:sort.fields.createdAt") },
     { field: "priority", label: t("tasks:sort.fields.priority") },
     { field: "dueDate", label: t("tasks:sort.fields.dueDate") },
+    { field: "startDate", label: t("tasks:sort.fields.startDate") },
     { field: "title", label: t("tasks:sort.fields.title") },
     { field: "number", label: t("tasks:sort.fields.number") },
   ];

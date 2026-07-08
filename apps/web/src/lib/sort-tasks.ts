@@ -5,6 +5,7 @@ export type SortField =
   | "createdAt"
   | "priority"
   | "dueDate"
+  | "startDate"
   | "title"
   | "number";
 
@@ -47,6 +48,15 @@ export function sortTasks(tasks: Task[], config: SortConfig): Task[] {
         if (!a.dueDate && !b.dueDate) comparison = 0;
         else if (!a.dueDate) comparison = 1;
         else if (!b.dueDate) comparison = -1;
+        else comparison = aDate - bDate;
+        break;
+      }
+      case "startDate": {
+        const aDate = a.startDate ? new Date(a.startDate).getTime() : 0;
+        const bDate = b.startDate ? new Date(b.startDate).getTime() : 0;
+        if (!a.startDate && !b.startDate) comparison = 0;
+        else if (!a.startDate) comparison = 1;
+        else if (!b.startDate) comparison = -1;
         else comparison = aDate - bDate;
         break;
       }

@@ -186,6 +186,7 @@ export function useTaskFiltersWithLabelsSupport(
           ...column,
           tasks: filterTasks(column.tasks),
         })) ?? [],
+      plannedTasks: filterTasks(project.plannedTasks ?? []),
     };
   }, [project, filterTasks]);
 

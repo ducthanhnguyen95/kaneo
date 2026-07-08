@@ -3,12 +3,14 @@ import {
   Outlet,
   useLocation,
   useNavigate,
+  useParams,
 } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import PageTitle from "@/components/page-title";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import useGetProject from "@/hooks/queries/project/use-get-project";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 
@@ -23,9 +25,41 @@ function SettingsLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { data: workspace } = useActiveWorkspace();
+  const { projectId } = useParams({
+    strict: false,
+    select: (params) => ({
+      projectId:
+        "projectId" in params && typeof params.projectId === "string"
+          ? params.projectId
+          : undefined,
+    }),
+  });
+  // When the settings route has no workspaceId in the URL, the active workspace
+  // may not be resolved yet (session still loading). Fall back to the workspace
+  // that owns the project currently being viewed so "Back to Workspace" always
+  // has a valid target.
+  const { data: project } = useGetProject({
+    id: projectId ?? "",
+    workspaceId: workspace?.id ?? "",
+  });
+  const resolvedWorkspaceId = workspace?.id ?? project?.workspaceId;
   const { data: projects } = useGetProjects({
     workspaceId: workspace?.id ?? "",
   });
+
+  const handleBackToWorkspace = () => {
+    if (resolvedWorkspaceId) {
+      navigate({
+        to: "/dashboard/workspace/$workspaceId",
+        params: { workspaceId: resolvedWorkspaceId },
+      });
+      return;
+    }
+    // No workspace resolved yet: let the dashboard route figure out the active
+    // workspace and redirect, instead of navigating to an empty workspaceId
+    // (which does not match any route and renders Not Found).
+    navigate({ to: "/dashboard" });
+  };
 
   const getActiveTab = () => {
     const pathname = location.pathname;
@@ -49,16 +83,7 @@ function SettingsLayout() {
       <div className="flex flex-col gap-4 p-4 bg-sidebar w-full h-full">
         <div className="flex flex-col gap-4 bg-card h-full border border-border rounded-md p-4 relative overflow-hidden">
           <div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                navigate({
-                  to: "/dashboard/workspace/$workspaceId",
-                  params: { workspaceId: workspace?.id ?? "" },
-                })
-              }
-            >
+            <Button variant="ghost" size="sm" onClick={handleBackToWorkspace}>
               <ChevronLeft className=" border border-border rounded-md p-1 size-6" />
               {t("navigation:page.backToWorkspace")}
             </Button>

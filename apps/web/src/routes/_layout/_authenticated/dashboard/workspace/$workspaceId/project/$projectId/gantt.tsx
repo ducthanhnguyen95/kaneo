@@ -15,15 +15,21 @@ import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ProjectLayout from "@/components/common/project-layout";
+import SortControl from "@/components/common/sort-control";
+import TaskFilterControl from "@/components/common/task-filter-control";
 import { GanttTaskBar } from "@/components/gantt/gantt-task-bar";
 import PageTitle from "@/components/page-title";
 import TaskDetailsSheet from "@/components/task/task-details-sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import useGetLabelsByWorkspace from "@/hooks/queries/label/use-get-labels-by-workspace";
 import { useGetTasks } from "@/hooks/queries/task/use-get-tasks";
+import { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useTaskFiltersWithLabelsSupport } from "@/hooks/use-task-filters-with-labels-support";
 import { cn } from "@/lib/cn";
 import { getStatusLabel } from "@/lib/i18n/domain";
+import { type SortConfig, sortTasks } from "@/lib/sort-tasks";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 
 type GanttSearchParams = {
@@ -45,16 +51,61 @@ function parseTaskDate(value: string | null) {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
+// Gantt reads best as a timeline, so the default order follows the schedule
+// (earliest start first) via the "position" sentinel rather than a task field.
+const DEFAULT_GANTT_SORT: SortConfig = { field: "position", direction: "asc" };
+
+function getGanttSortStorageKey(projectId: string) {
+  return `kaneo:gantt-sort:${projectId}`;
+}
+
+function loadGanttSort(projectId: string): SortConfig {
+  if (typeof window === "undefined") return DEFAULT_GANTT_SORT;
+  try {
+    const raw = window.localStorage.getItem(getGanttSortStorageKey(projectId));
+    if (!raw) return DEFAULT_GANTT_SORT;
+    const parsed = JSON.parse(raw) as Partial<SortConfig>;
+    if (!parsed?.field || !parsed?.direction) return DEFAULT_GANTT_SORT;
+    return { field: parsed.field, direction: parsed.direction };
+  } catch {
+    return DEFAULT_GANTT_SORT;
+  }
+}
+
 function RouteComponent() {
   const { t } = useTranslation();
   const { projectId, workspaceId } = Route.useParams();
   const { taskId } = Route.useSearch();
   const navigate = useNavigate();
   const { data: project } = useGetTasks(projectId);
+  const { data: users } = useGetActiveWorkspaceUsers(workspaceId);
+  const { data: workspaceLabels = [] } = useGetLabelsByWorkspace(workspaceId);
   const weekStartsOn = useUserPreferencesStore((state) => state.weekStartsOn);
   const [searchQuery, setSearchQuery] = useState("");
+  const [sort, setSort] = useState<SortConfig>(() => loadGanttSort(projectId));
   const isMobile = useIsMobile();
   const [isTaskRailOpen, setIsTaskRailOpen] = useState(false);
+
+  useEffect(() => {
+    setSort(loadGanttSort(projectId));
+  }, [projectId]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.localStorage.setItem(
+      getGanttSortStorageKey(projectId),
+      JSON.stringify(sort),
+    );
+  }, [projectId, sort]);
+
+  const {
+    filters,
+    updateFilter,
+    updateLabelFilter,
+    filteredProject,
+    hasActiveFilters,
+    clearFilters,
+  } = useTaskFiltersWithLabelsSupport(project, projectId, searchQuery);
 
   // Wider day columns on small screens so dragging and reading dates is easier.
   const dayColumnWidthRem = isMobile ? 3.125 : 2.75;
@@ -72,16 +123,19 @@ function RouteComponent() {
     setIsTaskRailOpen(false);
   }, [isMobile]);
 
-  const allTasks = useMemo(
+  // Tasks already narrowed by the shared filter hook (status, priority,
+  // assignee, due date, labels + the search box) across board columns and the
+  // backlog/planned bucket.
+  const filteredTasks = useMemo(
     () => [
-      ...(project?.columns.flatMap((column) => column.tasks) ?? []),
-      ...(project?.plannedTasks ?? []),
+      ...(filteredProject?.columns.flatMap((column) => column.tasks) ?? []),
+      ...(filteredProject?.plannedTasks ?? []),
     ],
-    [project],
+    [filteredProject],
   );
 
   const parsedTasks = useMemo(() => {
-    return allTasks
+    return filteredTasks
       .map((task) => {
         const parsedStart =
           parseTaskDate(task.startDate) ?? parseTaskDate(task.dueDate);
@@ -99,27 +153,24 @@ function RouteComponent() {
           scheduleEnd: end,
         };
       })
-      .filter((task): task is NonNullable<typeof task> => task !== null)
-      .sort(
+      .filter((task): task is NonNullable<typeof task> => task !== null);
+  }, [filteredTasks]);
+
+  // Tasks kept by the filters but hidden from the timeline because they lack
+  // both a start and due date.
+  const hiddenTaskCount = filteredTasks.length - parsedTasks.length;
+
+  const scheduledTasks = useMemo(() => {
+    if (sort.field === "position") {
+      return [...parsedTasks].sort(
         (left, right) =>
           left.scheduleStart.getTime() - right.scheduleStart.getTime(),
       );
-  }, [allTasks]);
+    }
+    return sortTasks(parsedTasks, sort) as typeof parsedTasks;
+  }, [parsedTasks, sort]);
 
-  const scheduledTasks = useMemo(() => {
-    const normalizedQuery = searchQuery.trim().toLowerCase();
-    if (!normalizedQuery) return parsedTasks;
-
-    return parsedTasks.filter((task) => {
-      return (
-        task.title.toLowerCase().includes(normalizedQuery) ||
-        `${project?.slug ?? ""}-${task.number ?? ""}`
-          .toLowerCase()
-          .includes(normalizedQuery) ||
-        task.status.toLowerCase().includes(normalizedQuery)
-      );
-    });
-  }, [parsedTasks, project?.slug, searchQuery]);
+  const isFiltering = hasActiveFilters || searchQuery.trim().length > 0;
 
   const timeline = useMemo(() => {
     if (parsedTasks.length === 0) return null;
@@ -213,27 +264,43 @@ function RouteComponent() {
                 : t("tasks:gantt.showTasks")}
             </Button>
           </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <TaskFilterControl
+              project={project}
+              filters={filters}
+              updateFilter={updateFilter}
+              updateLabelFilter={updateLabelFilter}
+              clearFilters={clearFilters}
+              hasActiveFilters={hasActiveFilters}
+              users={users}
+              workspaceLabels={workspaceLabels}
+            >
+              <SortControl sort={sort} onSortChange={setSort} />
+            </TaskFilterControl>
+
+            {hiddenTaskCount > 0 && (
+              <span className="text-xs text-muted-foreground">
+                {t("tasks:gantt.hiddenNoSchedule", { count: hiddenTaskCount })}
+              </span>
+            )}
+          </div>
         </div>
 
         {!timeline || parsedTasks.length === 0 ? (
           <div className="flex flex-1 items-center justify-center px-6">
             <div className="max-w-sm text-center">
               <h2 className="text-sm font-semibold text-foreground">
-                {t("tasks:gantt.noTasks")}
+                {isFiltering
+                  ? t("tasks:gantt.noTasksFound")
+                  : t("tasks:gantt.noTasks")}
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                {t("tasks:gantt.noTasksSubtitle")}
-              </p>
-            </div>
-          </div>
-        ) : scheduledTasks.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center px-6">
-            <div className="max-w-sm text-center">
-              <h2 className="text-sm font-semibold text-foreground">
-                {t("tasks:gantt.noTasksFound")}
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {t("tasks:gantt.noTasksMatch", { query: searchQuery })}
+                {isFiltering
+                  ? searchQuery.trim()
+                    ? t("tasks:gantt.noTasksMatch", { query: searchQuery })
+                    : t("tasks:gantt.noTasksFilterMatch")
+                  : t("tasks:gantt.noTasksSubtitle")}
               </p>
             </div>
           </div>
