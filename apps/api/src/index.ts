@@ -16,6 +16,7 @@ import {
 } from "hono-openapi";
 import * as v from "valibot";
 import activity from "./activity";
+import auditLog from "./audit-log";
 import { auth } from "./auth";
 import column from "./column";
 import comment from "./comment";
@@ -479,6 +480,7 @@ export function createApp() {
   const taskApi = api.route("/task", task);
   const columnApi = api.route("/column", column);
   const activityApi = api.route("/activity", activity);
+  const auditLogApi = api.route("/workspaces", auditLog);
   const commentApi = api.route("/comment", comment);
   const timeEntryApi = api.route("/time-entry", timeEntry);
   const labelApi = api.route("/label", label);
@@ -583,6 +585,7 @@ export function createApp() {
     api,
     injectWebSocket,
     activityApi,
+    auditLogApi,
     columnApi,
     commentApi,
     configApi,
@@ -730,6 +733,7 @@ const {
   app,
   injectWebSocket,
   activityApi,
+  auditLogApi,
   columnApi,
   commentApi,
   configApi,
@@ -775,6 +779,7 @@ export type AppType =
   | typeof taskApi
   | typeof columnApi
   | typeof activityApi
+  | typeof auditLogApi
   | typeof commentApi
   | typeof timeEntryApi
   | typeof labelApi

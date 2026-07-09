@@ -1,9 +1,10 @@
 import { and, eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { columnTable, taskTable } from "../../database/schema";
+import { columnTable, projectTable, taskTable } from "../../database/schema";
+import { publishEvent } from "../../events";
 
-async function deleteColumn(id: string) {
+async function deleteColumn(id: string, userId: string) {
   const existing = await db.query.columnTable.findFirst({
     where: eq(columnTable.id, id),
   });
@@ -28,6 +29,21 @@ async function deleteColumn(id: string) {
   }
 
   await db.delete(columnTable).where(eq(columnTable.id, id));
+
+  const [project] = await db
+    .select({ workspaceId: projectTable.workspaceId })
+    .from(projectTable)
+    .where(eq(projectTable.id, existing.projectId))
+    .limit(1);
+
+  await publishEvent("column.deleted", {
+    workspaceId: project?.workspaceId,
+    projectId: existing.projectId,
+    userId,
+    entityId: id,
+    entityName: existing.name,
+    snapshot: existing,
+  });
 
   return existing;
 }

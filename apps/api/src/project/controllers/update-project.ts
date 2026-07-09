@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { projectTable } from "../../database/schema";
+import { publishEvent } from "../../events";
 
 async function updateProject(
   id: string,
@@ -11,6 +12,7 @@ async function updateProject(
   description: string,
   isPublic: boolean,
   workspaceId: string,
+  userId: string,
 ) {
   const [existingProject] = await db
     .select()
@@ -28,7 +30,7 @@ async function updateProject(
     });
   }
 
-  const [updatedWorkspace] = await db
+  const [updatedProject] = await db
     .update(projectTable)
     .set({
       name,
@@ -50,7 +52,19 @@ async function updateProject(
       archivedAt: projectTable.archivedAt,
     });
 
-  return updatedWorkspace;
+  if (updatedProject) {
+    await publishEvent("project.updated", {
+      workspaceId,
+      projectId: id,
+      userId,
+      entityId: id,
+      entityName: updatedProject.name,
+      oldData: existingProject,
+      newData: updatedProject,
+    });
+  }
+
+  return updatedProject;
 }
 
 export default updateProject;

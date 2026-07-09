@@ -5,6 +5,7 @@ import {
   projectTable,
   slackReminderSettingTable,
 } from "../../database/schema";
+import { publishEvent } from "../../events";
 
 export const DEFAULT_PROJECT_COLUMNS = [
   { name: "To Do", slug: "to-do", position: 0, isFinal: false },
@@ -18,8 +19,9 @@ async function createProject(
   name: string,
   icon: string,
   slug: string,
+  userId: string,
 ) {
-  return db.transaction(async (tx) => {
+  const createdProject = await db.transaction(async (tx) => {
     const oldestSetting = await tx
       .select({ id: slackReminderSettingTable.id })
       .from(slackReminderSettingTable)
@@ -27,7 +29,7 @@ async function createProject(
       .limit(1);
     const slackReminderSettingId = oldestSetting[0]?.id;
 
-    const [createdProject] = await tx
+    const [created] = await tx
       .insert(projectTable)
       .values({
         workspaceId,
@@ -48,10 +50,10 @@ async function createProject(
         archivedAt: projectTable.archivedAt,
       });
 
-    if (createdProject) {
+    if (created) {
       for (const col of DEFAULT_PROJECT_COLUMNS) {
         await tx.insert(columnTable).values({
-          projectId: createdProject.id,
+          projectId: created.id,
           name: col.name,
           slug: col.slug,
           position: col.position,
@@ -60,8 +62,21 @@ async function createProject(
       }
     }
 
-    return createdProject;
+    return created;
   });
+
+  if (createdProject) {
+    await publishEvent("project.created", {
+      workspaceId,
+      projectId: createdProject.id,
+      userId,
+      entityId: createdProject.id,
+      entityName: createdProject.name,
+      snapshot: createdProject,
+    });
+  }
+
+  return createdProject;
 }
 
 export default createProject;

@@ -1,11 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { columnTable } from "../../database/schema";
+import { columnTable, projectTable } from "../../database/schema";
+import { publishEvent } from "../../events";
 
 async function reorderColumns(
   projectId: string,
   columns: Array<{ id: string; position: number }>,
+  userId: string,
 ) {
   for (const col of columns) {
     const [updated] = await db
@@ -26,6 +28,21 @@ async function reorderColumns(
   const updated = await db.query.columnTable.findMany({
     where: eq(columnTable.projectId, projectId),
     orderBy: (columns, { asc }) => [asc(columns.position)],
+  });
+
+  const [project] = await db
+    .select({ workspaceId: projectTable.workspaceId })
+    .from(projectTable)
+    .where(eq(projectTable.id, projectId))
+    .limit(1);
+
+  await publishEvent("column.reordered", {
+    workspaceId: project?.workspaceId,
+    projectId,
+    userId,
+    entityId: projectId,
+    entityName: "Cấu trúc cột dự án",
+    changes: columns,
   });
 
   return updated;

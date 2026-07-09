@@ -65,12 +65,14 @@ const column = new Hono<{
     async (c) => {
       const { projectId } = c.req.valid("param");
       const { name, icon, color, isFinal } = c.req.valid("json");
+      const userId = c.get("userId");
       const result = await createColumn({
         projectId,
         name,
         icon,
         color,
         isFinal,
+        userId,
       });
       return c.json(result);
     },
@@ -106,7 +108,8 @@ const column = new Hono<{
     async (c) => {
       const { projectId } = c.req.valid("param");
       const { columns } = c.req.valid("json");
-      const result = await reorderColumns(projectId, columns);
+      const userId = c.get("userId");
+      const result = await reorderColumns(projectId, columns, userId);
       return c.json(result);
     },
   )
@@ -139,7 +142,8 @@ const column = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const data = c.req.valid("json");
-      const result = await updateColumn(id, data);
+      const userId = c.get("userId");
+      const result = await updateColumn(id, data, userId);
       return c.json(result);
     },
   )
@@ -162,7 +166,8 @@ const column = new Hono<{
     workspaceAccess.fromColumn("id"),
     async (c) => {
       const { id } = c.req.valid("param");
-      const result = await deleteColumn(id);
+      const userId = c.get("userId");
+      const result = await deleteColumn(id, userId);
       return c.json(result);
     },
   );

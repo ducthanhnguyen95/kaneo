@@ -2,8 +2,9 @@ import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { projectTable } from "../../database/schema";
+import { publishEvent } from "../../events";
 
-async function archiveProject(id: string, workspaceId: string) {
+async function archiveProject(id: string, workspaceId: string, userId: string) {
   const [existingProject] = await db
     .select()
     .from(projectTable)
@@ -39,6 +40,15 @@ async function archiveProject(id: string, workspaceId: string) {
       message: "Failed to archive project",
     });
   }
+
+  await publishEvent("project.archived", {
+    workspaceId,
+    projectId: id,
+    userId,
+    entityId: id,
+    entityName: archivedProject.name,
+    snapshot: archivedProject,
+  });
 
   return archivedProject;
 }

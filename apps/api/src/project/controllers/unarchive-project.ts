@@ -2,8 +2,13 @@ import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { projectTable } from "../../database/schema";
+import { publishEvent } from "../../events";
 
-async function unarchiveProject(id: string, workspaceId: string) {
+async function unarchiveProject(
+  id: string,
+  workspaceId: string,
+  userId: string,
+) {
   const [existingProject] = await db
     .select()
     .from(projectTable)
@@ -39,6 +44,15 @@ async function unarchiveProject(id: string, workspaceId: string) {
       message: "Failed to unarchive project",
     });
   }
+
+  await publishEvent("project.unarchived", {
+    workspaceId,
+    projectId: id,
+    userId,
+    entityId: id,
+    entityName: unarchivedProject.name,
+    snapshot: unarchivedProject,
+  });
 
   return unarchivedProject;
 }

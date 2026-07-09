@@ -6,6 +6,7 @@ import {
   activityTableRelations,
   apikeyTableRelations,
   assetTableRelations,
+  auditLogTableRelations,
   columnTableRelations,
   commentTableRelations,
   externalLinkTableRelations,
@@ -40,6 +41,7 @@ import {
   activityTable,
   apikeyTable,
   assetTable,
+  auditLogTable,
   columnTable,
   commentTable,
   deviceCodeTable,
@@ -113,6 +115,7 @@ export const schema = {
   workflowRuleTable,
   workspaceTable,
   workspaceUserTable,
+  auditLogTable,
   accountTableRelations,
   assetTableRelations,
   activityTableRelations,
@@ -145,6 +148,7 @@ export const schema = {
   workflowRuleTableRelations,
   workspaceTableRelations,
   workspaceUserTableRelations,
+  auditLogTableRelations,
 };
 
 const db = drizzle(pool, {
