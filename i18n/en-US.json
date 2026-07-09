@@ -1476,6 +1476,10 @@
 		"popover": {
 			"assignee": {
 				"unassigned": "Unassigned",
+				"searchPlaceholder": "Search assignee...",
+				"assignToMe": "Assign to me",
+				"noResults": "No assignees found",
+				"clearSearch": "Clear search",
 				"updateError": "Failed to update task assignee"
 			},
 			"status": {

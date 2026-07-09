@@ -1,6 +1,5 @@
 import { Clock, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import useAuth from "@/components/providers/auth-provider/hooks/use-auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,6 +34,21 @@ function formatDuration(minutes: number | null | undefined): string {
   return `${h}h ${m}m`;
 }
 
+function getTimeEntryDisplayName(userName: string | null | undefined): string {
+  const trimmed = userName?.trim();
+  return trimmed || "User";
+}
+
+function getTimeEntryInitials(userName: string | null | undefined): string {
+  const trimmed = userName?.trim();
+  if (!trimmed) return "?";
+  const parts = trimmed.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]?.charAt(0) ?? ""}${parts[parts.length - 1]?.charAt(0) ?? ""}`.toUpperCase();
+  }
+  return trimmed.charAt(0).toUpperCase();
+}
+
 type TaskTimeTrackingProps = {
   taskId: string;
 };
@@ -42,7 +56,6 @@ type TaskTimeTrackingProps = {
 export default function TaskTimeTracking({ taskId }: TaskTimeTrackingProps) {
   const { data: task } = useGetTask(taskId);
   const { data: timeEntries = [] } = useGetTimeEntriesByTaskId(taskId);
-  const { user } = useAuth();
 
   const updateEstimatedTime = useUpdateTaskEstimatedTime(taskId);
   const updateProgress = useUpdateTaskProgress(taskId);
@@ -338,16 +351,12 @@ export default function TaskTimeTracking({ taskId }: TaskTimeTrackingProps) {
                 <Avatar className="size-7 shrink-0 mt-0.5">
                   <AvatarImage src={undefined} />
                   <AvatarFallback className="text-xs">
-                    {user?.id === entry.userId
-                      ? (user?.name?.charAt(0) ?? "?")
-                      : "?"}
+                    {getTimeEntryInitials(entry.userName)}
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex flex-col gap-0.5 min-w-0">
                   <span className="text-sm font-medium truncate">
-                    {user?.id === entry.userId
-                      ? (user?.name ?? "User")
-                      : "User"}
+                    {getTimeEntryDisplayName(entry.userName)}
                   </span>
                   {entry.description && (
                     <span className="text-xs text-muted-foreground truncate">
