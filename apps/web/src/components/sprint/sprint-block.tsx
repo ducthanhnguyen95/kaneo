@@ -28,6 +28,8 @@ type SprintBlockProps = {
   onComplete?: (sprint: Sprint) => void;
   onDelete?: (sprint: Sprint) => void;
   onCreateIssue: (sprint: Sprint) => void;
+  allTasks?: Task[];
+  disableDragDrop?: boolean;
 };
 
 function formatSprintDate(value: string | null, language: string) {
@@ -62,6 +64,8 @@ export default function SprintBlock({
   onComplete,
   onDelete,
   onCreateIssue,
+  allTasks = [],
+  disableDragDrop = false,
 }: SprintBlockProps) {
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(true);
@@ -212,7 +216,13 @@ export default function SprintBlock({
             >
               <div className="divide-y divide-border/40">
                 {tasks.map((task) => (
-                  <BacklogTaskRow key={task.id} task={task} />
+                  <BacklogTaskRow
+                    key={task.id}
+                    task={task}
+                    depth={0}
+                    allTasks={allTasks}
+                    disableDragDrop={disableDragDrop}
+                  />
                 ))}
               </div>
             </SortableContext>

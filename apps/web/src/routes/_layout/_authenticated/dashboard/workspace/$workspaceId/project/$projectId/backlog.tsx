@@ -1,39 +1,20 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { addWeeks, endOfWeek, isWithinInterval, startOfWeek } from "date-fns";
 import { produce } from "immer";
-import {
-  ArrowRight,
-  Calendar,
-  Eye,
-  EyeOff,
-  Filter,
-  Plus,
-  User,
-  X,
-} from "lucide-react";
+import { Eye, EyeOff, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import BacklogListView from "@/components/backlog-list-view";
 import ProjectLayout from "@/components/common/project-layout";
 import SortControl from "@/components/common/sort-control";
+import TaskFilterControl from "@/components/common/task-filter-control";
 import PageTitle from "@/components/page-title";
 import CreateTaskModal from "@/components/shared/modals/create-task-modal";
 import SprintCompleteDialog from "@/components/sprint/sprint-complete-dialog";
 import SprintEditDialog from "@/components/sprint/sprint-edit-dialog";
 import TaskDetailsSheet from "@/components/task/task-details-sheet";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/menu";
-import labelColors from "@/constants/label-colors";
 import { shortcuts } from "@/constants/shortcuts";
 import useCompleteSprint from "@/hooks/mutations/sprint/use-complete-sprint";
 import useCreateSprint from "@/hooks/mutations/sprint/use-create-sprint";
@@ -73,8 +54,11 @@ function RouteComponent() {
   const { projectId, workspaceId } = Route.useParams();
   const { taskId } = Route.useSearch();
   const navigate = useNavigate();
-  const { data } = useGetTasks(projectId);
+  const { data } = useGetTasks(projectId, {
+    types: "epic,story,task,subtask,bug,change_request,uat_bug,other",
+  });
   const { project, setProject } = useProjectStore();
+  const weekStartsOn = useUserPreferencesStore((state) => state.weekStartsOn);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [defaultSprintId, setDefaultSprintId] = useState<string | null>(null);
   const { mutate: updateTask } = useUpdateTask();
@@ -233,31 +217,37 @@ function RouteComponent() {
   });
 
   const [filters, setFilters] = useState({
-    priority: null as string | null,
-    assignee: null as string | null,
-    dueDate: null as string | null,
-    labels: [] as string[],
+    status: null as string[] | null,
+    priority: null as string[] | null,
+    assignee: null as string[] | null,
+    dueDate: null as string[] | null,
+    labels: null as string[] | null,
+    sprint: null as string[] | null,
   });
 
-  const updateFilter = (key: string, value: string | null) => {
+  const updateFilter = (key: string, value: string[] | null) => {
     setFilters((prev) => ({ ...prev, [key]: value }));
   };
 
   const updateLabelFilter = (labelId: string) => {
-    setFilters((prev) => ({
-      ...prev,
-      labels: prev.labels.includes(labelId)
-        ? prev.labels.filter((id) => id !== labelId)
-        : [...prev.labels, labelId],
-    }));
+    setFilters((prev) => {
+      const currentLabels = prev.labels || [];
+      const isSelected = currentLabels.includes(labelId);
+      const next = isSelected
+        ? currentLabels.filter((id) => id !== labelId)
+        : [...currentLabels, labelId];
+      return { ...prev, labels: next.length > 0 ? next : null };
+    });
   };
 
   const clearFilters = () => {
     setFilters({
+      status: null,
       priority: null,
       assignee: null,
       dueDate: null,
-      labels: [],
+      labels: null,
+      sprint: null,
     });
   };
 
@@ -270,11 +260,6 @@ function RouteComponent() {
       setProject(data);
     }
   }, [data, setProject]);
-
-  const getAssigneeDisplayName = (userId: string) => {
-    const member = users?.members?.find((m) => m.userId === userId);
-    return member?.user?.name || t("common:people.unknown");
-  };
 
   const getTaskLabels = useCallback(
     (taskId: string) => {
@@ -292,61 +277,75 @@ function RouteComponent() {
 
     const filterTasks = (tasks: Task[]) => {
       return tasks.filter((task) => {
-        if (filters.priority && task.priority !== filters.priority) {
-          return false;
-        }
-
-        if (filters.assignee && task.userId !== filters.assignee) {
-          return false;
-        }
-
-        if (filters.dueDate && task.dueDate) {
-          const today = new Date();
-          const taskDate = new Date(task.dueDate);
-
-          switch (filters.dueDate) {
-            case DUE_DATE_FILTER_VALUES.dueThisWeek: {
-              const weekStart = new Date(
-                today.getFullYear(),
-                today.getMonth(),
-                today.getDate() - today.getDay(),
-              );
-              const weekEnd = new Date(
-                weekStart.getTime() + 6 * 24 * 60 * 60 * 1000,
-              );
-              if (taskDate < weekStart || taskDate > weekEnd) {
-                return false;
-              }
-              break;
-            }
-            case DUE_DATE_FILTER_VALUES.dueNextWeek: {
-              const nextWeekStart = new Date(
-                today.getFullYear(),
-                today.getMonth(),
-                today.getDate() - today.getDay() + 7,
-              );
-              const nextWeekEnd = new Date(
-                nextWeekStart.getTime() + 6 * 24 * 60 * 60 * 1000,
-              );
-              if (taskDate < nextWeekStart || taskDate > nextWeekEnd) {
-                return false;
-              }
-              break;
-            }
-            case DUE_DATE_FILTER_VALUES.noDueDate: {
-              return false;
-            }
-          }
-        }
-
         if (
-          filters.dueDate === DUE_DATE_FILTER_VALUES.noDueDate &&
-          task.dueDate
+          filters.status &&
+          filters.status.length > 0 &&
+          !filters.status.includes(task.status)
         ) {
           return false;
         }
 
-        if (filters.labels.length > 0) {
+        if (
+          filters.priority &&
+          filters.priority.length > 0 &&
+          !filters.priority.includes(task.priority ?? "")
+        ) {
+          return false;
+        }
+
+        if (
+          filters.assignee &&
+          filters.assignee.length > 0 &&
+          !filters.assignee.includes(task.userId ?? "")
+        ) {
+          return false;
+        }
+
+        if (filters.dueDate && filters.dueDate.length > 0) {
+          const today = new Date();
+          const taskDate = task.dueDate ? new Date(task.dueDate) : null;
+
+          const matchesAnyDueDate = filters.dueDate.some((dueDateFilter) => {
+            if (dueDateFilter === DUE_DATE_FILTER_VALUES.noDueDate) {
+              return !task.dueDate;
+            }
+
+            if (!taskDate) {
+              return false;
+            }
+
+            switch (dueDateFilter) {
+              case DUE_DATE_FILTER_VALUES.dueThisWeek: {
+                const weekStart = startOfWeek(today, { weekStartsOn });
+                const weekEnd = endOfWeek(today, { weekStartsOn });
+                return isWithinInterval(taskDate, {
+                  start: weekStart,
+                  end: weekEnd,
+                });
+              }
+              case DUE_DATE_FILTER_VALUES.dueNextWeek: {
+                const nextWeekStart = startOfWeek(addWeeks(today, 1), {
+                  weekStartsOn,
+                });
+                const nextWeekEnd = endOfWeek(addWeeks(today, 1), {
+                  weekStartsOn,
+                });
+                return isWithinInterval(taskDate, {
+                  start: nextWeekStart,
+                  end: nextWeekEnd,
+                });
+              }
+              default:
+                return false;
+            }
+          });
+
+          if (!matchesAnyDueDate) {
+            return false;
+          }
+        }
+
+        if (filters.labels && filters.labels.length > 0) {
           const taskLabels = getTaskLabels(task.id);
           const taskLabelIds = taskLabels.map((label) => label.id);
           const hasMatchingLabel = filters.labels.some((filterLabelId) =>
@@ -357,71 +356,43 @@ function RouteComponent() {
           }
         }
 
+        if (filters.sprint && filters.sprint.length > 0) {
+          const matchesAnySprint = filters.sprint.some((sprintFilter) => {
+            if (sprintFilter === "no-sprints") {
+              return !task.sprintId;
+            }
+            return task.sprintId === sprintFilter;
+          });
+          if (!matchesAnySprint) {
+            return false;
+          }
+        }
+
         return true;
       });
     };
 
     return {
       ...project,
+      columns:
+        project.columns?.map((column) => ({
+          ...column,
+          tasks: filterTasks(column.tasks || []),
+        })) ?? [],
       plannedTasks: filterTasks(project.plannedTasks || []),
       archivedTasks: filterTasks(project.archivedTasks || []),
     };
-  }, [project, filters, getTaskLabels]);
-
-  const uniqueLabels = workspaceLabels.reduce(
-    (
-      acc: { id: string; name: string; color: string }[],
-      label: { id: string; name: string; color: string },
-    ) => {
-      const existing = acc.find(
-        (l) => l.name === label.name && l.color === label.color,
-      );
-      if (!existing) {
-        acc.push(label);
-      }
-      return acc;
-    },
-    [],
-  );
-
-  const isLabelGroupSelected = (label: { name: string; color: string }) => {
-    return workspaceLabels
-      .filter(
-        (l: { name: string; color: string }) =>
-          l.name === label.name && l.color === label.color,
-      )
-      .some((l: { id: string }) => filters.labels?.includes(l.id));
-  };
-
-  const toggleLabelGroup = (label: { name: string; color: string }) => {
-    const matchingLabels = workspaceLabels.filter(
-      (l: { name: string; color: string }) =>
-        l.name === label.name && l.color === label.color,
-    );
-
-    const isAnySelected = matchingLabels.some((l: { id: string }) =>
-      filters.labels?.includes(l.id),
-    );
-
-    if (isAnySelected) {
-      for (const l of matchingLabels) {
-        if (filters.labels?.includes(l.id)) {
-          updateLabelFilter(l.id);
-        }
-      }
-    } else {
-      for (const l of matchingLabels) {
-        if (!filters.labels?.includes(l.id)) {
-          updateLabelFilter(l.id);
-        }
-      }
-    }
-  };
+  }, [project, filters, getTaskLabels, weekStartsOn]);
 
   const sortedProject = useMemo(() => {
-    if (!filteredProject || sort.field === "position") return filteredProject;
+    if (!filteredProject) return null;
+    if (sort.field === "position") return filteredProject;
     return {
       ...filteredProject,
+      columns: filteredProject.columns.map((column) => ({
+        ...column,
+        tasks: sortTasks(column.tasks || [], sort),
+      })),
       plannedTasks: sortTasks(filteredProject.plannedTasks || [], sort),
       archivedTasks: sortTasks(filteredProject.archivedTasks || [], sort),
     };
@@ -497,17 +468,6 @@ function RouteComponent() {
                 </Button>
 
                 <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={handleMoveAllPlannedToTodo}
-                  className="h-6 px-2 text-xs text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                  title={t("tasks:backlog.moveAllTooltip")}
-                >
-                  <ArrowRight className="h-3 w-3 mr-1" />
-                  {t("tasks:backlog.moveAll")}
-                </Button>
-
-                <Button
                   variant="outline"
                   size="xs"
                   onClick={handleCreateSprint}
@@ -518,333 +478,49 @@ function RouteComponent() {
                   {t("tasks:sprint.actions.create")}
                 </Button>
 
-                {filters.priority && (
+                <TaskFilterControl
+                  project={project}
+                  filters={filters}
+                  updateFilter={updateFilter as any}
+                  updateLabelFilter={updateLabelFilter}
+                  clearFilters={clearFilters}
+                  hasActiveFilters={hasActiveFilters}
+                  users={users}
+                  workspaceLabels={workspaceLabels}
+                >
+                  <SortControl sort={sort} onSortChange={setSort} />
+
                   <Button
-                    variant="secondary"
+                    variant="outline"
                     size="xs"
-                    className="h-7 rounded-md px-2 text-xs font-medium gap-1.5"
-                  >
-                    {getPriorityIcon(filters.priority)}
-                    <span>
-                      {t("tasks:backlog.filters.priority", {
-                        name: getPriorityLabel(filters.priority),
-                      })}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-4 w-4 p-0 ml-1 hover:bg-destructive hover:text-destructive-foreground"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        updateFilter("priority", null);
-                      }}
-                    >
-                      <X className="h-2.5 w-2.5" />
-                    </Button>
-                  </Button>
-                )}
-
-                {filters.assignee && (
-                  <Button
-                    variant="secondary"
-                    size="xs"
-                    className="h-7 rounded-md px-2 text-xs font-medium gap-1.5"
-                  >
-                    <User className="h-3 w-3" />
-                    <span>
-                      {t("tasks:backlog.filters.assignee", {
-                        name: getAssigneeDisplayName(filters.assignee),
-                      })}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-4 w-4 p-0 ml-1 hover:bg-destructive hover:text-destructive-foreground"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        updateFilter("assignee", null);
-                      }}
-                    >
-                      <X className="h-2.5 w-2.5" />
-                    </Button>
-                  </Button>
-                )}
-
-                {filters.dueDate && (
-                  <Button
-                    variant="secondary"
-                    size="xs"
-                    className="h-7 rounded-md px-2 text-xs font-medium gap-1.5"
-                  >
-                    <Calendar className="h-3 w-3" />
-                    <span>
-                      {t("tasks:backlog.filters.due", {
-                        date: t(
-                          filters.dueDate === DUE_DATE_FILTER_VALUES.dueThisWeek
-                            ? "tasks:backlog.filters.dueThisWeek"
-                            : filters.dueDate ===
-                                DUE_DATE_FILTER_VALUES.dueNextWeek
-                              ? "tasks:backlog.filters.dueNextWeek"
-                              : "tasks:backlog.filters.noDueDate",
-                          { defaultValue: filters.dueDate },
-                        ),
-                      })}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-4 w-4 p-0 ml-1 hover:bg-destructive hover:text-destructive-foreground"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        updateFilter("dueDate", null);
-                      }}
-                    >
-                      <X className="h-2.5 w-2.5" />
-                    </Button>
-                  </Button>
-                )}
-
-                {filters.labels &&
-                  filters.labels.length > 0 &&
-                  uniqueLabels
-                    .filter((uniqueLabel) =>
-                      workspaceLabels
-                        .filter(
-                          (l: { name: string; color: string }) =>
-                            l.name === uniqueLabel.name &&
-                            l.color === uniqueLabel.color,
-                        )
-                        .some((l: { id: string }) =>
-                          filters.labels?.includes(l.id),
-                        ),
-                    )
-                    .map((label) => (
-                      <Button
-                        key={`${label.name}-${label.color}`}
-                        variant="secondary"
-                        size="xs"
-                        className="h-7 rounded-md px-2 text-xs font-medium gap-1.5"
-                      >
-                        <span
-                          className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                          style={{
-                            backgroundColor:
-                              labelColors.find((c) => c.value === label.color)
-                                ?.color || "var(--color-neutral-400)",
-                          }}
-                        />
-                        <span>
-                          {t("tasks:backlog.filters.label", {
-                            name: label.name,
-                          })}
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-4 w-4 p-0 ml-1 hover:bg-destructive hover:text-destructive-foreground"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleLabelGroup(label);
-                          }}
-                        >
-                          <X className="h-2.5 w-2.5" />
-                        </Button>
-                      </Button>
-                    ))}
-
-                <SortControl sort={sort} onSortChange={setSort} />
-
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-7 gap-2 px-2.5 text-xs font-medium text-foreground"
-                      />
+                    onClick={handleToggleCompletedSprints}
+                    className="h-7 gap-2 px-2.5 text-xs font-medium text-foreground"
+                    title={
+                      showCompletedSprints
+                        ? t("tasks:sprint.actions.hideCompleted", {
+                            defaultValue: "Hide completed sprints",
+                          })
+                        : t("tasks:sprint.actions.showCompleted", {
+                            defaultValue: "Show completed sprints",
+                          })
                     }
                   >
-                    <Filter className="h-3.5 w-3.5" />
-                    {t("tasks:backlog.filter")}
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent className="w-80" align="start">
-                    <DropdownMenuItem
-                      disabled
-                      className="h-8 rounded-md border border-border/80 bg-card text-sm text-muted-foreground"
-                    >
-                      {t("tasks:backlog.addFilter")}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    {hasActiveFilters && (
-                      <>
-                        <DropdownMenuItem
-                          onClick={clearFilters}
-                          className="h-8 text-sm text-muted-foreground"
-                        >
-                          <span>{t("common:actions.clearAllFilters")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                      </>
-                    )}
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel className="text-[11px] uppercase tracking-wide">
-                        {t("tasks:priority.label")}
-                      </DropdownMenuLabel>
-                    </DropdownMenuGroup>
-                    {["urgent", "high", "medium", "low"].map((priority) => (
-                      <DropdownMenuCheckboxItem
-                        key={priority}
-                        checked={filters.priority === priority}
-                        onCheckedChange={(checked) =>
-                          updateFilter("priority", checked ? priority : null)
-                        }
-                        className="h-8 rounded-md text-sm [&_svg]:text-sidebar-foreground"
-                      >
-                        {getPriorityIcon(priority)}
-                        <span className="capitalize">
-                          {getPriorityLabel(priority)}
-                        </span>
-                      </DropdownMenuCheckboxItem>
-                    ))}
-
-                    <DropdownMenuSeparator />
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel className="text-[11px] uppercase tracking-wide">
-                        {t("tasks:assignee.label")}
-                      </DropdownMenuLabel>
-                    </DropdownMenuGroup>
-                    {users?.members?.map((member) => (
-                      <DropdownMenuCheckboxItem
-                        key={member.userId}
-                        checked={filters.assignee === member.userId}
-                        onCheckedChange={(checked) =>
-                          updateFilter(
-                            "assignee",
-                            checked ? member.userId : null,
-                          )
-                        }
-                        className="h-8 rounded-md text-sm"
-                      >
-                        <Avatar className="h-6 w-6">
-                          <AvatarImage
-                            src={member.user?.image ?? ""}
-                            alt={member.user?.name || ""}
-                          />
-                          <AvatarFallback className="text-xs font-medium border border-border/30">
-                            {member.user?.name?.charAt(0).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span>{member.user?.name}</span>
-                      </DropdownMenuCheckboxItem>
-                    ))}
-
-                    <DropdownMenuSeparator />
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel className="text-[11px] uppercase tracking-wide">
-                        {t("tasks:dueDate.label")}
-                      </DropdownMenuLabel>
-                    </DropdownMenuGroup>
-                    {[
-                      {
-                        label: DUE_DATE_FILTER_VALUES.dueThisWeek,
-                        key: "dueThisWeek",
-                      },
-                      {
-                        label: DUE_DATE_FILTER_VALUES.dueNextWeek,
-                        key: "dueNextWeek",
-                      },
-                      {
-                        label: DUE_DATE_FILTER_VALUES.noDueDate,
-                        key: "noDueDate",
-                      },
-                    ].map((item) => (
-                      <DropdownMenuCheckboxItem
-                        key={item.label}
-                        checked={filters.dueDate === item.label}
-                        onCheckedChange={(checked) =>
-                          updateFilter("dueDate", checked ? item.label : null)
-                        }
-                        className="h-8 rounded-md text-sm"
-                      >
-                        <span>{t(`tasks:backlog.filters.${item.key}`)}</span>
-                      </DropdownMenuCheckboxItem>
-                    ))}
-
-                    <DropdownMenuSeparator />
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel className="text-[11px] uppercase tracking-wide">
-                        {t("tasks:labels.label")}
-                      </DropdownMenuLabel>
-                    </DropdownMenuGroup>
-                    {uniqueLabels.length > 0 ? (
-                      uniqueLabels.map(
-                        (label: {
-                          id: string;
-                          name: string;
-                          color: string;
-                        }) => (
-                          <DropdownMenuCheckboxItem
-                            key={label.id}
-                            checked={isLabelGroupSelected(label)}
-                            onCheckedChange={() => toggleLabelGroup(label)}
-                            className="h-8 rounded-md text-sm"
-                          >
-                            <span
-                              className="w-3 h-3 rounded-full flex-shrink-0"
-                              style={{
-                                backgroundColor:
-                                  labelColors.find(
-                                    (c) => c.value === label.color,
-                                  )?.color || "var(--color-neutral-400)",
-                              }}
-                            />
-                            <span className="max-w-20 truncate">
-                              {label.name}
-                            </span>
-                          </DropdownMenuCheckboxItem>
-                        ),
-                      )
+                    {showCompletedSprints ? (
+                      <Eye className="h-3.5 w-3.5" />
                     ) : (
-                      <DropdownMenuItem
-                        disabled
-                        className="h-8 rounded-md text-sm text-muted-foreground"
-                      >
-                        <span>{t("tasks:labels.empty")}</span>
-                      </DropdownMenuItem>
+                      <EyeOff className="h-3.5 w-3.5" />
                     )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleToggleCompletedSprints}
-                  className="h-7 gap-2 px-2.5 text-xs font-medium text-foreground"
-                  title={
-                    showCompletedSprints
-                      ? t("tasks:sprint.actions.hideCompleted", {
-                          defaultValue: "Hide completed sprints",
-                        })
-                      : t("tasks:sprint.actions.showCompleted", {
-                          defaultValue: "Show completed sprints",
-                        })
-                  }
-                >
-                  {showCompletedSprints ? (
-                    <Eye className="h-3.5 w-3.5" />
-                  ) : (
-                    <EyeOff className="h-3.5 w-3.5" />
-                  )}
-                  <span>
-                    {showCompletedSprints
-                      ? t("tasks:sprint.actions.hideCompletedShort", {
-                          defaultValue: "Hide Completed",
-                        })
-                      : t("tasks:sprint.actions.showCompletedShort", {
-                          defaultValue: "Show Completed",
-                        })}
-                  </span>
-                </Button>
+                    <span>
+                      {showCompletedSprints
+                        ? t("tasks:sprint.actions.hideCompletedShort", {
+                            defaultValue: "Hide Completed",
+                          })
+                        : t("tasks:sprint.actions.showCompletedShort", {
+                            defaultValue: "Show Completed",
+                          })}
+                    </span>
+                  </Button>
+                </TaskFilterControl>
               </div>
             </div>
           </div>

@@ -37,6 +37,45 @@ import CreateTaskModal from "../shared/modals/create-task-modal";
 import SprintBlock from "../sprint/sprint-block";
 import BacklogTaskRow from "./backlog-task-row";
 
+// Helper to build task tree hierarchy
+function buildTaskTree(tasks: Task[]): Array<Task & { children?: any[] }> {
+  const taskMap = new Map<string, Task & { children?: any[] }>();
+  const roots: Array<Task & { children?: any[] }> = [];
+
+  for (const task of tasks) {
+    taskMap.set(task.id, { ...task, children: [] });
+  }
+
+  for (const node of taskMap.values()) {
+    if (node.parentId && taskMap.has(node.parentId)) {
+      const parent = taskMap.get(node.parentId);
+      if (parent) {
+        parent.children = parent.children || [];
+        parent.children.push(node);
+      }
+    } else {
+      roots.push(node);
+    }
+  }
+
+  const sortNodes = (nodes: Array<Task & { children?: any[] }>) => {
+    nodes.sort((a, b) => {
+      const posA = a.position ?? 0;
+      const posB = b.position ?? 0;
+      if (posA !== posB) return posA - posB;
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    });
+    for (const node of nodes) {
+      if (node.children && node.children.length > 0) {
+        sortNodes(node.children);
+      }
+    }
+  };
+
+  sortNodes(roots);
+  return roots;
+}
+
 type BacklogListViewProps = {
   project?: ProjectWithTasks;
   sprints: Sprint[];
@@ -109,6 +148,10 @@ function BacklogListView({
     );
   }, [allTasks, doneSlugs]);
 
+  const plannedTasksTree = useMemo(() => {
+    return buildTaskTree(plannedTasks);
+  }, [plannedTasks]);
+
   const archivedTasks = useMemo(() => {
     return allTasks.filter((task) => {
       const isDone = doneSlugs.has(task.status);
@@ -119,20 +162,9 @@ function BacklogListView({
     });
   }, [allTasks, sprints, doneSlugs]);
 
-  const getSprintTasks = (sprintId: string) => {
-    return allTasks
-      .filter(
-        (task) =>
-          task.sprintId === sprintId &&
-          task.type !== "epic" &&
-          task.type !== "subtask",
-      )
-      .sort(
-        (a, b) =>
-          new Date(b.updatedAt || b.createdAt).getTime() -
-          new Date(a.updatedAt || a.createdAt).getTime(),
-      );
-  };
+  const archivedTasksTree = useMemo(() => {
+    return buildTaskTree(archivedTasks);
+  }, [archivedTasks]);
 
   const activeTask = useMemo(() => {
     if (!activeId) return undefined;
@@ -389,7 +421,7 @@ function BacklogListView({
     sectionId: string;
     title: string;
     icon: typeof Clock;
-    tasks: Task[];
+    tasks: any[];
     showAddButton?: boolean;
   }) {
     const { setNodeRef } = useDroppable({
@@ -454,13 +486,26 @@ function BacklogListView({
         </div>
 
         {expandedSections[sectionId] && (
-          <div ref={setNodeRef} className="bg-card">
+          <div
+            ref={setNodeRef}
+            className="bg-card max-h-[380px] overflow-y-auto scrollbar-thin"
+          >
             <SortableContext
               items={tasks}
               strategy={verticalListSortingStrategy}
             >
               {tasks.map((task) => (
-                <BacklogTaskRow key={task.id} task={task} />
+                <BacklogTaskRow
+                  key={task.id}
+                  task={task}
+                  depth={0}
+                  allTasks={allTasks}
+                  disableDragDrop={
+                    sectionId === "backlog" ||
+                    sectionId === "completed" ||
+                    disableDragDrop
+                  }
+                />
               ))}
             </SortableContext>
 
@@ -496,18 +541,23 @@ function BacklogListView({
         {sprints.length > 0 && (
           <div className="flex flex-col gap-3 shrink-0">
             {sprints.map((sprint) => {
-              const sprintTasks = getSprintTasks(sprint.id);
+              const sprintTasksFlat = allTasks.filter(
+                (task) => task.sprintId === sprint.id,
+              );
+              const sprintTasksTree = buildTaskTree(sprintTasksFlat);
               return (
                 <SprintBlock
                   key={sprint.id}
                   sprint={sprint}
-                  tasks={sprintTasks}
-                  issueCount={sprintTasks.length}
+                  tasks={sprintTasksTree}
+                  issueCount={sprintTasksFlat.length}
                   onEdit={onEditSprint}
                   onStart={onStartSprint}
                   onComplete={onCompleteSprint}
                   onDelete={onDeleteSprint}
                   onCreateIssue={onCreateSprintIssue}
+                  allTasks={allTasks}
+                  disableDragDrop={true}
                 />
               );
             })}
@@ -519,15 +569,18 @@ function BacklogListView({
             sectionId="backlog"
             title={t("tasks:backlog.sections.backlog")}
             icon={Clock}
-            tasks={plannedTasks}
+            tasks={plannedTasksTree}
             showAddButton={true}
+            totalCount={plannedTasks.length}
           />
 
           <BacklogSection
             sectionId="completed"
             title={t("tasks:backlog.sections.completed")}
             icon={Archive}
-            tasks={archivedTasks}
+            tasks={archivedTasksTree}
+            showAddButton={false}
+            totalCount={archivedTasks.length}
           />
         </div>
       </div>
