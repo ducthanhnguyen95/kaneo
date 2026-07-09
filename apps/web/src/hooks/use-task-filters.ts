@@ -10,6 +10,7 @@ export type BoardFilters = {
   assignee: string[] | null;
   dueDate: string[] | null;
   labels: string[] | null;
+  sprint: string[] | null;
 };
 
 export const DUE_DATE_FILTER_VALUES = {
@@ -24,6 +25,7 @@ const DEFAULT_FILTERS: BoardFilters = {
   assignee: null,
   dueDate: null,
   labels: null,
+  sprint: null,
 };
 
 const FILTER_KEYS: Array<keyof BoardFilters> = [
@@ -32,6 +34,7 @@ const FILTER_KEYS: Array<keyof BoardFilters> = [
   "assignee",
   "dueDate",
   "labels",
+  "sprint",
 ];
 
 function normalizeFilters(raw: unknown): BoardFilters {
@@ -149,6 +152,22 @@ export function useTaskFilters(
         });
 
         if (!matchesAnyDueDate) {
+          return false;
+        }
+      }
+
+      if (filters.sprint && filters.sprint.length > 0) {
+        const matchesAnySprint = filters.sprint.some((sprintFilter) => {
+          if (sprintFilter === "no-sprints") {
+            return !task.sprintId;
+          }
+          if (sprintFilter === "all") {
+            return true;
+          }
+          return task.sprintId === sprintFilter;
+        });
+
+        if (!matchesAnySprint) {
           return false;
         }
       }

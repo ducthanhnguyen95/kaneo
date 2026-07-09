@@ -1,5 +1,5 @@
 import { Filter, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/menu";
 import labelColors from "@/constants/label-colors";
+import { useGetSprints } from "@/hooks/queries/sprint/use-get-sprints";
 import {
   type BoardFilters,
   DUE_DATE_FILTER_VALUES,
@@ -143,6 +144,35 @@ export default function TaskFilterControl({
   const selectedPriorityIds = filters.priority ?? [];
   const selectedAssigneeIds = filters.assignee ?? [];
   const selectedDueDateFilters = filters.dueDate ?? [];
+  const selectedSprintIds = filters.sprint ?? [];
+
+  const { data: sprints = [] } = useGetSprints(project?.id ?? "");
+
+  const sortedSprints = useMemo(() => {
+    return [...sprints].sort((a, b) => {
+      const dateA = a.startDate
+        ? new Date(a.startDate).getTime()
+        : new Date(a.createdAt).getTime();
+      const dateB = b.startDate
+        ? new Date(b.startDate).getTime()
+        : new Date(b.createdAt).getTime();
+      return dateB - dateA;
+    });
+  }, [sprints]);
+
+  const toggleSprintFilter = (sprintId: string) => {
+    if (sprintId === "no-sprints") {
+      const isSelected = selectedSprintIds.includes("no-sprints");
+      updateFilter("sprint", isSelected ? null : ["no-sprints"]);
+      return;
+    }
+
+    const next = selectedSprintIds.includes(sprintId)
+      ? selectedSprintIds.filter((id) => id !== sprintId)
+      : [...selectedSprintIds.filter((id) => id !== "no-sprints"), sprintId];
+
+    updateFilter("sprint", next.length > 0 ? next : null);
+  };
 
   const getStatusDisplayName = (statusId: string) => {
     const column = project?.columns?.find((col) => col.id === statusId);
@@ -506,6 +536,59 @@ export default function TaskFilterControl({
             </DropdownMenuSubContent>
           </DropdownMenuSub>
 
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger className="h-8 rounded-md text-sm">
+              Sprint
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-64">
+              <div className="grid grid-cols-1 gap-1 p-1">
+                <button
+                  className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-left text-xs ${
+                    selectedSprintIds.length === 0
+                      ? "bg-accent text-accent-foreground"
+                      : "text-foreground/90 hover:bg-accent/60 hover:text-foreground"
+                  }`}
+                  onClick={() => updateFilter("sprint", null)}
+                  type="button"
+                >
+                  <CheckSlot checked={selectedSprintIds.length === 0} />
+                  All sprints
+                </button>
+                {sortedSprints.map((sprint) => (
+                  <button
+                    key={sprint.id}
+                    className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-left text-xs ${
+                      selectedSprintIds.includes(sprint.id)
+                        ? "bg-accent text-accent-foreground"
+                        : "text-foreground/90 hover:bg-accent/60 hover:text-foreground"
+                    }`}
+                    onClick={() => toggleSprintFilter(sprint.id)}
+                    type="button"
+                  >
+                    <CheckSlot
+                      checked={selectedSprintIds.includes(sprint.id)}
+                    />
+                    <span className="truncate">{sprint.name}</span>
+                  </button>
+                ))}
+                <button
+                  className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-left text-xs ${
+                    selectedSprintIds.includes("no-sprints")
+                      ? "bg-accent text-accent-foreground"
+                      : "text-foreground/90 hover:bg-accent/60 hover:text-foreground"
+                  }`}
+                  onClick={() => toggleSprintFilter("no-sprints")}
+                  type="button"
+                >
+                  <CheckSlot
+                    checked={selectedSprintIds.includes("no-sprints")}
+                  />
+                  No sprints
+                </button>
+              </div>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+
           {hasActiveFilters && (
             <>
               <DropdownMenuSeparator />
@@ -631,6 +714,26 @@ export default function TaskFilterControl({
             count: selectedLabelGroupCount,
           })}
           onClear={clearLabelFilters}
+        />
+      )}
+
+      {selectedSprintIds.length > 0 && (
+        <ActiveFilterChip
+          subject="Sprint"
+          operator={t("tasks:boardFilters.operators.isAnyOf")}
+          value={
+            <span>
+              {selectedSprintIds.length === 1
+                ? selectedSprintIds[0] === "no-sprints"
+                  ? "No sprints"
+                  : sprints.find((s) => s.id === selectedSprintIds[0])?.name ||
+                    selectedSprintIds[0]
+                : t("tasks:boardFilters.selectedCount", {
+                    count: selectedSprintIds.length,
+                  })}
+            </span>
+          }
+          onClear={() => updateFilter("sprint", null)}
         />
       )}
     </div>

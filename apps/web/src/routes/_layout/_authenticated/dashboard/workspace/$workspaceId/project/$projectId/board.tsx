@@ -178,11 +178,17 @@ function RouteComponent() {
     if (!filteredProject) return undefined;
 
     const activeSprintId = activeSprint?.id;
+    const selectedSprints = filters.sprint && filters.sprint.length > 0;
     const projectWithSprintTasks = {
       ...filteredProject,
       columns: filteredProject.columns.map((column) => ({
         ...column,
-        tasks: column.tasks.filter((task) => task.sprintId === activeSprintId),
+        tasks: column.tasks.filter((task) => {
+          if (selectedSprints) {
+            return true;
+          }
+          return task.sprintId === activeSprintId;
+        }),
       })),
     };
 
@@ -194,7 +200,7 @@ function RouteComponent() {
         tasks: sortTasks(column.tasks, sort),
       })),
     };
-  }, [filteredProject, sort, activeSprint]);
+  }, [filteredProject, sort, activeSprint, filters.sprint]);
 
   const boardHeaderSearch = isBoardSearchMounted ? (
     <div

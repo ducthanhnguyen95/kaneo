@@ -11,6 +11,7 @@ const DEFAULT_FILTERS: BoardFilters = {
   assignee: null,
   dueDate: null,
   labels: null,
+  sprint: null,
 };
 
 const FILTER_KEYS: Array<keyof BoardFilters> = [
@@ -19,6 +20,7 @@ const FILTER_KEYS: Array<keyof BoardFilters> = [
   "assignee",
   "dueDate",
   "labels",
+  "sprint",
 ];
 
 function normalizeFilters(raw: unknown): BoardFilters {
@@ -166,6 +168,23 @@ export function useTaskFiltersWithLabelsSupport(
           );
 
           if (!hasMatchingLabel) {
+            return false;
+          }
+        }
+
+        // Sprint filtering
+        if (filters.sprint && filters.sprint.length > 0) {
+          const matchesAnySprint = filters.sprint.some((sprintFilter) => {
+            if (sprintFilter === "no-sprints") {
+              return !task.sprintId;
+            }
+            if (sprintFilter === "all") {
+              return true;
+            }
+            return task.sprintId === sprintFilter;
+          });
+
+          if (!matchesAnySprint) {
             return false;
           }
         }
