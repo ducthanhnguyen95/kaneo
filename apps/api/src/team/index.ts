@@ -3,6 +3,7 @@ import { describeRoute, validator } from "hono-openapi";
 import * as v from "valibot";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import addTeamMemberCtrl from "./controllers/add-team-member";
+import createTeamCtrl from "./controllers/create-team";
 import deleteTeamCtrl from "./controllers/delete-team";
 import getTeamMembersCtrl from "./controllers/get-team-members";
 import listTeamsCtrl from "./controllers/list-teams";
@@ -31,6 +32,33 @@ const team = new Hono<{
       const workspaceId = c.get("workspaceId");
       const teams = await listTeamsCtrl(workspaceId);
       return c.json(teams);
+    },
+  )
+  .post(
+    "/",
+    describeRoute({
+      operationId: "createTeam",
+      tags: ["Teams"],
+      description: "Create a new team in a workspace",
+      responses: {
+        200: { description: "Team created" },
+        403: { description: "Only workspace owners can create teams" },
+      },
+    }),
+    validator("query", v.object({ workspaceId: v.string() })),
+    validator(
+      "json",
+      v.object({
+        name: v.pipe(v.string(), v.minLength(1), v.maxLength(100)),
+      }),
+    ),
+    workspaceAccess.fromQuery(),
+    async (c) => {
+      const workspaceId = c.get("workspaceId");
+      const userId = c.get("userId");
+      const { name } = c.req.valid("json");
+      const team = await createTeamCtrl(workspaceId, name, userId);
+      return c.json(team);
     },
   )
   .get(

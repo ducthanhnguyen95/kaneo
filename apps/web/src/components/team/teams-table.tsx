@@ -1,4 +1,4 @@
-import { Crown, Settings, Trash2 } from "lucide-react";
+import { Crown, Plus, Settings, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import useDeleteTeam from "@/hooks/mutations/team/use-delete-team";
@@ -28,7 +28,15 @@ import {
 } from "../ui/table";
 import TeamMembersModal from "./team-members-modal";
 
-function TeamsTable({ workspaceUsers }: { workspaceUsers: WorkspaceUser[] }) {
+function TeamsTable({
+  workspaceUsers,
+  canCreateTeam = false,
+  onCreateTeam,
+}: {
+  workspaceUsers: WorkspaceUser[];
+  canCreateTeam?: boolean;
+  onCreateTeam?: () => void;
+}) {
   const { t } = useTranslation();
   const { workspaceId } = Route.useParams();
   const { data: teams = [], isLoading } = useGetTeams({ workspaceId });
@@ -74,6 +82,17 @@ function TeamsTable({ workspaceUsers }: { workspaceUsers: WorkspaceUser[] }) {
               {t("team:teams.emptyDescription")}
             </p>
           </div>
+          {canCreateTeam && onCreateTeam ? (
+            <Button
+              onClick={onCreateTeam}
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t("team:teams.createTeam")}
+            </Button>
+          ) : null}
         </div>
       </div>
     );
