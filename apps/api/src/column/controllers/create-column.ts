@@ -1,7 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { columnTable } from "../../database/schema";
+import { columnTable, projectTable } from "../../database/schema";
+import { publishEvent } from "../../events";
 import { VIRTUAL_STATUSES } from "../../task/validate-task-fields";
 
 export function toSlug(name: string): string {
@@ -18,12 +19,14 @@ async function createColumn({
   icon,
   color,
   isFinal,
+  userId,
 }: {
   projectId: string;
   name: string;
   icon?: string;
   color?: string;
   isFinal?: boolean;
+  userId: string;
 }) {
   const slug = toSlug(name);
 
@@ -77,6 +80,21 @@ async function createColumn({
   if (!created) {
     throw new HTTPException(500, { message: "Failed to create column" });
   }
+
+  const [project] = await db
+    .select({ workspaceId: projectTable.workspaceId })
+    .from(projectTable)
+    .where(eq(projectTable.id, projectId))
+    .limit(1);
+
+  await publishEvent("column.created", {
+    workspaceId: project?.workspaceId,
+    projectId,
+    userId,
+    entityId: created.id,
+    entityName: created.name,
+    snapshot: created,
+  });
 
   return created;
 }

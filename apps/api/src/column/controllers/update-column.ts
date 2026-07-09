@@ -1,7 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { columnTable, taskTable } from "../../database/schema";
+import { columnTable, projectTable, taskTable } from "../../database/schema";
+import { publishEvent } from "../../events";
 import { VIRTUAL_STATUSES } from "../../task/validate-task-fields";
 import { toSlug } from "./create-column";
 
@@ -13,6 +14,7 @@ async function updateColumn(
     color?: string | null;
     isFinal?: boolean;
   },
+  userId: string,
 ) {
   const existing = await db.query.columnTable.findFirst({
     where: eq(columnTable.id, id),
@@ -95,6 +97,22 @@ async function updateColumn(
   if (!updated) {
     throw new HTTPException(500, { message: "Failed to update column" });
   }
+
+  const [project] = await db
+    .select({ workspaceId: projectTable.workspaceId })
+    .from(projectTable)
+    .where(eq(projectTable.id, updated.projectId))
+    .limit(1);
+
+  await publishEvent("column.updated", {
+    workspaceId: project?.workspaceId,
+    projectId: updated.projectId,
+    userId,
+    entityId: id,
+    entityName: updated.name,
+    oldData: existing,
+    newData: updated,
+  });
 
   return updated;
 }

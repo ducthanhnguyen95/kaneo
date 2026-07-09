@@ -4,6 +4,7 @@ import {
   activityTable,
   apikeyTable,
   assetTable,
+  auditLogTable,
   columnTable,
   commentTable,
   externalLinkTable,
@@ -476,3 +477,18 @@ export const taskFollowerTableRelations = relations(
     }),
   }),
 );
+
+export const auditLogTableRelations = relations(auditLogTable, ({ one }) => ({
+  workspace: one(workspaceTable, {
+    fields: [auditLogTable.workspaceId],
+    references: [workspaceTable.id],
+  }),
+  project: one(projectTable, {
+    fields: [auditLogTable.projectId],
+    references: [projectTable.id],
+  }),
+  user: one(userTable, {
+    fields: [auditLogTable.userId],
+    references: [userTable.id],
+  }),
+}));

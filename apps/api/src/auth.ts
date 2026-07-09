@@ -362,6 +362,67 @@ export const auth = betterAuth({
         },
       },
     },
+    organization: {
+      update: {
+        after: async (organization: any) => {
+          publishEvent("workspace.updated", {
+            workspaceId: organization.id,
+            workspaceName: organization.name,
+            entityId: organization.id,
+            entityName: organization.name,
+            snapshot: organization,
+          });
+        },
+      },
+      delete: {
+        after: async (organization: any) => {
+          publishEvent("workspace.deleted", {
+            workspaceId: organization.id,
+            workspaceName: organization.name,
+            entityId: organization.id,
+            entityName: organization.name,
+            snapshot: organization,
+          });
+        },
+      },
+    },
+    member: {
+      create: {
+        after: async (member: any) => {
+          // workspace.member_joined
+          publishEvent("workspace.member_joined", {
+            workspaceId: member.workspaceId,
+            entityId: member.id,
+            entityName: member.userId,
+            snapshot: member,
+          });
+        },
+      },
+      delete: {
+        after: async (member: any) => {
+          // workspace.member_removed
+          publishEvent("workspace.member_removed", {
+            workspaceId: member.workspaceId,
+            entityId: member.id,
+            entityName: member.userId,
+            snapshot: member,
+          });
+        },
+      },
+    },
+    invitation: {
+      create: {
+        after: async (invitation: any) => {
+          // workspace.member_invited
+          publishEvent("workspace.member_invited", {
+            workspaceId: invitation.workspaceId,
+            entityId: invitation.id,
+            entityName: invitation.email,
+            snapshot: invitation,
+          });
+        },
+      },
+    },
   },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {

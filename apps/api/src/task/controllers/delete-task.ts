@@ -24,6 +24,7 @@ async function deleteTask(taskId: string, currentUserId: string) {
   await publishEvent("task.deleted", {
     taskId: task.id,
     projectId: task.projectId,
+    title: task.title,
     userId: currentUserId,
   });
 

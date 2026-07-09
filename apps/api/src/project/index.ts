@@ -78,7 +78,14 @@ const project = new Hono<{
     async (c) => {
       const { name, icon, slug } = c.req.valid("json");
       const workspaceId = c.get("workspaceId");
-      const newProject = await createProjectCtrl(workspaceId, name, icon, slug);
+      const userId = c.get("userId");
+      const newProject = await createProjectCtrl(
+        workspaceId,
+        name,
+        icon,
+        slug,
+        userId,
+      );
       return c.json(newProject);
     },
   )
@@ -137,6 +144,7 @@ const project = new Hono<{
       const { id } = c.req.valid("param");
       const { name, icon, slug, description, isPublic } = c.req.valid("json");
       const workspaceId = c.get("workspaceId");
+      const userId = c.get("userId");
       const updatedProject = await updateProjectCtrl(
         id,
         name,
@@ -145,6 +153,7 @@ const project = new Hono<{
         description,
         isPublic,
         workspaceId,
+        userId,
       );
       return c.json(updatedProject);
     },
@@ -169,7 +178,8 @@ const project = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const workspaceId = c.get("workspaceId");
-      const deletedProject = await deleteProjectCtrl(id, workspaceId);
+      const userId = c.get("userId");
+      const deletedProject = await deleteProjectCtrl(id, workspaceId, userId);
       return c.json(deletedProject);
     },
   )
@@ -193,7 +203,8 @@ const project = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const workspaceId = c.get("workspaceId");
-      const archivedProject = await archiveProjectCtrl(id, workspaceId);
+      const userId = c.get("userId");
+      const archivedProject = await archiveProjectCtrl(id, workspaceId, userId);
       return c.json(archivedProject);
     },
   )
@@ -217,7 +228,12 @@ const project = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const workspaceId = c.get("workspaceId");
-      const unarchivedProject = await unarchiveProjectCtrl(id, workspaceId);
+      const userId = c.get("userId");
+      const unarchivedProject = await unarchiveProjectCtrl(
+        id,
+        workspaceId,
+        userId,
+      );
       return c.json(unarchivedProject);
     },
   );

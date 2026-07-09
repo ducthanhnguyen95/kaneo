@@ -4,7 +4,7 @@ import {
   Outlet,
   useLocation,
 } from "@tanstack/react-router";
-import { Settings } from "lucide-react";
+import { History, Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,15 @@ function RouteComponent() {
       url: "/dashboard/settings/workspace/general",
       icon: Settings,
     },
+    ...(role === "owner" || role === "admin"
+      ? [
+          {
+            title: "Audit Logs",
+            url: "/dashboard/settings/workspace/audit-logs",
+            icon: History,
+          },
+        ]
+      : []),
   ];
   const isActivePath = (path: string) => location.pathname === path;
   const workspaceInitials =

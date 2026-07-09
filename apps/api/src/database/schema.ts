@@ -1185,3 +1185,54 @@ export const invitationRelations = relations(invitation, ({ one }) => ({
     references: [user.id],
   }),
 }));
+
+export const auditLogTable = pgTable(
+  "audit_log",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    workspaceId: text("workspace_id").references(() => workspaceTable.id, {
+      onDelete: "cascade",
+    }),
+    workspaceName: text("workspace_name"),
+    projectId: text("project_id").references(() => projectTable.id, {
+      onDelete: "set null",
+    }),
+    projectName: text("project_name"),
+    userId: text("user_id").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+    userName: text("user_name"),
+    userEmail: text("user_email"),
+    action: text("action").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id").notNull(),
+    entityName: text("entity_name"),
+    changes: jsonb("changes"),
+    snapshot: jsonb("snapshot"),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", {
+      mode: "date",
+      withTimezone: true,
+    }).notNull(),
+  },
+  (table) => [
+    index("audit_log_workspace_id_created_at_idx").on(
+      table.workspaceId,
+      table.createdAt,
+    ),
+    index("audit_log_project_id_created_at_idx").on(
+      table.projectId,
+      table.createdAt,
+    ),
+    index("audit_log_user_id_created_at_idx").on(table.userId, table.createdAt),
+    index("audit_log_entity_type_entity_id_idx").on(
+      table.entityType,
+      table.entityId,
+    ),
+  ],
+);
+
+export const audit_log = auditLogTable;

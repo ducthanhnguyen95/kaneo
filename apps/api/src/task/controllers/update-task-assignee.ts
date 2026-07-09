@@ -58,6 +58,7 @@ async function updateTaskAssignee({
       userId: currentUserId,
       title: updatedTask.title,
       type: "unassigned",
+      oldAssigneeId: existingTask.userId,
     });
 
     return updatedTask;
