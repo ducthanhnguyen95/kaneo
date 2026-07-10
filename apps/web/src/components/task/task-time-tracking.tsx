@@ -345,10 +345,10 @@ export default function TaskTimeTracking({ taskId }: TaskTimeTrackingProps) {
           {timeEntries.map((entry) => (
             <div
               key={entry.id}
-              className="rounded-lg border bg-background px-4 py-3 flex items-start justify-between gap-3"
+              className="rounded-lg border bg-background px-4 py-3 flex items-center justify-between gap-3"
             >
-              <div className="flex items-start gap-3 min-w-0">
-                <Avatar className="size-7 shrink-0 mt-0.5">
+              <div className="flex items-center gap-3 min-w-0">
+                <Avatar className="size-7 shrink-0">
                   <AvatarImage src={undefined} />
                   <AvatarFallback className="text-xs">
                     {getTimeEntryInitials(entry.userName)}
@@ -358,7 +358,7 @@ export default function TaskTimeTracking({ taskId }: TaskTimeTrackingProps) {
                   <span className="text-sm font-medium truncate">
                     {getTimeEntryDisplayName(entry.userName)}
                   </span>
-                  {entry.description && (
+                  {entry.description?.trim() && (
                     <span className="text-xs text-muted-foreground truncate">
                       {entry.description}
                     </span>
