@@ -113,6 +113,7 @@ export const timeEntrySchema = v.object({
   id: v.string(),
   taskId: v.string(),
   userId: v.nullable(v.string()),
+  userName: v.optional(v.nullable(v.string())),
   description: v.nullable(v.string()),
   startTime: v.date(),
   endTime: v.optional(v.date()),

@@ -46,7 +46,7 @@ import { formatDateShort } from "@/lib/format";
 import { getPriorityLabel, getStatusDisplayLabel } from "@/lib/i18n/domain";
 import { getPriorityIcon } from "@/lib/priority";
 import { toast } from "@/lib/toast";
-import TaskAssigneePopover from "./task-assignee-popover";
+import TaskAssigneeField from "./task-assignee-field";
 import TaskDueDatePopover from "./task-due-date-popover";
 import TaskLabelsPopover from "./task-labels-popover";
 import TaskMovePopover from "./task-move-popover";
@@ -296,7 +296,11 @@ export default function TaskPropertiesSidebar({
                 </TaskPriorityPopover>
               )}
               {task && (
-                <TaskAssigneePopover task={task} workspaceId={workspaceId}>
+                <TaskAssigneeField
+                  task={task}
+                  workspaceId={workspaceId}
+                  showAssignToMe={false}
+                >
                   <Button
                     variant="ghost"
                     size="sm"
@@ -328,7 +332,7 @@ export default function TaskPropertiesSidebar({
                           : t("tasks:popover.assignee.unassigned")}
                     </span>
                   </Button>
-                </TaskAssigneePopover>
+                </TaskAssigneeField>
               )}
               {task && (
                 <div className="flex items-center h-7 px-1.5 gap-1.5 text-foreground bg-transparent border-none">
@@ -543,7 +547,11 @@ export default function TaskPropertiesSidebar({
                   </TaskPriorityPopover>
                 )}
                 {task && (
-                  <TaskAssigneePopover task={task} workspaceId={workspaceId}>
+                  <TaskAssigneeField
+                    task={task}
+                    workspaceId={workspaceId}
+                    showAssignToMe={false}
+                  >
                     <Button
                       variant="ghost"
                       size="sm"
@@ -575,7 +583,7 @@ export default function TaskPropertiesSidebar({
                             : t("tasks:popover.assignee.unassigned")}
                       </span>
                     </Button>
-                  </TaskAssigneePopover>
+                  </TaskAssigneeField>
                 )}
                 {task && (
                   <div className="flex items-center h-7 px-1.5 gap-1.5 text-foreground bg-transparent border-none">
@@ -793,7 +801,7 @@ export default function TaskPropertiesSidebar({
                   </TaskPriorityPopover>
                 )}
                 {task && (
-                  <TaskAssigneePopover task={task} workspaceId={workspaceId}>
+                  <TaskAssigneeField task={task} workspaceId={workspaceId}>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -825,7 +833,7 @@ export default function TaskPropertiesSidebar({
                             : t("tasks:popover.assignee.unassigned")}
                       </span>
                     </Button>
-                  </TaskAssigneePopover>
+                  </TaskAssigneeField>
                 )}
                 {task && (
                   <div className="flex items-center h-7 px-1.5 gap-1.5 w-full text-foreground bg-transparent border-none">

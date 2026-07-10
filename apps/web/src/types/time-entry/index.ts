@@ -4,6 +4,7 @@ export type TimeEntry = {
   createdAt: string;
   description: string | null;
   userId: string | null;
+  userName: string | null;
   taskId: string;
   startTime: string;
   endTime: string | null;

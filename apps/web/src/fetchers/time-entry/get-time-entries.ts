@@ -1,6 +1,7 @@
 import { client } from "@kaneo/libs";
+import type { TimeEntry } from "@/types/time-entry";
 
-async function getTimeEntriesByTaskId(taskId: string) {
+async function getTimeEntriesByTaskId(taskId: string): Promise<TimeEntry[]> {
   const response = await client["time-entry"].task[":taskId"].$get({
     param: { taskId },
   });
@@ -10,8 +11,7 @@ async function getTimeEntriesByTaskId(taskId: string) {
     throw new Error(error);
   }
 
-  const data = await response.json();
-  return data;
+  return response.json() as Promise<TimeEntry[]>;
 }
 
 export default getTimeEntriesByTaskId;

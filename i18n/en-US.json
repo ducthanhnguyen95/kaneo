@@ -1476,6 +1476,10 @@
 		"popover": {
 			"assignee": {
 				"unassigned": "Unassigned",
+				"searchPlaceholder": "Search assignee...",
+				"assignToMe": "Assign to me",
+				"noResults": "No assignees found",
+				"clearSearch": "Clear search",
 				"updateError": "Failed to update task assignee"
 			},
 			"status": {
@@ -1890,7 +1894,14 @@
 		"teams": {
 			"pageTitle": "Teams",
 			"emptyTitle": "No teams yet",
-			"emptyDescription": "Teams are created by workspace administrators.",
+			"emptyDescription": "Create a team to organize workspace members.",
+			"createTeam": "Create team",
+			"createDialogTitle": "Create a new team",
+			"createDialogDescription": "Teams help you group workspace members for easier collaboration.",
+			"nameLabel": "Team name",
+			"namePlaceholder": "Enter team name",
+			"createSuccess": "Team created successfully",
+			"createError": "Failed to create team",
 			"noLeader": "No leader",
 			"noMembers": "No members in this team yet.",
 			"teamLeader": "Team Leader",
