@@ -18,23 +18,29 @@ type ColumnEditorProps = {
 export default function ColumnEditor({ projectId }: ColumnEditorProps) {
   const { t } = useTranslation();
   const { data: columns, isLoading } = useGetColumns(projectId);
-  const { mutateAsync: createColumn } = useCreateColumn();
+  const { mutateAsync: createColumn, isPending: isCreating } =
+    useCreateColumn();
   const { mutateAsync: updateColumn } = useUpdateColumn();
   const { mutateAsync: deleteColumn } = useDeleteColumn();
   const { mutateAsync: reorderColumns } = useReorderColumns();
   const [newColumnName, setNewColumnName] = useState("");
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [dragOrder, setDragOrder] = useState<typeof columns | null>(null);
+
+  const displayColumns = dragOrder ?? columns;
 
   const handleCreate = async () => {
-    if (!newColumnName.trim()) return;
+    const name = newColumnName.trim();
+    if (!name || isCreating) return;
+    setNewColumnName("");
     try {
       await createColumn({
         projectId,
-        data: { name: newColumnName.trim() },
+        data: { name },
       });
-      setNewColumnName("");
       toast.success(t("settings:columnEditor.toastCreated"));
     } catch (error) {
+      setNewColumnName(name);
       toast.error(
         error instanceof Error
           ? error.message
@@ -88,23 +94,33 @@ export default function ColumnEditor({ projectId }: ColumnEditorProps) {
 
   const handleDragStart = (index: number) => {
     setDraggedIndex(index);
+    setDragOrder(columns ? [...columns] : null);
   };
 
   const handleDragOver = (e: React.DragEvent, index: number) => {
     e.preventDefault();
-    if (draggedIndex === null || draggedIndex === index || !columns) return;
+    if (draggedIndex === null || draggedIndex === index || !dragOrder) return;
 
-    const reordered = [...columns];
+    const reordered = [...dragOrder];
     const [removed] = reordered.splice(draggedIndex, 1);
     reordered.splice(index, 0, removed);
-
-    const updates = reordered.map((col, i) => ({ id: col.id, position: i }));
-    reorderColumns({ projectId, columns: updates });
+    setDragOrder(reordered);
     setDraggedIndex(index);
   };
 
-  const handleDragEnd = () => {
+  const handleDragEnd = async () => {
     setDraggedIndex(null);
+    if (!dragOrder || !columns) return;
+    const changed = dragOrder.some((col, i) => col.id !== columns[i]?.id);
+    if (changed) {
+      const updates = dragOrder.map((col, i) => ({ id: col.id, position: i }));
+      try {
+        await reorderColumns({ projectId, columns: updates });
+      } catch {
+        toast.error(t("settings:columnEditor.toastUpdateError"));
+      }
+    }
+    setDragOrder(null);
   };
 
   if (isLoading) {
@@ -118,7 +134,7 @@ export default function ColumnEditor({ projectId }: ColumnEditorProps) {
   return (
     <div className="space-y-3">
       <div className="space-y-1">
-        {columns?.map((col, index) => (
+        {displayColumns?.map((col, index) => (
           // biome-ignore lint/a11y/useSemanticElements: false positive for role="listitem"
           <div
             key={col.id}
@@ -194,7 +210,10 @@ export default function ColumnEditor({ projectId }: ColumnEditorProps) {
           onChange={(e) => setNewColumnName(e.target.value)}
           className="h-8 text-sm flex-1"
           onKeyDown={(e) => {
-            if (e.key === "Enter") handleCreate();
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              handleCreate();
+            }
           }}
         />
         <Button
