@@ -500,11 +500,7 @@ function BacklogListView({
                   task={task}
                   depth={0}
                   allTasks={allTasks}
-                  disableDragDrop={
-                    sectionId === "backlog" ||
-                    sectionId === "completed" ||
-                    disableDragDrop
-                  }
+                  disableDragDrop={disableDragDrop}
                 />
               ))}
             </SortableContext>
@@ -557,7 +553,7 @@ function BacklogListView({
                   onDelete={onDeleteSprint}
                   onCreateIssue={onCreateSprintIssue}
                   allTasks={allTasks}
-                  disableDragDrop={true}
+                  disableDragDrop={disableDragDrop}
                 />
               );
             })}
