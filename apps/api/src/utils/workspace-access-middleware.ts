@@ -41,6 +41,10 @@ export function workspaceAccessMiddleware(
   config: WorkspaceAccessMiddlewareConfig,
 ) {
   return async (c: Context, next: Next) => {
+    if (c.get("isSystemBot")) {
+      return next();
+    }
+
     const userId = c.get("userId");
 
     if (!userId) {

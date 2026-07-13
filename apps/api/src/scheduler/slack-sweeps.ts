@@ -246,9 +246,13 @@ export async function runDynamicSlackSweeps() {
             matchesDay &&
             isTimeInWindow(setting.dailyDigestTime, hour, minute)
           ) {
-            if (!webhookUrl) {
+            if (
+              !webhookUrl ||
+              !webhookUrl.trim() ||
+              !webhookUrl.startsWith("http")
+            ) {
               console.log(
-                `[Scheduler] Skipping daily digest for project ${project.name} because webhookUrl is not configured.`,
+                `[Scheduler] Skipping daily digest for project ${project.name} because webhookUrl is not configured or invalid.`,
               );
               return;
             }
@@ -294,6 +298,7 @@ export async function runDynamicSlackSweeps() {
                     and(
                       eq(taskTable.projectId, project.id),
                       eq(taskTable.isDeleted, false),
+                      eq(taskTable.sprintId, activeSprint.id),
                       inArray(taskTable.status, columnSlugs),
                     ),
                   );
