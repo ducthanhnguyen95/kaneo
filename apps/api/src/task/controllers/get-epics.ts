@@ -1,7 +1,7 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { columnTable, projectTable } from "../../database/schema";
+import { columnTable, projectTable, sprintTable } from "../../database/schema";
 
 type EpicTreeNode = {
   id: string;
@@ -50,6 +50,14 @@ async function getEpics(projectId: string) {
     columns.filter((c) => c.isFinal).map((c) => c.slug),
   );
 
+  const activeSprint = await db.query.sprintTable.findFirst({
+    where: and(
+      eq(sprintTable.projectId, projectId),
+      eq(sprintTable.status, "active"),
+    ),
+  });
+  const activeSprintId = activeSprint?.id || null;
+
   // Fetch entire hierarchy: epics, stories, tasks under those stories
   const { rows } = await db.execute(sql`
     WITH RECURSIVE hierarchy AS (
@@ -57,6 +65,7 @@ async function getEpics(projectId: string) {
         t.id, t.title, t.number, t.status, t.priority, t.type,
         t.parent_id, t.due_date, t.start_date, t.assignee_id as user_id,
         t.project_id, u.name as assignee_name,
+        t.sprint_id,
         0 as depth
       FROM task t
       LEFT JOIN "user" u ON t.assignee_id = u.id
@@ -68,6 +77,7 @@ async function getEpics(projectId: string) {
         t.id, t.title, t.number, t.status, t.priority, t.type,
         t.parent_id, t.due_date, t.start_date, t.assignee_id as user_id,
         t.project_id, u.name as assignee_name,
+        t.sprint_id,
         h.depth + 1
       FROM task t
       LEFT JOIN "user" u ON t.assignee_id = u.id
@@ -90,6 +100,7 @@ async function getEpics(projectId: string) {
     user_id: string | null;
     assignee_name: string | null;
     project_id: string;
+    sprint_id: string | null;
     depth: number;
   };
 
@@ -106,6 +117,7 @@ async function getEpics(projectId: string) {
     userId: r.user_id,
     assigneeName: r.assignee_name,
     projectId: r.project_id,
+    sprintId: r.sprint_id,
     depth: Number(r.depth),
     children: [] as EpicTreeNode[],
     progress: { completed: 0, total: 0 },
@@ -116,6 +128,10 @@ async function getEpics(projectId: string) {
   // Build tree
   const roots: EpicTreeNode[] = [];
   for (const node of flat) {
+    if (node.type !== "epic" && node.sprintId !== activeSprintId) {
+      continue;
+    }
+
     if (node.parentId && nodeMap.has(node.parentId)) {
       nodeMap.get(node.parentId)?.children.push(node);
     } else if (node.type === "epic") {

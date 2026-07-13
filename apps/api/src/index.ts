@@ -97,6 +97,7 @@ type AppVariables = {
     session: Session | null;
     userId: string;
     apiKey?: ApiKey;
+    isSystemBot?: boolean;
   };
 };
 
@@ -107,6 +108,7 @@ type ApiVariables = {
     userId: string;
     userEmail: string;
     apiKey?: ApiKey;
+    isSystemBot?: boolean;
   };
 };
 

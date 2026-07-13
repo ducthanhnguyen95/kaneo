@@ -176,6 +176,7 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
            - Trước khi so sánh, thực hiện `trim()` loại bỏ khoảng trắng trước và sau ở cả hai giá trị `oldValue` và `newValue`. Nếu `oldValue.trim() === newValue.trim()` (hoặc sau khi trim chúng bằng nhau): Tự động xóa trường đó khỏi buffer (hoặc không lưu vào buffer).
          - **Bỏ hoàn toàn cơ chế tự động gửi bằng Timeout fallback.** Thông báo chỉ được gửi đi sang Slack bot khi Client thực sự gọi API `POST /api/task/:id/flush-notifications` (Khi đóng Sidebar/Modal).
          - Cung cấp hàm export `flushTaskUpdateBuffer(taskId: string): Promise<boolean>` để API endpoint `POST /api/task/:id/flush-notifications` gọi trực tiếp nhằm gửi thông báo Slack ngay lập tức.
+     - **Lưu ý quan trọng về Webhook URL**: webhookUrl (Incoming Webhook URL dùng để bắn tin nhắn vào Slack Channel chung) **chỉ được sử dụng duy nhất** cho Use Case 6.8 (Daily Digest). Đối với các thông báo khác (như edit task, comment, status change, new tasks, v.v.), thông báo sẽ **không** đi qua Incoming Webhook URL này mà được gửi trực tiếp qua DM (Direct Message) cho Assignee/Followers nhờ Slack Bot (Task Bot), và các hook sự kiện tương ứng của `slackPlugin` trên backend API sẽ bị vô hiệu hóa/loại bỏ để tránh gửi trùng lặp hoặc gửi không mong muốn vào channel chung.
 
 ---
 
@@ -190,7 +191,6 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
        1. Thực hiện `leftJoin` bảng `projectTable` với `slackReminderSettingTable` thông qua cột `project.slackReminderSettingId`.
        2. Nếu liên kết trả về null (trường hợp ngoại lệ), hệ thống sẽ sử dụng các giá trị mặc định của hệ thống (System Fallback hoặc bản ghi có `createdAt` nhỏ nhất).
        3. Lấy cấu hình các trường: `dueDateReminderTime`, `dueDateReminderDays`, `overdueWarningTime`, `overdueWarningDays`, `dailyDigestTime`, `dailyDigestDaysOfWeek` để áp dụng.
-     - **Lưu ý quan trọng về Webhook URL**: webhookUrl (dùng để bắn tin nhắn vào Slack Channel chung) chỉ bắt buộc đối với Use Case 6.8 (Daily Digest). Đối với Use Case 6.6 và 6.7, thông báo được gửi trực tiếp qua DM (Direct Message) cho Assignee/Followers nhờ Bot, do đó không được đặt guard kiểm tra webhookUrl chung ở đầu vòng lặp quét của project.
 
   2. **Nhắc nhở sắp đến hạn (Due Date Reminder)**:
      - **Tần suất & Thời gian chạy**: Quét ngầm hằng ngày dựa trên cấu hình `dueDateReminderTime` liên kết với từng dự án (Ví dụ mặc định: `00:05 AM`).
@@ -219,12 +219,12 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
          - Giờ gửi thông báo: Vào lúc `06:00 AM` ngày 18/06/2026 (hoặc giờ được cấu hình cụ thể).
        - Với mỗi task, lấy danh sách email của cả Assignee và các Followers, gọi `sendToTaskBot` gửi event `task.overdue_warning`.
 
-  4. **Daily Digest**:
-     - Lấy danh sách dự án có active Slack integration (tìm trong `integrationTable` nơi `type = 'slack'`).
-     - Tải cấu hình lịch gửi Daily Digest bằng cách join bảng `slack_reminder_setting` qua trường `project.slackReminderSettingId` (mặc định: gửi lúc `09:00` từ Thứ 2 đến Thứ 6).
-     - Khi đến thời điểm quy định của từng dự án (ví dụ `09:00` ngày thứ Hai), tìm các ticket thuộc Sprint đang có trạng thái `Active`.
-     - Sắp xếp danh sách ticket tăng dần theo Status (To Do -> In Progress -> Done). Các ticket cùng Status thì xếp theo `updatedAt` mới nhất (BR-05).
-     - Đóng gói toàn bộ thông tin và gọi webhook sang Middleware cùng `webhook_url` để middleware format Block Kit và bắn vào Slack Channel của dự án.
+  4. **Daily Digest (Use Case 6.8: Gửi báo cáo tóm tắt hàng ngày (Daily Digest) vào Slack Channel)**:
+     - **Tác nhân**: Hệ thống (Chạy tự động lúc 09:00 AM các ngày trong tuần (Thứ 2 - Thứ 6) hoặc theo thời gian cấu hình tùy chỉnh).
+     - **Luồng sự kiện chính**:
+       1. Hệ thống thu thập toàn bộ các ticket thuộc Sprint đang ở trạng thái Active của từng dự án (lọc theo `taskTable.sprintId = activeSprint.id`).
+       2. Thực hiện sắp xếp danh sách ticket theo đúng quy tắc BR-05 (Trạng thái tăng dần: To Do -> In Progress -> Done. Các ticket cùng trạng thái sắp xếp theo `updatedAt` mới nhất).
+       3. Tổng hợp toàn bộ danh sách thành một khối thông tin định dạng bảng/list (Slack Blocks) và gửi trực tiếp vào Slack Channel chung của dự án (Ví dụ: #pjt-kaneo-updates) thông qua `webhook_url`.
 
   5. **Đăng ký các jobs vào Scheduler**:
      - Lịch trình quét (cron daemon) sẽ chạy mỗi phút/mỗi giờ để kiểm tra xem có Project nào có giờ quét (`dueDateReminderTime`, `overdueWarningTime`, `dailyDigestTime`) khớp với thời gian hiện tại hay không, hoặc thiết lập lập lịch cron động cho từng cấu hình khi cập nhật cơ sở dữ liệu.
