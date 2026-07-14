@@ -1214,6 +1214,36 @@
 						"profilePicture": {
 							"type": "string"
 						},
+						"profilePictureHint": {
+							"type": "string"
+						},
+						"changePicture": {
+							"type": "string"
+						},
+						"removePicture": {
+							"type": "string"
+						},
+						"avatarEmptyFileError": {
+							"type": "string"
+						},
+						"avatarFileSizeError": {
+							"type": "string"
+						},
+						"avatarFileTypeError": {
+							"type": "string"
+						},
+						"avatarUploadSuccess": {
+							"type": "string"
+						},
+						"avatarUploadError": {
+							"type": "string"
+						},
+						"avatarRemoveSuccess": {
+							"type": "string"
+						},
+						"avatarRemoveError": {
+							"type": "string"
+						},
 						"fullName": {
 							"type": "string"
 						},
@@ -1256,6 +1286,16 @@
 						"sectionTitle",
 						"sectionSubtitle",
 						"profilePicture",
+						"profilePictureHint",
+						"changePicture",
+						"removePicture",
+						"avatarEmptyFileError",
+						"avatarFileSizeError",
+						"avatarFileTypeError",
+						"avatarUploadSuccess",
+						"avatarUploadError",
+						"avatarRemoveSuccess",
+						"avatarRemoveError",
 						"fullName",
 						"fullNamePlaceholder",
 						"email",

@@ -1,8 +1,11 @@
 import { Readable } from "node:stream";
 import {
+  CopyObjectCommand,
   CreateBucketCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
   type S3ClientConfig,
@@ -13,7 +16,11 @@ import { config } from "dotenv-mono";
 
 config();
 
+type S3PresignerClient = Parameters<typeof getSignedUrl>[0];
+type S3PresignerCommand = Parameters<typeof getSignedUrl>[1];
+
 const DEFAULT_MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const MAX_AVATAR_UPLOAD_BYTES = 2 * 1024 * 1024;
 const DEFAULT_PRESIGN_TTL_SECONDS = 300;
 
 const allowedImageMimeTypes = new Set([
@@ -29,8 +36,29 @@ const allowedImageMimeTypes = new Set([
   "image/webp",
 ]);
 
+const allowedAvatarMimeTypes = new Set([
+  "image/avif",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+const avatarExtensionByContentType = new Map([
+  ["image/avif", "avif"],
+  ["image/jpeg", "jpeg"],
+  ["image/png", "png"],
+  ["image/webp", "webp"],
+]);
+
+const avatarVersionPattern =
+  /^avatar-\d{13}-[a-z0-9]+\.(?:avif|jpeg|png|webp)$/;
+
 export function isImageContentType(contentType: string) {
   return allowedImageMimeTypes.has(contentType.toLowerCase());
+}
+
+export function isAvatarContentType(contentType: string) {
+  return allowedAvatarMimeTypes.has(contentType.trim().toLowerCase());
 }
 
 type UploadSurface = "description" | "comment";
@@ -56,6 +84,12 @@ type TaskImageUploadContext = {
   contentType: string;
 };
 
+export type AvatarUploadContext = {
+  userId: string;
+  filename: string;
+  contentType: string;
+};
+
 type TaskImageUploadUrl = {
   key: string;
   uploadUrl: string;
@@ -69,6 +103,8 @@ type AssetObject = {
   etag: string | undefined;
   lastModified: Date | undefined;
 };
+
+export type StoredObjectMetadata = Omit<AssetObject, "body">;
 
 let clientCache:
   | {
@@ -214,6 +250,64 @@ export function buildObjectKey(context: TaskImageUploadContext) {
   return `${objectKeyPrefix}/${fileName}`;
 }
 
+export function buildAvatarObjectKeyPrefix(userId: string) {
+  return ["avatars", sanitizePathSegment(userId)].join("/");
+}
+
+export function buildAvatarPendingObjectKeyPrefix(userId: string) {
+  return `${buildAvatarObjectKeyPrefix(userId)}/pending`;
+}
+
+export function buildAvatarFinalObjectKeyPrefix(userId: string) {
+  return `${buildAvatarObjectKeyPrefix(userId)}/final`;
+}
+
+function buildAvatarVersion(contentType: string) {
+  const normalizedContentType = contentType.trim().toLowerCase();
+  const extension = avatarExtensionByContentType.get(normalizedContentType);
+
+  if (!extension) {
+    throw new Error("Avatar uploads must be JPEG, PNG, WebP, or AVIF images.");
+  }
+
+  const timestamp = Date.now();
+  const randomId = createId();
+  return `avatar-${timestamp}-${randomId}.${extension}`;
+}
+
+export function buildAvatarPendingObjectKey(context: AvatarUploadContext) {
+  return `${buildAvatarPendingObjectKeyPrefix(context.userId)}/${buildAvatarVersion(
+    context.contentType,
+  )}`;
+}
+
+export function buildAvatarFinalObjectKey(
+  context: Pick<AvatarUploadContext, "userId" | "contentType">,
+) {
+  return `${buildAvatarFinalObjectKeyPrefix(context.userId)}/${buildAvatarVersion(
+    context.contentType,
+  )}`;
+}
+
+export function getAvatarVersionFromObjectKey(key: string, userId: string) {
+  const prefix = `${buildAvatarFinalObjectKeyPrefix(userId)}/`;
+  if (!key.startsWith(prefix)) return null;
+
+  const version = key.slice(prefix.length);
+  return avatarVersionPattern.test(version) ? version : null;
+}
+
+export function getAvatarPendingVersionFromObjectKey(
+  key: string,
+  userId: string,
+) {
+  const prefix = `${buildAvatarPendingObjectKeyPrefix(userId)}/`;
+  if (!key.startsWith(prefix)) return null;
+
+  const version = key.slice(prefix.length);
+  return avatarVersionPattern.test(version) ? version : null;
+}
+
 export function validateTaskAssetUploadInput(
   contentType: string,
   size: number,
@@ -235,6 +329,20 @@ export function validateTaskAssetUploadInput(
   }
 }
 
+export function validateAvatarUploadInput(contentType: string, size: number) {
+  if (!isAvatarContentType(contentType)) {
+    throw new Error("Avatar uploads must be JPEG, PNG, WebP, or AVIF images.");
+  }
+
+  if (!Number.isFinite(size) || size <= 0) {
+    throw new Error("Avatar upload size must be greater than zero.");
+  }
+
+  if (size > MAX_AVATAR_UPLOAD_BYTES) {
+    throw new Error("Avatar upload exceeds the maximum upload size of 2MB.");
+  }
+}
+
 let bucketCreated = false;
 
 async function ensureBucketExists(client: S3Client, bucketName: string) {
@@ -242,7 +350,12 @@ async function ensureBucketExists(client: S3Client, bucketName: string) {
   try {
     await client.send(new HeadBucketCommand({ Bucket: bucketName }));
     bucketCreated = true;
-  } catch (err: any) {
+  } catch (error: unknown) {
+    const err = error as {
+      $metadata?: { httpStatusCode?: number };
+      message?: string;
+      name?: string;
+    };
     const isNotFound =
       err.name === "NotFound" ||
       err.$metadata?.httpStatusCode === 404 ||
@@ -271,6 +384,21 @@ async function ensureBucketExists(client: S3Client, bucketName: string) {
   }
 }
 
+async function getPresignedPutObjectUrl(
+  client: S3Client,
+  command: PutObjectCommand,
+  expiresIn: number,
+) {
+  // The lockfile currently resolves different minor versions of Smithy's
+  // type package for the S3 client and presigner. Their runtime interfaces
+  // are compatible; keep that vendor type bridge in one place.
+  return getSignedUrl(
+    client as unknown as S3PresignerClient,
+    command as unknown as S3PresignerCommand,
+    { expiresIn },
+  );
+}
+
 export async function createTaskImageUploadUrl(
   context: TaskImageUploadContext,
 ): Promise<TaskImageUploadUrl> {
@@ -287,15 +415,52 @@ export async function createTaskImageUploadUrl(
     ContentType: context.contentType,
   });
 
-  const uploadUrl = await getSignedUrl(client, command, {
-    expiresIn: config.presignTtlSeconds,
-  });
+  const uploadUrl = await getPresignedPutObjectUrl(
+    client,
+    command,
+    config.presignTtlSeconds,
+  );
 
   return {
     key,
     uploadUrl,
     headers: {
       "Content-Type": context.contentType,
+    },
+  };
+}
+
+export async function createAvatarUploadUrl(
+  context: AvatarUploadContext,
+): Promise<TaskImageUploadUrl> {
+  if (!isAvatarContentType(context.contentType)) {
+    throw new Error("Avatar uploads must be JPEG, PNG, WebP, or AVIF images.");
+  }
+
+  const config = getStorageConfig();
+  const client = getClient(config);
+
+  await ensureBucketExists(client, config.bucket);
+
+  const key = buildAvatarPendingObjectKey(context);
+  const contentType = context.contentType.trim().toLowerCase();
+  const command = new PutObjectCommand({
+    Bucket: config.bucket,
+    Key: key,
+    ContentType: contentType,
+  });
+
+  const uploadUrl = await getPresignedPutObjectUrl(
+    client,
+    command,
+    config.presignTtlSeconds,
+  );
+
+  return {
+    key,
+    uploadUrl,
+    headers: {
+      "Content-Type": contentType,
     },
   };
 }
@@ -310,6 +475,75 @@ export function assertTaskImageKeyMatchesContext(
 ) {
   const prefix = `${buildObjectKeyPrefix(context)}/`;
   return key.startsWith(prefix);
+}
+
+export function assertAvatarKeyMatchesUser(key: string, userId: string) {
+  return getAvatarVersionFromObjectKey(key, userId) !== null;
+}
+
+export function assertAvatarPendingKeyMatchesUser(key: string, userId: string) {
+  return getAvatarPendingVersionFromObjectKey(key, userId) !== null;
+}
+
+export async function getPrivateObjectMetadata(
+  key: string,
+): Promise<StoredObjectMetadata> {
+  const config = getStorageConfig();
+  const client = getClient(config);
+  const response = await client.send(
+    new HeadObjectCommand({
+      Bucket: config.bucket,
+      Key: key,
+    }),
+  );
+
+  return {
+    contentType: response.ContentType,
+    contentLength: response.ContentLength,
+    etag: response.ETag,
+    lastModified: response.LastModified,
+  };
+}
+
+export async function deletePrivateObject(key: string) {
+  const config = getStorageConfig();
+  const client = getClient(config);
+  await client.send(
+    new DeleteObjectCommand({
+      Bucket: config.bucket,
+      Key: key,
+    }),
+  );
+}
+
+export async function copyPrivateObject({
+  sourceKey,
+  destinationKey,
+  contentType,
+  sourceEtag,
+}: {
+  sourceKey: string;
+  destinationKey: string;
+  contentType: string;
+  sourceEtag: string;
+}) {
+  const config = getStorageConfig();
+  const client = getClient(config);
+  const encodedSourceKey = sourceKey
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+
+  await client.send(
+    new CopyObjectCommand({
+      Bucket: config.bucket,
+      Key: destinationKey,
+      CopySource: `${encodeURIComponent(config.bucket)}/${encodedSourceKey}`,
+      CopySourceIfMatch: sourceEtag,
+      ContentType: contentType,
+      MetadataDirective: "REPLACE",
+    }),
+  );
 }
 
 export async function getPrivateObject(key: string): Promise<AssetObject> {

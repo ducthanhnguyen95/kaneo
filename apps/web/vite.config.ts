@@ -25,6 +25,7 @@ export default defineConfig({
     port: 5173,
   },
   optimizeDeps: {
+    include: ["nanostores", "@nanostores/react"],
     exclude: ["better-auth"],
   },
   ssr: {

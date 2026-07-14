@@ -1,11 +1,11 @@
 ---
 title: Object storage and uploads
-description: Configure S3-compatible storage for private images and attachments in task descriptions and comments.
+description: Configure S3-compatible storage for private images, attachments, and profile avatars.
 ---
 
 ## Overview
 
-Kaneo supports private uploads in task descriptions and task comments.
+Kaneo supports private uploads in task descriptions and task comments, plus profile-avatar uploads.
 
 Uploads use an S3-compatible object storage backend:
 
@@ -21,6 +21,7 @@ Current behavior:
 - images render inline
 - other files such as CSV, PDF, or ZIP are inserted as attachment cards/links
 - uploaded files are private by default and are not meant to be served from public bucket URLs
+- profile avatars are served publicly only through Kaneo's signed `/api/avatar/:userId` proxy URL; their S3 objects remain private
 
 If you want backend-specific setup examples, see the [storage backends guide](/core/installation/storage-backends).
 
@@ -95,6 +96,14 @@ Why this is needed:
 Using a dedicated subdomain is recommended over proxying MinIO under a path.
 
 Reads do not need a public bucket URL, because Kaneo serves uploaded assets back through `/api/asset/:id`.
+
+## Avatar uploads
+
+Profile-avatar uploads use the same private bucket. The browser receives a short-lived presigned upload URL for a temporary object; Kaneo verifies the uploaded type and size, copies it to an immutable private object, and returns a cache-busted public API URL.
+
+Do not add anonymous bucket read access for avatars. The public URL is the API proxy, not an S3 object URL. Configure CORS on the storage endpoint to allow the Kaneo web origin to `PUT` to presigned URLs.
+
+For production, add a bucket lifecycle rule to expire the `avatars/*/pending/*` prefix after a short period (for example, one day). This clears temporary objects left behind when a browser abandons an upload.
 
 ## Other S3-compatible backends
 

@@ -9,6 +9,7 @@ Kaneo uses S3-compatible object storage for uploads in:
 
 - task descriptions
 - task comments
+- profile avatars
 
 The browser uploads directly to the configured storage backend using presigned URLs.
 
@@ -19,6 +20,7 @@ Current behavior:
 - images render inline
 - non-image files such as CSV, PDF, and ZIP render as attachment cards/links
 - assets are private by default
+- profile avatars are publicly readable through Kaneo's API proxy, not through a public bucket
 
 That means one rule matters for every backend:
 
