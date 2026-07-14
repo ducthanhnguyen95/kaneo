@@ -238,6 +238,7 @@ export function handleKaneoWebhook(app: App) {
       const normalized = normalizeWebhookPayload(parseResult.data);
       const {
         event_type,
+        task_id,
         task_name,
         task_url,
         project_name,
@@ -257,6 +258,7 @@ export function handleKaneoWebhook(app: App) {
         tasks,
         due_date,
         changes,
+        daily_digest_time,
       } = normalized;
 
       const allowedEvents = [
@@ -333,19 +335,9 @@ export function handleKaneoWebhook(app: App) {
             type: "header",
             text: {
               type: "plain_text",
-              text: `📋 Daily Digest - Sprint: ${sprint_name}`,
+              text: `📅 Daily Digest - Sprint: ${sprint_name}`,
               emoji: true,
             },
-          },
-          {
-            type: "section",
-            text: {
-              type: "mrkdwn",
-              text: `Dưới đây là danh sách các task đang hoạt động trong dự án *${project_name}* (${project_slug}).`,
-            },
-          },
-          {
-            type: "divider",
           },
         ];
 
@@ -358,44 +350,198 @@ export function handleKaneoWebhook(app: App) {
             },
           });
         } else {
-          const statusEmojiMap: Record<string, string> = {
-            "to-do": "🔵",
-            "in-progress": "🟡",
-            done: "🟢",
-            backlog: "⚪",
-          };
-          const statusMap: Record<string, string> = {
-            "to-do": "To Do",
-            "in-progress": "In Progress",
-            done: "Done",
-            backlog: "Backlog",
+          const displayStatusName = (st: string): string => {
+            const statusMap: Record<string, string> = {
+              "to-do": "To Do",
+              "in-progress": "In Progress",
+              "in-review": "In Review",
+              done: "Done",
+              backlog: "Backlog",
+            };
+            const key = st.toLowerCase();
+            if (statusMap[key]) return statusMap[key];
+
+            // Capitalize first letter of each word (handling hyphens, spaces or underscores)
+            return st
+              .split(/[-_\s]+/)
+              .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+              .join(" ");
           };
 
+          const statusPrefixIconMap: Record<string, string> = {
+            backlog: "⚪",
+            "to-do": "🔵",
+            "in-progress": "🟡",
+            "in-review": "👁️",
+            testing: "🧪",
+            resolved: "🟢",
+            done: "✅",
+            cancel: "🚫",
+            pending: "⏳",
+            // Backup statuses
+            blocked: "🔴",
+            "on-hold": "⏸️",
+            review: "🔍",
+            deployed: "🚀",
+            released: "📦",
+            approved: "✔️",
+            rejected: "❌",
+          };
+
+          const priorityMap: Record<string, string> = {
+            "no-priority": "— No Priority",
+            low: "↓ Low",
+            medium: "↑ Medium",
+            high: "⇈ High",
+            urgent: "🚨 Urgent",
+          };
+
+          // 1. Calculate Stats
+          const totalActiveTasks = tasks.length;
+          const statusCounts: Record<string, number> = {};
           for (const t of tasks) {
-            const statusEmoji = statusEmojiMap[t.status.toLowerCase()] || "🔵";
-            const displayStatus = statusMap[t.status.toLowerCase()] || t.status;
-            const priorityEmojiMap: Record<string, string> = {
-              "no-priority": "⚪",
-              low: "🟢",
-              medium: "🟡",
-              high: "🟠",
-              urgent: "🔴",
-            };
-            const priorityEmoji =
-              priorityEmojiMap[t.priority.toLowerCase()] || "⚪";
+            const st = t.status.toLowerCase();
+            statusCounts[st] = (statusCounts[st] || 0) + 1;
+          }
+
+          // 2. Build Ordered Statuses List
+          const orderedStatuses: string[] = [];
+          for (const t of tasks) {
+            const st = t.status.toLowerCase();
+            if (!orderedStatuses.includes(st)) {
+              orderedStatuses.push(st);
+            }
+          }
+
+          // 3. Build Stats Horizontal Bar (Option A - Clean Text style)
+          const statsItems: string[] = [
+            `📋 *Total Active Tasks*: *${totalActiveTasks}*`,
+          ];
+          for (const st of orderedStatuses) {
+            const count = statusCounts[st] || 0;
+            const displayName = displayStatusName(st);
+            const icon = statusPrefixIconMap[st] || "⚪";
+            statsItems.push(`${icon} *${displayName}*: *${count}*`);
+          }
+
+          blocks.push({
+            type: "section",
+            text: {
+              type: "mrkdwn",
+              text: statsItems.join("    |    "),
+            },
+          });
+
+          // 4. Group and Display Tasks
+          const tasksByStatus: Record<string, typeof tasks> = {};
+          for (const t of tasks) {
+            const st = t.status.toLowerCase();
+            if (!tasksByStatus[st]) {
+              tasksByStatus[st] = [];
+            }
+            tasksByStatus[st].push(t);
+          }
+
+          const padString = (str: string, targetLen: number): string => {
+            if (str.length >= targetLen) return str;
+            return str + " ".repeat(targetLen - str.length);
+          };
+
+          for (const st of orderedStatuses) {
+            const statusTasks = tasksByStatus[st] || [];
+            if (statusTasks.length === 0) continue;
+
+            blocks.push({
+              type: "divider",
+            });
 
             blocks.push({
               type: "section",
               text: {
                 type: "mrkdwn",
-                text: `${statusEmoji} *<${t.task_url}|[${project_slug}-${t.number}]> ${t.title}*\n• Status: \`${displayStatus}\`  • Priority: ${priorityEmoji} \`${t.priority}\`  • Assignee: *${t.assigneeName}*`,
+                text: `*${displayStatusName(st)}*`,
               },
             });
+
+            for (const t of statusTasks) {
+              const prefixIcon = statusPrefixIconMap[st] || "⚪";
+
+              const statusName = displayStatusName(st);
+              const statusPill = padString(statusName, 12);
+
+              const priorityVal = t.priority.toLowerCase();
+              const priorityName = priorityMap[priorityVal] || t.priority;
+              const priorityPill = padString(priorityName, 15);
+
+              blocks.push({
+                type: "section",
+                text: {
+                  type: "mrkdwn",
+                  text: `${prefixIcon}   *<${t.task_url}|[${project_slug}-${t.number}]> ${t.title}*\n• Status: \`${statusPill}\`   • Priority: \`${priorityPill}\`   • Assignee: *${t.assigneeName}*`,
+                },
+              });
+            }
           }
+
+          // 4. View in Kaneo Dashboard Button
+          blocks.push({
+            type: "divider",
+          });
+
+          const clientUrl =
+            process.env.KANEO_CLIENT_URL || "http://localhost:5173";
+          const projectUrl = `${clientUrl}/dashboard/workspace/ws/project/${task_id}`;
+
+          blocks.push({
+            type: "actions",
+            elements: [
+              {
+                type: "button",
+                text: {
+                  type: "plain_text",
+                  text: "↗ View in Kaneo Dashboard",
+                  emoji: true,
+                },
+                style: "primary",
+                url: projectUrl,
+              },
+            ],
+          });
+
+          // 5. Context Footer
+          blocks.push({
+            type: "divider",
+          });
+
+          const rawTime = daily_digest_time || "09:00";
+          let formattedTime = rawTime;
+          try {
+            const [hourStr, minuteStr] = rawTime.split(":");
+            const hour = Number.parseInt(hourStr, 10);
+            const minute = Number.parseInt(minuteStr, 10);
+            if (!Number.isNaN(hour) && !Number.isNaN(minute)) {
+              const ampm = hour >= 12 ? "PM" : "AM";
+              const displayHour = hour % 12 || 12;
+              const displayMinute = minute < 10 ? `0${minute}` : minute;
+              formattedTime = `${displayHour}:${displayMinute} ${ampm}`;
+            }
+          } catch {
+            formattedTime = "9:00 AM";
+          }
+
+          blocks.push({
+            type: "context",
+            elements: [
+              {
+                type: "mrkdwn",
+                text: `As of today at ${formattedTime}  •  Automated by Kaneo`,
+              },
+            ],
+          });
         }
 
         const success = await sendSlackWebhook(webhook_url, {
-          text: `📋 Daily Digest - Sprint: ${sprint_name}`,
+          text: `📅 Daily Digest - Sprint: ${sprint_name}`,
           blocks,
         });
 

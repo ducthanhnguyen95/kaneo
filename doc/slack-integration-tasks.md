@@ -224,7 +224,13 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
      - **Luồng sự kiện chính**:
        1. Hệ thống thu thập toàn bộ các ticket thuộc Sprint đang ở trạng thái Active của từng dự án (lọc theo `taskTable.sprintId = activeSprint.id`).
        2. Thực hiện sắp xếp danh sách ticket theo đúng quy tắc BR-05 (Trạng thái tăng dần: To Do -> In Progress -> Done. Các ticket cùng trạng thái sắp xếp theo `updatedAt` mới nhất).
-       3. Tổng hợp toàn bộ danh sách thành một khối thông tin định dạng bảng/list (Slack Blocks) và gửi trực tiếp vào Slack Channel chung của dự án (Ví dụ: #pjt-kaneo-updates) thông qua `webhook_url`.
+       3. Tổng hợp toàn bộ danh sách thành một khối thông tin định dạng Slack Block Kit gửi trực tiếp vào Slack Channel chung của dự án thông qua `webhook_url` với cấu trúc UI/UX:
+          - **Header**: Icon 📅 và tiêu đề `Daily Digest - Sprint: [Sprint Name]`.
+          - **Stats Bar**: Hiển thị dạng thanh ngang chứa các block code inline side-by-side đại diện cho `Total Active Tasks` và số lượng task cho từng status tương ứng (To Do, In Progress, In Review, Done) nhằm đảm bảo hiển thị trên một hàng ngang duy nhất.
+          - **Task Groups**: Phân nhóm task theo trạng thái (ngăn cách bởi Divider). Mỗi nhóm hiển thị tên cột/trạng thái in đậm, theo sau là danh sách các task thuộc trạng thái đó.
+          - **Task Item**: Mỗi hàng task hiển thị icon trạng thái (`⚪`, `🟡`, `👁️`, `🟢`), key & link liên kết đến trang chi tiết task (`*[SLUG-NUMBER] Title*`), kèm theo dòng metadata chứa các pill được format bằng block code với khoảng cách được khóa cố định (Status pad 12 ký tự, bỏ icon; Priority pad 15 ký tự, giữ icon; Assignee): `Status  [Value]       Priority  [Icon Value]       Assignee  *Name*`.
+          - **Dashboard Action**: Nút bấm màu xanh `↗ View in Kaneo Dashboard` dẫn trực tiếp tới dự án trên Kaneo.
+          - **Footer Context**: Hiển thị thời gian tự động gửi báo cáo dưới dạng: `As of today at [Time]  •  Automated by Kaneo`.
 
   5. **Đăng ký các jobs vào Scheduler**:
      - Lịch trình quét (cron daemon) sẽ chạy mỗi phút/mỗi giờ để kiểm tra xem có Project nào có giờ quét (`dueDateReminderTime`, `overdueWarningTime`, `dailyDigestTime`) khớp với thời gian hiện tại hay không, hoặc thiết lập lập lịch cron động cho từng cấu hình khi cập nhật cơ sở dữ liệu.

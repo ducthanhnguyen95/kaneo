@@ -37,8 +37,9 @@ export const kaneoWebhookSchema = z
       .optional(),
     oldStatus: z.string().nullable().optional(),
     newStatus: z.string().nullable().optional(),
-    sprint_name: z.string().optional(),
-    webhook_url: z.string().optional(),
+    sprint_name: z.string().nullable().optional(),
+    webhook_url: z.string().nullable().optional(),
+    daily_digest_time: z.string().nullable().optional(),
     tasks: z
       .array(
         z.object({
@@ -168,6 +169,7 @@ export function normalizeWebhookPayload(data: KaneoWebhookPayload) {
     newStatus: data.newStatus || null,
     sprint_name: data.sprint_name || "",
     webhook_url: data.webhook_url || "",
+    daily_digest_time: data.daily_digest_time || null,
     tasks: data.tasks || [],
     changes: data.changes || null,
   };
