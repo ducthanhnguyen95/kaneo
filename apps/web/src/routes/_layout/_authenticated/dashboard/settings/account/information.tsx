@@ -1,13 +1,21 @@
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef } from "react";
+import { Camera, Trash2 } from "lucide-react";
+import {
+  type ChangeEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import PageTitle from "@/components/page-title";
 import useAuth from "@/components/providers/auth-provider/hooks/use-auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import {
   Form,
   FormControl,
@@ -18,6 +26,12 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import {
+  AVATAR_ACCEPT_ATTRIBUTE,
+  deleteAvatar,
+  uploadAvatar,
+  validateAvatarFile,
+} from "@/fetchers/avatar/avatar";
 import useUpdateUserProfile from "@/hooks/mutations/use-update-user-profile";
 import { toast } from "@/lib/toast";
 
@@ -37,6 +51,25 @@ type NormalizedProfileValues = {
   email: string;
 };
 
+type AvatarAction = "remove" | "upload" | null;
+
+const avatarQueryKeys = [
+  ["session"],
+  ["workspace", "full"],
+  ["workspace-user", "active"],
+  ["workspace-users"],
+  ["active-workspace-users"],
+  ["team-members"],
+  ["tasks"],
+  ["task"],
+  ["task-children"],
+  ["my-tasks"],
+  ["task-relations"],
+  ["activities"],
+  ["comments"],
+  ["public-project"],
+] as const;
+
 function normalizeProfileValues(
   data: ProfileFormValues,
 ): NormalizedProfileValues {
@@ -51,6 +84,12 @@ function RouteComponent() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { mutateAsync: updateProfile } = useUpdateUserProfile();
+  const [avatarAction, setAvatarAction] = useState<AvatarAction>(null);
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
+  const [avatarImageOverride, setAvatarImageOverride] = useState<
+    string | null | undefined
+  >(undefined);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const debounceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isSavingRef = useRef(false);
   const queuedSaveRef = useRef<ProfileFormValues | null>(null);
@@ -87,6 +126,120 @@ function RouteComponent() {
       profileForm.reset(nextValues);
     }
   }, [user, profileForm]);
+
+  useEffect(() => {
+    return () => {
+      if (avatarPreviewUrl) {
+        URL.revokeObjectURL(avatarPreviewUrl);
+      }
+    };
+  }, [avatarPreviewUrl]);
+
+  useEffect(() => {
+    const currentImage = user?.image ?? null;
+    if (
+      avatarImageOverride !== undefined &&
+      avatarImageOverride === currentImage
+    ) {
+      setAvatarImageOverride(undefined);
+    }
+  }, [avatarImageOverride, user?.image]);
+
+  const invalidateAvatarQueries = useCallback(async () => {
+    await Promise.all(
+      avatarQueryKeys.map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
+    );
+  }, [queryClient]);
+
+  const getAvatarValidationMessage = (
+    error: ReturnType<typeof validateAvatarFile>,
+  ) => {
+    switch (error) {
+      case "empty":
+        return t("settings:informationPage.avatarEmptyFileError");
+      case "too-large":
+        return t("settings:informationPage.avatarFileSizeError");
+      case "unsupported-type":
+        return t("settings:informationPage.avatarFileTypeError");
+      default:
+        return t("settings:informationPage.avatarUploadError");
+    }
+  };
+
+  const handleAvatarFileChange = async (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+    const previousImage =
+      avatarImageOverride === undefined
+        ? (user?.image ?? null)
+        : avatarImageOverride;
+    event.target.value = "";
+
+    if (!file) return;
+
+    const validationError = validateAvatarFile(file);
+    if (validationError) {
+      toast.error(getAvatarValidationMessage(validationError));
+      return;
+    }
+
+    setAvatarPreviewUrl(URL.createObjectURL(file));
+    setAvatarAction("upload");
+    let uploadedImage: string | null = null;
+
+    try {
+      const image = await uploadAvatar(file);
+      uploadedImage = image;
+      await updateProfile({ image });
+      setAvatarImageOverride(image);
+      await invalidateAvatarQueries();
+      if (previousImage && previousImage !== image) {
+        await deleteAvatar(previousImage).catch(() => undefined);
+      }
+      toast.success(t("settings:informationPage.avatarUploadSuccess"));
+    } catch (error) {
+      if (uploadedImage) {
+        await deleteAvatar(uploadedImage).catch(() => undefined);
+      }
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t("settings:informationPage.avatarUploadError"),
+      );
+    } finally {
+      setAvatarPreviewUrl(null);
+      setAvatarAction(null);
+    }
+  };
+
+  const handleAvatarRemove = async () => {
+    const previousImage =
+      avatarImageOverride === undefined
+        ? (user?.image ?? null)
+        : avatarImageOverride;
+    setAvatarAction("remove");
+
+    try {
+      await updateProfile({ image: null });
+      setAvatarImageOverride(null);
+      await invalidateAvatarQueries();
+      if (previousImage) {
+        await deleteAvatar(previousImage).catch(() => undefined);
+      }
+      toast.success(t("settings:informationPage.avatarRemoveSuccess"));
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t("settings:informationPage.avatarRemoveError"),
+      );
+    } finally {
+      setAvatarAction(null);
+    }
+  };
 
   const saveProfile = useCallback(
     async (data: ProfileFormValues) => {
@@ -164,6 +317,20 @@ function RouteComponent() {
     };
   }, []);
 
+  const image =
+    avatarPreviewUrl ??
+    (avatarImageOverride === undefined
+      ? (user?.image ?? "")
+      : (avatarImageOverride ?? ""));
+  const initials =
+    user?.name?.trim().charAt(0).toUpperCase() ||
+    user?.email?.charAt(0).toUpperCase() ||
+    "U";
+  const hasAvatar = Boolean(
+    avatarImageOverride === undefined ? user?.image : avatarImageOverride,
+  );
+  const isAvatarUpdating = avatarAction !== null;
+
   return (
     <>
       <PageTitle title={t("settings:informationPage.pageTitle")} />
@@ -188,18 +355,59 @@ function RouteComponent() {
           </div>
 
           <div className="space-y-4 border border-border rounded-md p-4 bg-sidebar">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-0.5">
                 <p className="text-sm font-medium">
                   {t("settings:informationPage.profilePicture")}
                 </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("settings:informationPage.profilePictureHint")}
+                </p>
               </div>
-              <Avatar className="h-10 w-10">
-                <AvatarImage src={user?.image ?? ""} alt={user?.name || ""} />
-                <AvatarFallback className="text-xs font-medium border border-border/30">
-                  {user?.name?.charAt(0).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
+              <div className="flex items-center gap-3">
+                <Avatar className="size-14">
+                  <AvatarImage src={image} alt={user?.name || ""} />
+                  <AvatarFallback className="border border-border/30 text-sm font-medium">
+                    {initials}
+                  </AvatarFallback>
+                </Avatar>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={avatarInputRef}
+                    type="file"
+                    accept={AVATAR_ACCEPT_ATTRIBUTE}
+                    aria-label={t("settings:informationPage.changePicture")}
+                    className="sr-only"
+                    disabled={isAvatarUpdating}
+                    onChange={handleAvatarFileChange}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    loading={avatarAction === "upload"}
+                    disabled={isAvatarUpdating}
+                    onClick={() => avatarInputRef.current?.click()}
+                  >
+                    <Camera aria-hidden="true" />
+                    {t("settings:informationPage.changePicture")}
+                  </Button>
+                  {hasAvatar && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      loading={avatarAction === "remove"}
+                      disabled={isAvatarUpdating}
+                      onClick={handleAvatarRemove}
+                    >
+                      <Trash2 aria-hidden="true" />
+                      {t("settings:informationPage.removePicture")}
+                    </Button>
+                  )}
+                </div>
+              </div>
             </div>
 
             <Separator />

@@ -72,9 +72,9 @@ This keeps the browser on one origin while the container proxies `/api` requests
 
 ## Notes on object storage
 
-Kaneo uses S3-compatible object storage for private uploads in task descriptions and comments.
+Kaneo uses S3-compatible object storage for private uploads in task descriptions, comments, and profile avatars.
 
-- Object storage is optional. Kaneo runs without it, but uploads in task descriptions and comments will be unavailable.
+- Object storage is optional. Kaneo runs without it, but uploads in task descriptions, comments, and profile avatars will be unavailable.
 - For local/self-hosted setups, MinIO is the recommended option when you want uploads.
 - The Kaneo API creates presigned upload URLs and the browser uploads files directly to the configured storage backend.
 - Kaneo serves uploaded assets back through its own API, so the bucket does not need to be public.
