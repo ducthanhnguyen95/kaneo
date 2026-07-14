@@ -15,6 +15,7 @@ import { z } from "zod";
 import PageTitle from "@/components/page-title";
 import useAuth from "@/components/providers/auth-provider/hooks/use-auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AvatarCropDialog } from "@/components/ui/avatar-crop-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -89,6 +90,8 @@ function RouteComponent() {
   const [avatarImageOverride, setAvatarImageOverride] = useState<
     string | null | undefined
   >(undefined);
+  const [avatarCropOpen, setAvatarCropOpen] = useState(false);
+  const [avatarFileToCrop, setAvatarFileToCrop] = useState<File | null>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const debounceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isSavingRef = useRef(false);
@@ -172,10 +175,6 @@ function RouteComponent() {
     event: ChangeEvent<HTMLInputElement>,
   ) => {
     const file = event.target.files?.[0];
-    const previousImage =
-      avatarImageOverride === undefined
-        ? (user?.image ?? null)
-        : avatarImageOverride;
     event.target.value = "";
 
     if (!file) return;
@@ -186,12 +185,22 @@ function RouteComponent() {
       return;
     }
 
-    setAvatarPreviewUrl(URL.createObjectURL(file));
+    setAvatarFileToCrop(file);
+    setAvatarCropOpen(true);
+  };
+
+  const handleAvatarCropComplete = async (croppedFile: File) => {
+    const previousImage =
+      avatarImageOverride === undefined
+        ? (user?.image ?? null)
+        : avatarImageOverride;
+
+    setAvatarPreviewUrl(URL.createObjectURL(croppedFile));
     setAvatarAction("upload");
     let uploadedImage: string | null = null;
 
     try {
-      const image = await uploadAvatar(file);
+      const image = await uploadAvatar(croppedFile);
       uploadedImage = image;
       await updateProfile({ image });
       setAvatarImageOverride(image);
@@ -322,10 +331,6 @@ function RouteComponent() {
     (avatarImageOverride === undefined
       ? (user?.image ?? "")
       : (avatarImageOverride ?? ""));
-  const initials =
-    user?.name?.trim().charAt(0).toUpperCase() ||
-    user?.email?.charAt(0).toUpperCase() ||
-    "U";
   const hasAvatar = Boolean(
     avatarImageOverride === undefined ? user?.image : avatarImageOverride,
   );
@@ -367,9 +372,10 @@ function RouteComponent() {
               <div className="flex items-center gap-3">
                 <Avatar className="size-14">
                   <AvatarImage src={image} alt={user?.name || ""} />
-                  <AvatarFallback className="border border-border/30 text-sm font-medium">
-                    {initials}
-                  </AvatarFallback>
+                  <AvatarFallback
+                    className="border border-border/30 text-sm font-medium"
+                    useDefaultImage
+                  />
                 </Avatar>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -474,6 +480,13 @@ function RouteComponent() {
           </div>
         </div>
       </div>
+
+      <AvatarCropDialog
+        open={avatarCropOpen}
+        onOpenChange={setAvatarCropOpen}
+        imageFile={avatarFileToCrop}
+        onCropComplete={handleAvatarCropComplete}
+      />
     </>
   );
 }
