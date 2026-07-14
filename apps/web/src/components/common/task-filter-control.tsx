@@ -724,10 +724,14 @@ export default function TaskFilterControl({
           value={
             <span>
               {selectedSprintIds.length === 1
-                ? selectedSprintIds[0] === "no-sprints"
-                  ? "No sprints"
-                  : sprints.find((s) => s.id === selectedSprintIds[0])?.name ||
-                    selectedSprintIds[0]
+                ? (() => {
+                    const name =
+                      selectedSprintIds[0] === "no-sprints"
+                        ? "No sprints"
+                        : sprints.find((s) => s.id === selectedSprintIds[0])
+                            ?.name || selectedSprintIds[0];
+                    return name.length > 20 ? `${name.slice(0, 20)}...` : name;
+                  })()
                 : t("tasks:boardFilters.selectedCount", {
                     count: selectedSprintIds.length,
                   })}

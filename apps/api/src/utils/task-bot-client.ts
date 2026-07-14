@@ -132,6 +132,7 @@ export async function sendToTaskBot(
       webhook_url: taskData.webhook_url,
       tasks: taskData.tasks,
       sprint_name: taskData.sprint_name,
+      daily_digest_time: taskData.daily_digest_time || null,
     };
 
     console.log(

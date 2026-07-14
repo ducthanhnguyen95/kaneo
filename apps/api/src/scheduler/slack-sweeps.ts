@@ -335,6 +335,7 @@ export async function runDynamicSlackSweeps() {
                   sprint_name: activeSprint.name,
                   webhook_url: webhookUrl,
                   tasks: taskList,
+                  daily_digest_time: setting.dailyDigestTime,
                 };
 
                 await sendToTaskBot("daily_digest", digestPayload);
