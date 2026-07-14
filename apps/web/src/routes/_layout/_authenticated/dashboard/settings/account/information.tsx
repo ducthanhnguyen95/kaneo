@@ -1,7 +1,7 @@
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Camera, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import {
   type ChangeEvent,
   useCallback,
@@ -34,6 +34,7 @@ import {
   validateAvatarFile,
 } from "@/fetchers/avatar/avatar";
 import useUpdateUserProfile from "@/hooks/mutations/use-update-user-profile";
+import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute(
@@ -80,6 +81,108 @@ function normalizeProfileValues(
   };
 }
 
+function AvatarWithOverlay({
+  src,
+  alt,
+  onClick,
+  disabled,
+  isDragging,
+}: {
+  src?: string;
+  alt?: string;
+  onClick?: () => void;
+  disabled?: boolean;
+  isDragging?: boolean;
+}) {
+  const [isHovered, setIsHovered] = useState(false);
+  const [imageError, setImageError] = useState(false);
+
+  const hasValidImage = src && !imageError;
+  const isClickable = Boolean(onClick) && !disabled;
+
+  return (
+    <div
+      className={cn("relative inline-block shrink-0", isClickable && "cursor-pointer")}
+      onMouseEnter={() => isClickable && setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      <div
+        className={cn(
+          "relative rounded-full transition-all duration-200",
+          isDragging && "ring-4 ring-primary/30 ring-offset-4 ring-offset-background scale-105",
+        )}
+        onClick={isClickable ? onClick : undefined}
+      >
+        <Avatar className="size-14">
+          {hasValidImage ? (
+            <AvatarImage src={src} alt={alt || ""} onError={() => setImageError(true)} />
+          ) : (
+            <AvatarFallback className="border border-border/30 text-sm font-medium" useDefaultImage />
+          )}
+        </Avatar>
+
+        {/* Hover overlay */}
+        {isClickable && !disabled && (
+          <div
+            className={cn(
+              "absolute inset-0 flex items-center justify-center rounded-full bg-black/40 backdrop-blur-[2px] transition-all duration-200 ease-out",
+              isHovered ? "opacity-100 scale-100" : "opacity-0 scale-95 pointer-events-none",
+            )}
+          >
+            <svg
+              className="size-6 text-white"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"
+              />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z"
+              />
+            </svg>
+          </div>
+        )}
+
+        {/* Loading ring */}
+        {disabled && (
+          <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/20">
+            <div className="size-7 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+          </div>
+        )}
+      </div>
+
+      {/* Drag-drop indicator */}
+      {isDragging && (
+        <div className="absolute inset-0 flex items-center justify-center rounded-full bg-primary/20 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-1">
+            <svg
+              className="size-6 text-primary animate-bounce"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"
+              />
+            </svg>
+            <span className="text-xs font-medium text-primary">Drop</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function RouteComponent() {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -92,6 +195,10 @@ function RouteComponent() {
   >(undefined);
   const [avatarCropOpen, setAvatarCropOpen] = useState(false);
   const [avatarFileToCrop, setAvatarFileToCrop] = useState<File | null>(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+
+  // Derived state - must be after all useState calls that it depends on
+  const isAvatarUpdating = avatarAction !== null;
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const debounceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isSavingRef = useRef(false);
@@ -171,14 +278,7 @@ function RouteComponent() {
     }
   };
 
-  const handleAvatarFileChange = async (
-    event: ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-
-    if (!file) return;
-
+  const openCropDialog = useCallback((file: File) => {
     const validationError = validateAvatarFile(file);
     if (validationError) {
       toast.error(getAvatarValidationMessage(validationError));
@@ -187,6 +287,16 @@ function RouteComponent() {
 
     setAvatarFileToCrop(file);
     setAvatarCropOpen(true);
+  }, [t]);
+
+  const handleAvatarFileChange = async (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+
+    if (!file) return;
+    openCropDialog(file);
   };
 
   const handleAvatarCropComplete = async (croppedFile: File) => {
@@ -249,6 +359,56 @@ function RouteComponent() {
       setAvatarAction(null);
     }
   };
+
+  // Drag and drop handlers
+  const handleDragEnter = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!isAvatarUpdating) {
+        setIsDraggingOver(true);
+      }
+    },
+    [isAvatarUpdating],
+  );
+
+  const handleDragLeave = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    if (x < 0 || x >= rect.width || y < 0 || y >= rect.height) {
+      setIsDraggingOver(false);
+    }
+  }, []);
+
+  const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, []);
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsDraggingOver(false);
+
+      if (isAvatarUpdating) return;
+
+      const files = e.dataTransfer.files;
+      if (files.length > 0) {
+        const file = files[0];
+        const validationError = validateAvatarFile(file);
+        if (validationError) {
+          toast.error(getAvatarValidationMessage(validationError));
+          return;
+        }
+        openCropDialog(file);
+      }
+    },
+    [isAvatarUpdating, openCropDialog],
+  );
 
   const saveProfile = useCallback(
     async (data: ProfileFormValues) => {
@@ -334,7 +494,6 @@ function RouteComponent() {
   const hasAvatar = Boolean(
     avatarImageOverride === undefined ? user?.image : avatarImageOverride,
   );
-  const isAvatarUpdating = avatarAction !== null;
 
   return (
     <>
@@ -369,36 +528,36 @@ function RouteComponent() {
                   {t("settings:informationPage.profilePictureHint")}
                 </p>
               </div>
-              <div className="flex items-center gap-3">
-                <Avatar className="size-14">
-                  <AvatarImage src={image} alt={user?.name || ""} />
-                  <AvatarFallback
-                    className="border border-border/30 text-sm font-medium"
-                    useDefaultImage
+
+              <div className="flex items-center gap-4">
+                {/* Hidden file input */}
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept={AVATAR_ACCEPT_ATTRIBUTE}
+                  aria-label={t("settings:informationPage.changePicture")}
+                  className="sr-only"
+                  disabled={isAvatarUpdating}
+                  onChange={handleAvatarFileChange}
+                />
+
+                {/* Avatar with overlay and drag-drop */}
+                <div
+                  onDragEnter={handleDragEnter}
+                  onDragLeave={handleDragLeave}
+                  onDragOver={handleDragOver}
+                  onDrop={handleDrop}
+                >
+                  <AvatarWithOverlay
+                    src={image || undefined}
+                    alt={user?.name || ""}
+                    onClick={() => avatarInputRef.current?.click()}
+                    disabled={isAvatarUpdating}
+                    isDragging={isDraggingOver}
                   />
-                </Avatar>
+                </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    ref={avatarInputRef}
-                    type="file"
-                    accept={AVATAR_ACCEPT_ATTRIBUTE}
-                    aria-label={t("settings:informationPage.changePicture")}
-                    className="sr-only"
-                    disabled={isAvatarUpdating}
-                    onChange={handleAvatarFileChange}
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    loading={avatarAction === "upload"}
-                    disabled={isAvatarUpdating}
-                    onClick={() => avatarInputRef.current?.click()}
-                  >
-                    <Camera aria-hidden="true" />
-                    {t("settings:informationPage.changePicture")}
-                  </Button>
                   {hasAvatar && (
                     <Button
                       type="button"
