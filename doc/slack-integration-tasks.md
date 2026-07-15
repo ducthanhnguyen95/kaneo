@@ -222,13 +222,22 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
   4. **Daily Digest (Use Case 6.8: Gửi báo cáo tóm tắt hàng ngày (Daily Digest) vào Slack Channel)**:
      - **Tác nhân**: Hệ thống (Chạy tự động lúc 09:00 AM các ngày trong tuần (Thứ 2 - Thứ 6) hoặc theo thời gian cấu hình tùy chỉnh).
      - **Luồng sự kiện chính**:
-       1. Hệ thống thu thập toàn bộ các ticket thuộc Sprint đang ở trạng thái Active của từng dự án (lọc theo `taskTable.sprintId = activeSprint.id`).
-       2. Thực hiện sắp xếp danh sách ticket theo đúng quy tắc BR-05 (Trạng thái tăng dần: To Do -> In Progress -> Done. Các ticket cùng trạng thái sắp xếp theo `updatedAt` mới nhất).
+       1. Hệ thống thu thập toàn bộ các ticket thuộc Sprint đang ở trạng thái Active của từng dự án (lọc theo `taskTable.sprintId = activeSprint.id` và lấy tất cả các loại ticket ngoại trừ `epic` và `subtask`).
+       2. Thực hiện sắp xếp danh sách ticket theo độ ưu tiên giảm dần (từ cao xuống thấp: Urgent -> High -> Medium -> Low -> No Priority; các ticket cùng độ ưu tiên sắp xếp theo `updatedAt` mới nhất).
        3. Tổng hợp toàn bộ danh sách thành một khối thông tin định dạng Slack Block Kit gửi trực tiếp vào Slack Channel chung của dự án thông qua `webhook_url` với cấu trúc UI/UX:
           - **Header**: Icon 📅 và tiêu đề `Daily Digest - Sprint: [Sprint Name]`.
-          - **Stats Bar**: Hiển thị dạng thanh ngang chứa các block code inline side-by-side đại diện cho `Total Active Tasks` và số lượng task cho từng status tương ứng (To Do, In Progress, In Review, Done) nhằm đảm bảo hiển thị trên một hàng ngang duy nhất.
-          - **Task Groups**: Phân nhóm task theo trạng thái (ngăn cách bởi Divider). Mỗi nhóm hiển thị tên cột/trạng thái in đậm, theo sau là danh sách các task thuộc trạng thái đó.
-          - **Task Item**: Mỗi hàng task hiển thị icon trạng thái (`⚪`, `🟡`, `👁️`, `🟢`), key & link liên kết đến trang chi tiết task (`*[SLUG-NUMBER] Title*`), kèm theo dòng metadata chứa các pill được format bằng block code với khoảng cách được khóa cố định (Status pad 12 ký tự, bỏ icon; Priority pad 15 ký tự, giữ icon; Assignee): `Status  [Value]       Priority  [Icon Value]       Assignee  *Name*`.
+          - **Stats Bar**: Hiển thị dạng thanh ngang chứa các block code inline side-by-side đại diện cho `Total Active Tasks` và số lượng task cho 3 status tương ứng (To Do, In Progress, Done) nhằm đảm bảo hiển thị trên một hàng ngang duy nhất. Chỉ hiển thị 4 thành phần này, loại bỏ toàn bộ các trạng thái khác.
+          - **Task List**: Hiển thị danh sách phẳng (flat list) toàn bộ ticket đã được lọc và sắp xếp theo độ ưu tiên giảm dần (không phân nhóm theo trạng thái).
+          - **Task Item**: Mỗi hàng task hiển thị dạng 2 cột song song (sử dụng thuộc tính `fields` của Section block trong Slack Block Kit để tự động căn chỉnh thẳng hàng dọc tuyệt đối):
+            - **Cột bên trái**: `<type_icon>  *<task_url|KEY>* <title>` (Nếu tiêu đề task vượt quá 20 ký tự, tự động cắt ngắn và thêm dấu `...` phía sau).
+            - **Cột bên phải**: `<STATUS>  •  <PRIORITY>  •  📅 <due_date> (nếu có)  •  <assignee_name>`.
+            Trong đó:
+            - Issue Type Icon: `:kaneo_story:` (Story), `:kaneo_task:` (Task), `:kaneo_bug:` (Bug), `:kaneo_change_request:` (Change Request), `:kaneo_uat_bug:` (UAT Bug), `:kaneo_other:` (Other).
+            - **Đồng bộ hóa Icon (Custom Slack Emojis)**: Để hiển thị icon giống 100% với giao diện Kaneo Web, cần tải lên các tệp SVG tương ứng trong thư mục [doc/slack-custom-emojis/](file:///Users/glenfiddich.be.victor/Documents/projects/kaneo/doc/slack-custom-emojis/) vào cài đặt Workspace Slack của bạn làm Custom Emojis với các tên (shortcodes) lần lượt là: `kaneo_story`, `kaneo_task`, `kaneo_bug`, `kaneo_change_request`, `kaneo_uat_bug`, và `kaneo_other`.
+            - Status: Tên trạng thái viết hoa (ví dụ: `IN PROGRESS`, `DONE`). Không có inline code block (không dùng backticks).
+            - Priority: Tên độ ưu tiên bằng chữ (ví dụ: `Urgent`, `High`, `Medium`, `Low`, `No Priority`).
+            - Due Date: Định dạng `📅 MMM DD` (ví dụ: `📅 Jul 12`). Không có inline code block (không dùng backticks).
+            - Assignee Name: Tên người được gán (ví dụ: `Victor`, `Unassigned`), không có icon avatar `👤` ở trước.
           - **Dashboard Action**: Nút bấm màu xanh `↗ View in Kaneo Dashboard` dẫn trực tiếp tới dự án trên Kaneo.
           - **Footer Context**: Hiển thị thời gian tự động gửi báo cáo dưới dạng: `As of today at [Time]  •  Automated by Kaneo`.
 

@@ -39,17 +39,28 @@ export async function publishEvent(
   }
 }
 
+const activeHandlersPromises: Set<Promise<void>> = new Set();
+
+export async function waitForEventHandlers(): Promise<void> {
+  while (activeHandlersPromises.size > 0) {
+    await Promise.all(Array.from(activeHandlersPromises));
+  }
+}
+
 export async function subscribeToEvent<T>(
   eventType: string,
   handler: (data: T) => Promise<void>,
 ): Promise<void> {
   try {
-    EVENTS.on(eventType, async (payload: EventPayload<T>) => {
-      try {
-        await handler(payload.data);
-      } catch (error) {
-        console.error(`Error processing event ${eventType}:`, error);
-      }
+    EVENTS.on(eventType, (payload: EventPayload<T>) => {
+      const promise = handler(payload.data)
+        .catch((error) => {
+          console.error(`Error processing event ${eventType}:`, error);
+        })
+        .finally(() => {
+          activeHandlersPromises.delete(promise);
+        });
+      activeHandlersPromises.add(promise);
     });
   } catch (error) {
     console.error("Failed to subscribe to event:", error);

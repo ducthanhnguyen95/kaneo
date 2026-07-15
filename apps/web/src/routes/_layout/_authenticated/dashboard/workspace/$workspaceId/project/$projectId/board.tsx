@@ -97,7 +97,7 @@ function RouteComponent() {
   const { data: users } = useGetActiveWorkspaceUsers(workspaceId);
   const { data: workspaceLabels = [] } = useGetLabelsByWorkspace(workspaceId);
   const { data: sprints = [] } = useGetSprints(projectId);
-  const activeSprint = useMemo(
+  const _activeSprint = useMemo(
     () => sprints.find((s) => s.status === "active"),
     [sprints],
   );

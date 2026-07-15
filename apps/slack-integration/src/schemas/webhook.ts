@@ -51,6 +51,8 @@ export const kaneoWebhookSchema = z
           assigneeName: z.string(),
           updatedAt: z.string(),
           task_url: z.string(),
+          type: z.string().nullable().optional(),
+          dueDate: z.string().nullable().optional(),
         }),
       )
       .optional(),

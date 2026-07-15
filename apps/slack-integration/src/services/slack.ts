@@ -23,9 +23,10 @@ export interface KaneoTask {
 export function getVisualWidth(str: string): number {
   let width = 0;
   let isBold = false;
-  for (let i = 0; i < str.length; i++) {
-    const char = str[i];
-    const code = str.charCodeAt(i);
+  const normalizedStr = str.replace(/:[a-zA-Z0-9_-]+:/g, "⏰");
+  for (let i = 0; i < normalizedStr.length; i++) {
+    const char = normalizedStr[i];
+    const code = normalizedStr.charCodeAt(i);
 
     if (code >= 0xd800 && code <= 0xdbff) {
       width += 2.2;
@@ -186,10 +187,14 @@ export function createTaskPreviewBlocks(
 
   const normalizedType = type.toLowerCase().replace(/[-_]/g, " ");
   const typeEmojiMap: Record<string, string> = {
-    task: "☑️",
-    bug: "🐞",
-    "change request": "🔀",
-    "uat bug": "🧪",
+    story: ":kaneo_story:",
+    task: ":kaneo_task:",
+    bug: ":kaneo_bug:",
+    "change request": ":kaneo_change_request:",
+    change_request: ":kaneo_change_request:",
+    "uat bug": ":kaneo_uat_bug:",
+    uat_bug: ":kaneo_uat_bug:",
+    other: ":kaneo_other:",
   };
   const typeEmoji = typeEmojiMap[normalizedType] || "☑️";
 
@@ -202,11 +207,11 @@ export function createTaskPreviewBlocks(
   const displayStatus = statusMap[status.toLowerCase()] || status;
 
   const priorityEmojiMap: Record<string, string> = {
-    "no-priority": "⚪ No priority",
-    low: "🟢 Low",
-    medium: "＝ Medium",
-    high: "▲ High",
-    urgent: "🔴 Urgent",
+    "no-priority": ":kaneo_priority_none: No priority",
+    low: ":kaneo_priority_low: Low",
+    medium: ":kaneo_priority_medium: Medium",
+    high: ":kaneo_priority_high: High",
+    urgent: ":kaneo_priority_urgent: Urgent",
   };
   const displayPriority = priorityEmojiMap[priority.toLowerCase()] || priority;
 
