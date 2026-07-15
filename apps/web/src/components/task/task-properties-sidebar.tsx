@@ -801,7 +801,11 @@ export default function TaskPropertiesSidebar({
                   </TaskPriorityPopover>
                 )}
                 {task && (
-                  <TaskAssigneeField task={task} workspaceId={workspaceId}>
+                  <TaskAssigneeField
+                    task={task}
+                    workspaceId={workspaceId}
+                    showAssignToMe={false}
+                  >
                     <Button
                       variant="ghost"
                       size="sm"
