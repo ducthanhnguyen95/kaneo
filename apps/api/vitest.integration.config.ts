@@ -9,6 +9,12 @@ export default defineConfig({
     fileParallelism: false,
     maxWorkers: 1,
     minWorkers: 1,
+    forks: {
+      singleFork: true,
+    },
+    threads: {
+      singleThread: true,
+    },
     coverage: {
       enabled: false,
     },

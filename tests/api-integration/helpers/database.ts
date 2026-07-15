@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
 import db from "../../../apps/api/src/database";
+import { waitForEventHandlers } from "../../../apps/api/src/events";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const migrationsFolder = resolve(currentDir, "../../../apps/api/drizzle");
@@ -80,6 +81,7 @@ export async function ensureTestDatabaseMigrated() {
 }
 
 export async function resetTestDatabase() {
+  await waitForEventHandlers();
   await ensureTestDatabaseMigrated();
 
   await db.execute(
