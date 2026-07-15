@@ -26,8 +26,6 @@ import { useGetTasks } from "@/hooks/queries/task/use-get-tasks";
 import { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
 import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { DUE_DATE_FILTER_VALUES } from "@/hooks/use-task-filters";
-import { getPriorityLabel } from "@/lib/i18n/domain";
-import { getPriorityIcon } from "@/lib/priority";
 import type { SortConfig } from "@/lib/sort-tasks";
 import { sortTasks } from "@/lib/sort-tasks";
 import { toast } from "@/lib/toast";
@@ -398,7 +396,7 @@ function RouteComponent() {
     };
   }, [filteredProject, sort]);
 
-  const handleMoveAllPlannedToTodo = () => {
+  const _handleMoveAllPlannedToTodo = () => {
     if (!project) return;
 
     const plannedTasks = project.plannedTasks || [];
