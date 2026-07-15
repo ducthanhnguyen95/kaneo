@@ -220,6 +220,7 @@ export default function CommentCard({
             onChange={isEditing ? setEditedContent : undefined}
             placeholder={t("activity:comment.editPlaceholder")}
             taskId={taskId}
+            ensureTaskId={isEditing ? async () => taskId : undefined}
             uploadSurface="comment"
             className={
               isEditing

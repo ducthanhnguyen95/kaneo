@@ -1,6 +1,6 @@
 import { getApiUrl } from "@/fetchers/get-api-url";
 
-export const MAX_AVATAR_FILE_SIZE_BYTES = 2 * 1024 * 1024;
+export const MAX_AVATAR_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 
 export const AVATAR_MIME_TYPES = [
   "image/jpeg",

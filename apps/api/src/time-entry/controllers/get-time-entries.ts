@@ -9,6 +9,7 @@ async function getTimeEntriesByTaskId(taskId: string) {
       taskId: timeEntryTable.taskId,
       userId: timeEntryTable.userId,
       userName: userTable.name,
+      userImage: userTable.image,
       description: timeEntryTable.description,
       startTime: timeEntryTable.startTime,
       endTime: timeEntryTable.endTime,

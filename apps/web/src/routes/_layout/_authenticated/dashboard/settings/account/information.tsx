@@ -102,22 +102,33 @@ function AvatarWithOverlay({
 
   return (
     <div
-      className={cn("relative inline-block shrink-0", isClickable && "cursor-pointer")}
+      className={cn(
+        "relative inline-block shrink-0",
+        isClickable && "cursor-pointer",
+      )}
       onMouseEnter={() => isClickable && setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
       <div
         className={cn(
           "relative rounded-full transition-all duration-200",
-          isDragging && "ring-4 ring-primary/30 ring-offset-4 ring-offset-background scale-105",
+          isDragging &&
+            "ring-4 ring-primary/30 ring-offset-4 ring-offset-background scale-105",
         )}
         onClick={isClickable ? onClick : undefined}
       >
         <Avatar className="size-14">
           {hasValidImage ? (
-            <AvatarImage src={src} alt={alt || ""} onError={() => setImageError(true)} />
+            <AvatarImage
+              src={src}
+              alt={alt || ""}
+              onError={() => setImageError(true)}
+            />
           ) : (
-            <AvatarFallback className="border border-border/30 text-sm font-medium" useDefaultImage />
+            <AvatarFallback
+              className="border border-border/30 text-sm font-medium"
+              useDefaultImage
+            />
           )}
         </Avatar>
 
@@ -126,7 +137,9 @@ function AvatarWithOverlay({
           <div
             className={cn(
               "absolute inset-0 flex items-center justify-center rounded-full bg-black/40 backdrop-blur-[2px] transition-all duration-200 ease-out",
-              isHovered ? "opacity-100 scale-100" : "opacity-0 scale-95 pointer-events-none",
+              isHovered
+                ? "opacity-100 scale-100"
+                : "opacity-0 scale-95 pointer-events-none",
             )}
           >
             <svg
@@ -278,16 +291,19 @@ function RouteComponent() {
     }
   };
 
-  const openCropDialog = useCallback((file: File) => {
-    const validationError = validateAvatarFile(file);
-    if (validationError) {
-      toast.error(getAvatarValidationMessage(validationError));
-      return;
-    }
+  const openCropDialog = useCallback(
+    (file: File) => {
+      const validationError = validateAvatarFile(file);
+      if (validationError) {
+        toast.error(getAvatarValidationMessage(validationError));
+        return;
+      }
 
-    setAvatarFileToCrop(file);
-    setAvatarCropOpen(true);
-  }, [t]);
+      setAvatarFileToCrop(file);
+      setAvatarCropOpen(true);
+    },
+    [t],
+  );
 
   const handleAvatarFileChange = async (
     event: ChangeEvent<HTMLInputElement>,

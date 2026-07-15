@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import useAuth from "@/components/providers/auth-provider/hooks/use-auth";
 import TaskDescriptionEditor from "@/components/task/task-description-editor";
 import TaskParentPopover from "@/components/task/task-parent-popover";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -169,6 +170,7 @@ function CreateTaskModal({
 }: CreateTaskModalProps) {
   const { t } = useTranslation();
   const { project, setProject } = useProjectStore();
+  const { user } = useAuth();
 
   const labelColors = useMemo(
     () =>
@@ -1042,6 +1044,29 @@ function CreateTaskModal({
                       </span>
                       {!assigneeId && <Check className="ml-auto h-4 w-4" />}
                     </button>
+                    {user?.id && (
+                      <button
+                        type="button"
+                        className="w-full flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-accent/50 text-left transition-colors h-8"
+                        onClick={() => setAssigneeId(user.id)}
+                      >
+                        <Avatar className="h-6 w-6">
+                          <AvatarImage
+                            src={user.image ?? ""}
+                            alt={user.name || ""}
+                          />
+                          <AvatarFallback className="text-xs font-medium border border-border/30">
+                            {user.name?.charAt(0).toUpperCase() || "?"}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="text-sm">
+                          {t("common:modals.createTask.assignToMe")}
+                        </span>
+                        {assigneeId === user.id && (
+                          <Check className="ml-auto h-4 w-4" />
+                        )}
+                      </button>
+                    )}
                     {workspaceUsers?.members?.map((member) => (
                       <button
                         key={member.userId}
