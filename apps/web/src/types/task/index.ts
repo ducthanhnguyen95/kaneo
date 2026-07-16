@@ -48,6 +48,13 @@ type Task = {
   assigneeId: string | null;
   assigneeName: string | null;
   assigneeImage?: string | null;
+  reporterId?: string | null;
+  reporter?: {
+    id: string;
+    name: string;
+    email: string;
+    image: string | null;
+  } | null;
   projectId: string;
   columnId?: string | null;
   sprintId?: string | null;
