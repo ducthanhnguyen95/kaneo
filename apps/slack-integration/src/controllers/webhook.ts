@@ -558,8 +558,7 @@ export function handleKaneoWebhook(app: App) {
           }
 
           // 4. View in Kaneo Dashboard Button
-          const clientUrl =
-            env.KANEO_CLIENT_URL || env.APP_URL || "http://localhost:5173";
+          const clientUrl = env.KANEO_CLIENT_URL || "http://localhost:5173";
           const projectUrl = `${clientUrl}/dashboard/workspace/ws/project/${task_id}`;
 
           blocks.push({
