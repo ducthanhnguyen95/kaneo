@@ -9,6 +9,7 @@ import {
 } from "../../database/schema";
 import { publishEvent } from "../../events";
 import {
+  assertValidTaskDates,
   coercePriority,
   coerceStatus,
   getValidTaskStatuses,
@@ -55,6 +56,11 @@ async function importTasks(
         taskData.priority || "low",
       );
       const warnings = [statusWarning, priorityWarning].filter(Boolean);
+      const startDate = taskData.startDate
+        ? new Date(taskData.startDate)
+        : null;
+      const dueDate = taskData.dueDate ? new Date(taskData.dueDate) : null;
+      assertValidTaskDates(startDate, dueDate);
 
       const column = await db.query.columnTable.findFirst({
         where: and(
@@ -72,8 +78,8 @@ async function importTasks(
           title: taskData.title,
           status,
           columnId: column?.id ?? null,
-          startDate: taskData.startDate ? new Date(taskData.startDate) : null,
-          dueDate: taskData.dueDate ? new Date(taskData.dueDate) : null,
+          startDate,
+          dueDate,
           description: taskData.description || "",
           priority,
           number: ++taskNumber,

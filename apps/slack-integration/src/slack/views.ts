@@ -6,6 +6,21 @@ import { log } from "../utils/logger";
 
 export function registerViews(app: App): void {
   app.view("create_task_modal_submit", async ({ ack, body, view, client }) => {
+    const startDate =
+      view.state.values?.task_dates_block?.task_start_date_input?.selected_date;
+    const dueDate =
+      view.state.values?.task_dates_block?.task_due_date_input?.selected_date;
+
+    if (startDate && dueDate && startDate > dueDate) {
+      await ack({
+        response_action: "errors",
+        errors: {
+          task_dates_block: "Due date must be on or after the start date",
+        },
+      });
+      return;
+    }
+
     await ack();
 
     const userSlackId = body.user.id;
