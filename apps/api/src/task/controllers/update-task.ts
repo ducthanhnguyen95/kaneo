@@ -4,6 +4,7 @@ import db from "../../database";
 import { columnTable, taskTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 import {
+  assertValidTaskDates,
   assertValidTaskHierarchy,
   assertValidTaskStatus,
   type TaskType,
@@ -41,6 +42,7 @@ async function updateTask(
   const resolvedParentId =
     parentId !== undefined ? parentId : existingTask.parentId;
   await assertValidTaskHierarchy(resolvedType, resolvedParentId);
+  assertValidTaskDates(startDate, dueDate);
 
   const column = await db.query.columnTable.findFirst({
     where: and(

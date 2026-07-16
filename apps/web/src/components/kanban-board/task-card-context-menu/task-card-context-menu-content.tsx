@@ -257,6 +257,11 @@ export default function TaskCardContextMenuContent({
             <Calendar
               mode="single"
               selected={task.dueDate ? new Date(task.dueDate) : undefined}
+              disabled={
+                task.startDate
+                  ? { before: new Date(task.startDate) }
+                  : undefined
+              }
               onSelect={async (date) => {
                 try {
                   await updateTaskDueDate({

@@ -25,6 +25,23 @@ export const VALID_TASK_TYPES = [
 
 export type TaskType = (typeof VALID_TASK_TYPES)[number];
 
+export function assertValidTaskDates(
+  startDate: Date | null | undefined,
+  dueDate: Date | null | undefined,
+): void {
+  if (startDate && Number.isNaN(startDate.getTime())) {
+    throw new HTTPException(400, { message: "Invalid start date" });
+  }
+  if (dueDate && Number.isNaN(dueDate.getTime())) {
+    throw new HTTPException(400, { message: "Invalid due date" });
+  }
+  if (startDate && dueDate && startDate.getTime() > dueDate.getTime()) {
+    throw new HTTPException(400, {
+      message: "Due date must be on or after the start date",
+    });
+  }
+}
+
 export const VALID_PRIORITIES = [
   "no-priority",
   "low",

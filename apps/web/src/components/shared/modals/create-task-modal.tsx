@@ -507,6 +507,10 @@ function CreateTaskModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !resolvedProjectId || !workspace?.id) return;
+    if (startDate && dueDate && startDate.getTime() > dueDate.getTime()) {
+      toast.error("Due date must be on or after the start date");
+      return;
+    }
 
     try {
       const taskStatus = status ?? "to-do";
@@ -931,6 +935,7 @@ function CreateTaskModal({
                     mode="single"
                     selected={startDate}
                     onSelect={setStartDate}
+                    disabled={dueDate ? { after: dueDate } : undefined}
                     className="w-full bg-popover"
                   />
                   {startDate && (
@@ -1117,6 +1122,7 @@ function CreateTaskModal({
                     mode="single"
                     selected={dueDate}
                     onSelect={setDueDate}
+                    disabled={startDate ? { before: startDate } : undefined}
                     className="w-full bg-popover"
                   />
                   {dueDate && (

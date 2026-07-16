@@ -11,6 +11,7 @@ import {
 import { publishEvent } from "../../events";
 import {
   assertValidPriority,
+  assertValidTaskDates,
   assertValidTaskStatus,
 } from "../validate-task-fields";
 
@@ -39,6 +40,7 @@ async function bulkUpdateTasks({
       id: taskTable.id,
       projectId: taskTable.projectId,
       workspaceId: projectTable.workspaceId,
+      startDate: taskTable.startDate,
     })
     .from(taskTable)
     .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
@@ -275,6 +277,10 @@ async function bulkUpdateTasks({
             message: `Invalid date value "${value}"`,
           });
         }
+      }
+
+      for (const task of tasks) {
+        assertValidTaskDates(task.startDate, parsedDate);
       }
 
       const result = await db

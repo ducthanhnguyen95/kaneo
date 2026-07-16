@@ -12,6 +12,7 @@ import {
 import { publishEvent } from "../../events";
 import { sendToTaskBot } from "../../utils/task-bot-client";
 import {
+  assertValidTaskDates,
   assertValidTaskHierarchy,
   assertValidTaskStatus,
   type TaskType,
@@ -53,6 +54,7 @@ async function createTask({
 
   await assertValidTaskStatus(resolvedStatus, projectId);
   await assertValidTaskHierarchy(resolvedType, parentId);
+  assertValidTaskDates(startDate, dueDate);
 
   const isStandaloneTask = resolvedType === "task" && !parentId;
   const standaloneWarning = isStandaloneTask
