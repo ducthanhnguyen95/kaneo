@@ -40,6 +40,7 @@ import updateTaskDueDate from "./controllers/update-task-due-date";
 import updateTaskEstimatedTime from "./controllers/update-task-estimated-time";
 import updateTaskPriority from "./controllers/update-task-priority";
 import updateTaskProgress from "./controllers/update-task-progress";
+import updateTaskReporter from "./controllers/update-task-reporter";
 import updateTaskSprint from "./controllers/update-task-sprint";
 import updateTaskStatus from "./controllers/update-task-status";
 import updateTaskTitle from "./controllers/update-task-title";
@@ -650,6 +651,32 @@ const task = new Hono<{
       const currentUserId = c.get("userId");
 
       const task = await updateTaskAssignee({ id, userId, currentUserId });
+
+      return c.json(task);
+    },
+  )
+  .put(
+    "/reporter/:id",
+    describeRoute({
+      operationId: "updateTaskReporter",
+      tags: ["Tasks"],
+      description: "Update or clear the reporter of a task",
+      responses: {
+        200: {
+          description: "Task reporter updated successfully",
+          content: {
+            "application/json": { schema: resolver(taskSchema) },
+          },
+        },
+      },
+    }),
+    validator("param", v.object({ id: v.string() })),
+    validator("json", v.object({ reporterId: v.string() })),
+    workspaceAccess.fromTask(),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { reporterId } = c.req.valid("json");
+      const task = await updateTaskReporter({ id, reporterId });
 
       return c.json(task);
     },

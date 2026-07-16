@@ -349,7 +349,7 @@ export default function TaskTimeTracking({ taskId }: TaskTimeTrackingProps) {
             >
               <div className="flex items-center gap-3 min-w-0">
                 <Avatar className="size-7 shrink-0">
-                  <AvatarImage src={undefined} />
+                  <AvatarImage src={entry.userImage ?? ""} />
                   <AvatarFallback className="text-xs">
                     {getTimeEntryInitials(entry.userName)}
                   </AvatarFallback>

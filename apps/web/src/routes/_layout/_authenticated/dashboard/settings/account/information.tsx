@@ -1,13 +1,22 @@
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef } from "react";
+import { Trash2 } from "lucide-react";
+import {
+  type ChangeEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import PageTitle from "@/components/page-title";
 import useAuth from "@/components/providers/auth-provider/hooks/use-auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AvatarCropDialog } from "@/components/ui/avatar-crop-dialog";
+import { Button } from "@/components/ui/button";
 import {
   Form,
   FormControl,
@@ -18,7 +27,15 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import {
+  AVATAR_ACCEPT_ATTRIBUTE,
+  deleteAvatar,
+  uploadAvatar,
+  validateAvatarFile,
+} from "@/fetchers/avatar/avatar";
 import useUpdateUserProfile from "@/hooks/mutations/use-update-user-profile";
+import { getAvatarFallback } from "@/lib/avatar";
+import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute(
@@ -37,6 +54,25 @@ type NormalizedProfileValues = {
   email: string;
 };
 
+type AvatarAction = "remove" | "upload" | null;
+
+const avatarQueryKeys = [
+  ["session"],
+  ["workspace", "full"],
+  ["workspace-user", "active"],
+  ["workspace-users"],
+  ["active-workspace-users"],
+  ["team-members"],
+  ["tasks"],
+  ["task"],
+  ["task-children"],
+  ["my-tasks"],
+  ["task-relations"],
+  ["activities"],
+  ["comments"],
+  ["public-project"],
+] as const;
+
 function normalizeProfileValues(
   data: ProfileFormValues,
 ): NormalizedProfileValues {
@@ -46,11 +82,88 @@ function normalizeProfileValues(
   };
 }
 
+function AvatarDisplay({
+  src,
+  alt,
+  name,
+  email,
+  disabled,
+  isDragging,
+}: {
+  src?: string;
+  alt?: string;
+  name?: string;
+  email?: string;
+  disabled?: boolean;
+  isDragging?: boolean;
+}) {
+  const initials = getAvatarFallback(name, email);
+
+  return (
+    <div
+      className={cn(
+        "relative inline-block shrink-0 rounded-full",
+        isDragging &&
+          "ring-4 ring-primary/30 ring-offset-4 ring-offset-background scale-105",
+      )}
+    >
+      <Avatar className="size-14">
+        <AvatarImage src={src} alt={alt || ""} />
+        <AvatarFallback className="text-sm font-medium border border-border/30">
+          {initials}
+        </AvatarFallback>
+      </Avatar>
+
+      {/* Loading ring */}
+      {disabled && (
+        <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/20">
+          <div className="size-7 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+        </div>
+      )}
+
+      {/* Drag-drop indicator */}
+      {isDragging && (
+        <div className="absolute inset-0 flex items-center justify-center rounded-full bg-primary/20 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-1">
+            <svg
+              className="size-6 text-primary animate-bounce"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <title>Upload</title>
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"
+              />
+            </svg>
+            <span className="text-xs font-medium text-primary">Drop</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function RouteComponent() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { mutateAsync: updateProfile } = useUpdateUserProfile();
+  const [avatarAction, setAvatarAction] = useState<AvatarAction>(null);
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
+  const [avatarImageOverride, setAvatarImageOverride] = useState<
+    string | null | undefined
+  >(undefined);
+  const [avatarCropOpen, setAvatarCropOpen] = useState(false);
+  const [avatarFileToCrop, setAvatarFileToCrop] = useState<File | null>(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+
+  // Derived state - must be after all useState calls that it depends on
+  const isAvatarUpdating = avatarAction !== null;
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const debounceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isSavingRef = useRef(false);
   const queuedSaveRef = useRef<ProfileFormValues | null>(null);
@@ -87,6 +200,183 @@ function RouteComponent() {
       profileForm.reset(nextValues);
     }
   }, [user, profileForm]);
+
+  useEffect(() => {
+    return () => {
+      if (avatarPreviewUrl) {
+        URL.revokeObjectURL(avatarPreviewUrl);
+      }
+    };
+  }, [avatarPreviewUrl]);
+
+  useEffect(() => {
+    const currentImage = user?.image ?? null;
+    if (
+      avatarImageOverride !== undefined &&
+      avatarImageOverride === currentImage
+    ) {
+      setAvatarImageOverride(undefined);
+    }
+  }, [avatarImageOverride, user?.image]);
+
+  const invalidateAvatarQueries = useCallback(async () => {
+    await Promise.all(
+      avatarQueryKeys.map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
+    );
+  }, [queryClient]);
+
+  const getAvatarValidationMessage = useCallback(
+    (error: ReturnType<typeof validateAvatarFile>) => {
+      switch (error) {
+        case "empty":
+          return t("settings:informationPage.avatarEmptyFileError");
+        case "too-large":
+          return t("settings:informationPage.avatarFileSizeError");
+        case "unsupported-type":
+          return t("settings:informationPage.avatarFileTypeError");
+        default:
+          return t("settings:informationPage.avatarUploadError");
+      }
+    },
+    [t],
+  );
+
+  const openCropDialog = useCallback(
+    (file: File) => {
+      const validationError = validateAvatarFile(file);
+      if (validationError) {
+        toast.error(getAvatarValidationMessage(validationError));
+        return;
+      }
+
+      setAvatarFileToCrop(file);
+      setAvatarCropOpen(true);
+    },
+    [getAvatarValidationMessage],
+  );
+
+  const handleAvatarFileChange = async (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+
+    if (!file) return;
+    openCropDialog(file);
+  };
+
+  const handleAvatarCropComplete = async (croppedFile: File) => {
+    const previousImage =
+      avatarImageOverride === undefined
+        ? (user?.image ?? null)
+        : avatarImageOverride;
+
+    setAvatarPreviewUrl(URL.createObjectURL(croppedFile));
+    setAvatarAction("upload");
+    let uploadedImage: string | null = null;
+
+    try {
+      const image = await uploadAvatar(croppedFile);
+      uploadedImage = image;
+      await updateProfile({ image });
+      setAvatarImageOverride(image);
+      await invalidateAvatarQueries();
+      if (previousImage && previousImage !== image) {
+        await deleteAvatar(previousImage).catch(() => undefined);
+      }
+      toast.success(t("settings:informationPage.avatarUploadSuccess"));
+    } catch (error) {
+      if (uploadedImage) {
+        await deleteAvatar(uploadedImage).catch(() => undefined);
+      }
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t("settings:informationPage.avatarUploadError"),
+      );
+    } finally {
+      setAvatarPreviewUrl(null);
+      setAvatarAction(null);
+    }
+  };
+
+  const handleAvatarRemove = async () => {
+    const previousImage =
+      avatarImageOverride === undefined
+        ? (user?.image ?? null)
+        : avatarImageOverride;
+    setAvatarAction("remove");
+
+    try {
+      await updateProfile({ image: null });
+      setAvatarImageOverride(null);
+      await invalidateAvatarQueries();
+      if (previousImage) {
+        await deleteAvatar(previousImage).catch(() => undefined);
+      }
+      toast.success(t("settings:informationPage.avatarRemoveSuccess"));
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t("settings:informationPage.avatarRemoveError"),
+      );
+    } finally {
+      setAvatarAction(null);
+    }
+  };
+
+  // Drag and drop handlers
+  const handleDragEnter = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!isAvatarUpdating) {
+        setIsDraggingOver(true);
+      }
+    },
+    [isAvatarUpdating],
+  );
+
+  const handleDragLeave = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    if (x < 0 || x >= rect.width || y < 0 || y >= rect.height) {
+      setIsDraggingOver(false);
+    }
+  }, []);
+
+  const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, []);
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsDraggingOver(false);
+
+      if (isAvatarUpdating) return;
+
+      const files = e.dataTransfer.files;
+      if (files.length > 0) {
+        const file = files[0];
+        const validationError = validateAvatarFile(file);
+        if (validationError) {
+          toast.error(getAvatarValidationMessage(validationError));
+          return;
+        }
+        openCropDialog(file);
+      }
+    },
+    [isAvatarUpdating, openCropDialog, getAvatarValidationMessage],
+  );
 
   const saveProfile = useCallback(
     async (data: ProfileFormValues) => {
@@ -164,6 +454,15 @@ function RouteComponent() {
     };
   }, []);
 
+  const image =
+    avatarPreviewUrl ??
+    (avatarImageOverride === undefined
+      ? (user?.image ?? "")
+      : (avatarImageOverride ?? ""));
+  const hasAvatar = Boolean(
+    avatarImageOverride === undefined ? user?.image : avatarImageOverride,
+  );
+
   return (
     <>
       <PageTitle title={t("settings:informationPage.pageTitle")} />
@@ -188,18 +487,72 @@ function RouteComponent() {
           </div>
 
           <div className="space-y-4 border border-border rounded-md p-4 bg-sidebar">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-0.5">
                 <p className="text-sm font-medium">
                   {t("settings:informationPage.profilePicture")}
                 </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("settings:informationPage.profilePictureHint")}
+                </p>
               </div>
-              <Avatar className="h-10 w-10">
-                <AvatarImage src={user?.image ?? ""} alt={user?.name || ""} />
-                <AvatarFallback className="text-xs font-medium border border-border/30">
-                  {user?.name?.charAt(0).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
+
+              <div className="flex items-center gap-4">
+                {/* Hidden file input */}
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept={AVATAR_ACCEPT_ATTRIBUTE}
+                  aria-label={t("settings:informationPage.changePicture")}
+                  className="sr-only"
+                  disabled={isAvatarUpdating}
+                  onChange={handleAvatarFileChange}
+                />
+
+                {/* Avatar with drag-drop */}
+                {/* biome-ignore lint/a11y/noStaticElementInteractions: drag-drop handlers are standard on div */}
+                <div
+                  onDragEnter={handleDragEnter}
+                  onDragLeave={handleDragLeave}
+                  onDragOver={handleDragOver}
+                  onDrop={handleDrop}
+                >
+                  <AvatarDisplay
+                    src={image || undefined}
+                    alt={user?.name || ""}
+                    name={user?.name}
+                    email={user?.email}
+                    disabled={isAvatarUpdating}
+                    isDragging={isDraggingOver}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isAvatarUpdating}
+                    onClick={() => avatarInputRef.current?.click()}
+                  >
+                    {t("settings:informationPage.changePicture")}
+                  </Button>
+
+                  {hasAvatar && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      loading={avatarAction === "remove"}
+                      disabled={isAvatarUpdating}
+                      onClick={handleAvatarRemove}
+                    >
+                      <Trash2 aria-hidden="true" />
+                      {t("settings:informationPage.removePicture")}
+                    </Button>
+                  )}
+                </div>
+              </div>
             </div>
 
             <Separator />
@@ -266,6 +619,13 @@ function RouteComponent() {
           </div>
         </div>
       </div>
+
+      <AvatarCropDialog
+        open={avatarCropOpen}
+        onOpenChange={setAvatarCropOpen}
+        imageFile={avatarFileToCrop}
+        onCropComplete={handleAvatarCropComplete}
+      />
     </>
   );
 }

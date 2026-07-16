@@ -91,8 +91,8 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
   const schema = React.useMemo(
     () =>
       z.object({
-        webhookUrl: z.string().optional().or(z.literal("")),
-        channelName: z.string().optional().or(z.literal("")),
+        webhookUrl: z.string(),
+        channelName: z.string(),
         taskCreated: z.boolean(),
         taskStatusChanged: z.boolean(),
         taskPriorityChanged: z.boolean(),
@@ -158,6 +158,7 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
       dailyDigestDaysOfWeek: [1, 2, 3, 4, 5],
     },
   });
+  const formRef = React.useRef<HTMLFormElement>(null);
   const { reset } = form;
   const lastResetKeyRef = React.useRef<string | null>(null);
   const resetKey = `${projectId}:${integration?.id ?? "none"}`;
@@ -174,6 +175,23 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
   const isConnected = Boolean(integration?.webhookConfigured);
   const isBusy = isCreating || isUpdating || isDeleting;
 
+  const scrollToField = React.useCallback(
+    (name: keyof SlackIntegrationFormValues) => {
+      requestAnimationFrame(() => {
+        const field = formRef.current?.elements.namedItem(name);
+        if (!(field instanceof HTMLElement)) return;
+
+        field.focus({ preventScroll: true });
+        field.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+          inline: "nearest",
+        });
+      });
+    },
+    [],
+  );
+
   const onSubmit = async (values: SlackIntegrationFormValues) => {
     try {
       const trimmedWebhookUrl = values.webhookUrl.trim();
@@ -187,10 +205,11 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
       };
 
       if (!isConnected) {
-        if (trimmedWebhookUrl && !isValidSlackWebhookUrl(trimmedWebhookUrl)) {
+        if (!isValidSlackWebhookUrl(trimmedWebhookUrl) || !trimmedWebhookUrl) {
           form.setError("webhookUrl", {
             message: t("settings:slackIntegration.validation.webhookInvalid"),
           });
+          scrollToField("webhookUrl");
           return;
         }
 
@@ -213,6 +232,7 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
           form.setError("webhookUrl", {
             message: t("settings:slackIntegration.validation.webhookInvalid"),
           });
+          scrollToField("webhookUrl");
           return;
         }
 
@@ -315,7 +335,16 @@ export function SlackIntegrationSettings({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-4">
       <Form {...form}>
-        <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
+        <form
+          ref={formRef}
+          className="space-y-4"
+          onSubmit={form.handleSubmit(onSubmit, (errors) => {
+            const firstInvalidField = Object.keys(errors)[0] as
+              | keyof SlackIntegrationFormValues
+              | undefined;
+            if (firstInvalidField) scrollToField(firstInvalidField);
+          })}
+        >
           <div className="space-y-4 rounded-md border border-border bg-sidebar p-4">
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">

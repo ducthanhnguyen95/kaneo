@@ -46,16 +46,36 @@ import { formatDateShort } from "@/lib/format";
 import { getPriorityLabel, getStatusDisplayLabel } from "@/lib/i18n/domain";
 import { getPriorityIcon } from "@/lib/priority";
 import { toast } from "@/lib/toast";
+import type Task from "@/types/task";
 import TaskAssigneeField from "./task-assignee-field";
 import TaskDueDatePopover from "./task-due-date-popover";
 import TaskLabelsPopover from "./task-labels-popover";
 import TaskMovePopover from "./task-move-popover";
 import TaskParentPopover from "./task-parent-popover";
 import TaskPriorityPopover from "./task-priority-popover";
+import TaskReporterField from "./task-reporter-field";
 import TaskSprintPopover from "./task-sprint-popover";
 import TaskStartDatePopover from "./task-start-date-popover";
 import TaskStatusPopover from "./task-status-popover";
 import TaskTypeBadge from "./task-type-badge";
+
+function ReporterAvatar({ task }: { task: Task }) {
+  return task.reporter ? (
+    <Avatar className="h-[16px] w-[16px]">
+      <AvatarImage
+        src={task.reporter.image ?? ""}
+        alt={task.reporter.name || ""}
+      />
+      <AvatarFallback className="text-[9px] font-medium border border-border/30 shrink-0 h-[16px] w-[16px]">
+        {task.reporter.name?.charAt(0).toUpperCase()}
+      </AvatarFallback>
+    </Avatar>
+  ) : (
+    <div className="w-[16px] h-[16px] rounded-full bg-muted border border-border flex items-center justify-center shrink-0">
+      <span className="text-[8px] font-medium">?</span>
+    </div>
+  );
+}
 
 function slugify(text: string | undefined): string {
   if (!text) return "";
@@ -335,26 +355,24 @@ export default function TaskPropertiesSidebar({
                 </TaskAssigneeField>
               )}
               {task && (
-                <div className="flex items-center h-7 px-1.5 gap-1.5 text-foreground bg-transparent border-none">
-                  {task.reporter ? (
-                    <Avatar className="h-[16px] w-[16px]">
-                      <AvatarImage
-                        src={task.reporter.image ?? ""}
-                        alt={task.reporter.name || ""}
-                      />
-                      <AvatarFallback className="text-[9px] font-medium border border-border/30 shrink-0 h-[16px] w-[16px]">
-                        {task.reporter.name?.charAt(0).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
-                  ) : (
-                    <div className="w-[16px] h-[16px] rounded-full bg-muted border border-border flex items-center justify-center shrink-0">
-                      <span className="text-[8px] font-medium">?</span>
-                    </div>
-                  )}
-                  <span className="text-xs font-semibold truncate max-w-[180px]">
-                    {task.reporter?.name || "Unassigned"} (Reporter)
-                  </span>
-                </div>
+                <TaskReporterField
+                  task={task}
+                  workspaceId={workspaceId}
+                  showReportToMe={false}
+                >
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="justify-start h-7 px-1.5 gap-1.5"
+                  >
+                    <ReporterAvatar task={task} />
+                    <span className="text-xs font-semibold truncate max-w-[180px]">
+                      {task.reporter
+                        ? `${task.reporter.name} (Reporter)`
+                        : "No reporter"}
+                    </span>
+                  </Button>
+                </TaskReporterField>
               )}
               {task && (
                 <TaskSprintPopover task={task}>
@@ -586,26 +604,24 @@ export default function TaskPropertiesSidebar({
                   </TaskAssigneeField>
                 )}
                 {task && (
-                  <div className="flex items-center h-7 px-1.5 gap-1.5 text-foreground bg-transparent border-none">
-                    {task.reporter ? (
-                      <Avatar className="h-[16px] w-[16px]">
-                        <AvatarImage
-                          src={task.reporter.image ?? ""}
-                          alt={task.reporter.name || ""}
-                        />
-                        <AvatarFallback className="text-[9px] font-medium border border-border/30 shrink-0 h-[16px] w-[16px]">
-                          {task.reporter.name?.charAt(0).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
-                    ) : (
-                      <div className="w-[16px] h-[16px] rounded-full bg-muted border border-border flex items-center justify-center shrink-0">
-                        <span className="text-[8px] font-medium">?</span>
-                      </div>
-                    )}
-                    <span className="text-xs font-semibold truncate max-w-[180px]">
-                      {task.reporter?.name || "Unassigned"} (Reporter)
-                    </span>
-                  </div>
+                  <TaskReporterField
+                    task={task}
+                    workspaceId={workspaceId}
+                    showReportToMe={false}
+                  >
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="justify-start h-7 px-1.5 gap-1.5"
+                    >
+                      <ReporterAvatar task={task} />
+                      <span className="text-xs font-semibold truncate max-w-[180px]">
+                        {task.reporter
+                          ? `${task.reporter.name} (Reporter)`
+                          : "No reporter"}
+                      </span>
+                    </Button>
+                  </TaskReporterField>
                 )}
                 {task && (
                   <TaskSprintPopover task={task}>
@@ -801,7 +817,11 @@ export default function TaskPropertiesSidebar({
                   </TaskPriorityPopover>
                 )}
                 {task && (
-                  <TaskAssigneeField task={task} workspaceId={workspaceId}>
+                  <TaskAssigneeField
+                    task={task}
+                    workspaceId={workspaceId}
+                    showAssignToMe={false}
+                  >
                     <Button
                       variant="ghost"
                       size="sm"
@@ -836,26 +856,20 @@ export default function TaskPropertiesSidebar({
                   </TaskAssigneeField>
                 )}
                 {task && (
-                  <div className="flex items-center h-7 px-1.5 gap-1.5 w-full text-foreground bg-transparent border-none">
-                    {task.reporter ? (
-                      <Avatar className="h-[16px] w-[16px]">
-                        <AvatarImage
-                          src={task.reporter.image ?? ""}
-                          alt={task.reporter.name || ""}
-                        />
-                        <AvatarFallback className="text-[9px] font-medium border border-border/30 shrink-0 h-[16px] w-[16px]">
-                          {task.reporter.name?.charAt(0).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
-                    ) : (
-                      <div className="w-[16px] h-[16px] rounded-full bg-muted border border-border flex items-center justify-center shrink-0">
-                        <span className="text-[8px] font-medium">?</span>
-                      </div>
-                    )}
-                    <span className="text-xs font-semibold truncate max-w-[180px]">
-                      {task.reporter?.name || "Unassigned"} (Reporter)
-                    </span>
-                  </div>
+                  <TaskReporterField task={task} workspaceId={workspaceId}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="justify-start h-7 px-1.5 gap-1.5 w-full"
+                    >
+                      <ReporterAvatar task={task} />
+                      <span className="text-xs font-semibold truncate max-w-[180px]">
+                        {task.reporter
+                          ? `${task.reporter.name} (Reporter)`
+                          : "No reporter"}
+                      </span>
+                    </Button>
+                  </TaskReporterField>
                 )}
                 {task && (
                   <TaskSprintPopover task={task}>

@@ -246,9 +246,13 @@ export async function runDynamicSlackSweeps() {
             matchesDay &&
             isTimeInWindow(setting.dailyDigestTime, hour, minute)
           ) {
-            if (!webhookUrl) {
+            if (
+              !webhookUrl ||
+              !webhookUrl.trim() ||
+              !webhookUrl.startsWith("http")
+            ) {
               console.log(
-                `[Scheduler] Skipping daily digest for project ${project.name} because webhookUrl is not configured.`,
+                `[Scheduler] Skipping daily digest for project ${project.name} because webhookUrl is not configured or invalid.`,
               );
               return;
             }
@@ -273,7 +277,7 @@ export async function runDynamicSlackSweeps() {
                 .orderBy(asc(columnTable.position));
 
               const columnSlugs = columns.map((col) => col.slug);
-              const columnOrderMap = new Map(
+              const _columnOrderMap = new Map(
                 columnSlugs.map((slug, idx) => [slug, idx]),
               );
 
@@ -286,6 +290,8 @@ export async function runDynamicSlackSweeps() {
                     status: taskTable.status,
                     priority: taskTable.priority,
                     updatedAt: taskTable.updatedAt,
+                    type: taskTable.type,
+                    dueDate: taskTable.dueDate,
                     assigneeName: userTable.name,
                   })
                   .from(taskTable)
@@ -294,15 +300,34 @@ export async function runDynamicSlackSweeps() {
                     and(
                       eq(taskTable.projectId, project.id),
                       eq(taskTable.isDeleted, false),
+                      eq(taskTable.sprintId, activeSprint.id),
                       inArray(taskTable.status, columnSlugs),
+                      inArray(taskTable.type, [
+                        "story",
+                        "task",
+                        "bug",
+                        "change_request",
+                        "uat_bug",
+                        "other",
+                      ]),
                     ),
                   );
 
+                const priorityWeight: Record<string, number> = {
+                  urgent: 4,
+                  high: 3,
+                  medium: 2,
+                  low: 1,
+                  "no-priority": 0,
+                };
+
                 tasks.sort((a, b) => {
-                  const orderA = columnOrderMap.get(a.status) ?? 999;
-                  const orderB = columnOrderMap.get(b.status) ?? 999;
-                  if (orderA !== orderB) {
-                    return orderA - orderB;
+                  const pA =
+                    priorityWeight[a.priority?.toLowerCase() ?? "low"] ?? 1;
+                  const pB =
+                    priorityWeight[b.priority?.toLowerCase() ?? "low"] ?? 1;
+                  if (pB !== pA) {
+                    return pB - pA;
                   }
                   return b.updatedAt.getTime() - a.updatedAt.getTime();
                 });
@@ -318,6 +343,8 @@ export async function runDynamicSlackSweeps() {
                   assigneeName: t.assigneeName || "Unassigned",
                   updatedAt: t.updatedAt.toISOString(),
                   task_url: `${clientUrl}/dashboard/workspace/ws/project/${project.id}/task/${t.id}`,
+                  type: t.type,
+                  dueDate: t.dueDate ? t.dueDate.toISOString() : null,
                 }));
 
                 const digestPayload = {
@@ -330,6 +357,7 @@ export async function runDynamicSlackSweeps() {
                   sprint_name: activeSprint.name,
                   webhook_url: webhookUrl,
                   tasks: taskList,
+                  daily_digest_time: setting.dailyDigestTime,
                 };
 
                 await sendToTaskBot("daily_digest", digestPayload);

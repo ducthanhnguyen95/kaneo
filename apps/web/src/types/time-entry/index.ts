@@ -5,6 +5,7 @@ export type TimeEntry = {
   description: string | null;
   userId: string | null;
   userName: string | null;
+  userImage: string | null;
   taskId: string;
   startTime: string;
   endTime: string | null;

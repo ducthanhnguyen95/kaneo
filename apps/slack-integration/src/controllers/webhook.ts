@@ -1,6 +1,7 @@
 import type { App } from "@slack/bolt";
 import type { Request, Response } from "express";
 import { pool } from "../config/db";
+import { env } from "../config/env";
 import {
   kaneoWebhookSchema,
   normalizeWebhookPayload,
@@ -34,7 +35,7 @@ function convertMarkdownLinksToSlack(text: string): string {
   // regex match [text](url) exclude images (starts with !)
   return text.replace(
     /(?<!!)\[([^\]]+)\]\((https?:\/\/[^\s]+)\)/g,
-    (match, linkText, url) => {
+    (_match, linkText, url) => {
       let cleanUrl = url.trim();
       // Handle balanced parentheses for markdown links containing parenthesis (e.g. Wikipedia or nested parameters)
       while (cleanUrl.endsWith(")")) {
@@ -238,6 +239,7 @@ export function handleKaneoWebhook(app: App) {
       const normalized = normalizeWebhookPayload(parseResult.data);
       const {
         event_type,
+        task_id,
         task_name,
         task_url,
         project_name,
@@ -257,6 +259,7 @@ export function handleKaneoWebhook(app: App) {
         tasks,
         due_date,
         changes,
+        daily_digest_time,
       } = normalized;
 
       const allowedEvents = [
@@ -328,24 +331,23 @@ export function handleKaneoWebhook(app: App) {
           });
         }
 
+        const now = new Date();
+        const formattedDate = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Asia/Ho_Chi_Minh",
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        }).format(now);
+        const headerTitle = `Tóm tắt hàng ngày ${formattedDate} ${sprint_name}`;
+
         const blocks: Record<string, unknown>[] = [
           {
             type: "header",
             text: {
               type: "plain_text",
-              text: `📋 Daily Digest - Sprint: ${sprint_name}`,
+              text: headerTitle,
               emoji: true,
             },
-          },
-          {
-            type: "section",
-            text: {
-              type: "mrkdwn",
-              text: `Dưới đây là danh sách các task đang hoạt động trong dự án *${project_name}* (${project_slug}).`,
-            },
-          },
-          {
-            type: "divider",
           },
         ];
 
@@ -358,44 +360,257 @@ export function handleKaneoWebhook(app: App) {
             },
           });
         } else {
-          const statusEmojiMap: Record<string, string> = {
-            "to-do": "🔵",
-            "in-progress": "🟡",
-            done: "🟢",
-            backlog: "⚪",
+          // 1. Calculate Stats (only for 4 components: Total Active Tasks, To Do, In Progress, Done)
+          const totalActiveTasks = tasks.length;
+          const statusCounts = {
+            "to-do": 0,
+            "in-progress": 0,
+            done: 0,
           };
-          const statusMap: Record<string, string> = {
-            "to-do": "To Do",
-            "in-progress": "In Progress",
-            done: "Done",
-            backlog: "Backlog",
-          };
-
           for (const t of tasks) {
-            const statusEmoji = statusEmojiMap[t.status.toLowerCase()] || "🔵";
-            const displayStatus = statusMap[t.status.toLowerCase()] || t.status;
-            const priorityEmojiMap: Record<string, string> = {
-              "no-priority": "⚪",
-              low: "🟢",
-              medium: "🟡",
-              high: "🟠",
-              urgent: "🔴",
-            };
-            const priorityEmoji =
-              priorityEmojiMap[t.priority.toLowerCase()] || "⚪";
-
-            blocks.push({
-              type: "section",
-              text: {
-                type: "mrkdwn",
-                text: `${statusEmoji} *<${t.task_url}|[${project_slug}-${t.number}]> ${t.title}*\n• Status: \`${displayStatus}\`  • Priority: ${priorityEmoji} \`${t.priority}\`  • Assignee: *${t.assigneeName}*`,
-              },
-            });
+            const st = t.status.toLowerCase();
+            if (st === "to-do" || st === "todo") {
+              statusCounts["to-do"]++;
+            } else if (
+              st === "in-progress" ||
+              st === "inprogress" ||
+              st === "in_progress"
+            ) {
+              statusCounts["in-progress"]++;
+            } else if (st === "done") {
+              statusCounts.done++;
+            }
           }
+
+          const statsItems: string[] = [
+            `📋 *Total Active Tasks*: *${totalActiveTasks}*`,
+            `🔵 *To Do*: *${statusCounts["to-do"]}*`,
+            `🟡 *In Progress*: *${statusCounts["in-progress"]}*`,
+            `✅ *Done*: *${statusCounts.done}*`,
+          ];
+
+          blocks.push({
+            type: "section",
+            text: {
+              type: "mrkdwn",
+              text: statsItems.join("    |    "),
+            },
+          });
+
+          // 2. Sort Tasks by Priority Descending
+          const priorityWeight: Record<string, number> = {
+            urgent: 4,
+            high: 3,
+            medium: 2,
+            low: 1,
+            "no-priority": 0,
+          };
+
+          const sortedTasks = [...tasks].sort((a, b) => {
+            const pA = priorityWeight[a.priority?.toLowerCase() ?? "low"] ?? 1;
+            const pB = priorityWeight[b.priority?.toLowerCase() ?? "low"] ?? 1;
+            if (pB !== pA) {
+              return pB - pA;
+            }
+            const timeA = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+            const timeB = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+            return timeB - timeA;
+          });
+
+          // 3. Display Tasks list (flat list like sprint view)
+          const _priorityTextMap: Record<string, string> = {
+            "no-priority": "No Priority",
+            low: "Low",
+            medium: "Medium",
+            high: "High",
+            urgent: "Urgent",
+          };
+
+          const priorityEmojiMap: Record<string, string> = {
+            "no-priority": ":kaneo_priority_none:",
+            low: ":kaneo_priority_low:",
+            medium: ":kaneo_priority_medium:",
+            high: ":kaneo_priority_high:",
+            urgent: ":kaneo_priority_urgent:",
+          };
+
+          const typeEmojiMap: Record<string, string> = {
+            story: ":kaneo_story:",
+            task: ":kaneo_task:",
+            bug: ":kaneo_bug:",
+            "change request": ":kaneo_change_request:",
+            change_request: ":kaneo_change_request:",
+            "uat bug": ":kaneo_uat_bug:",
+            uat_bug: ":kaneo_uat_bug:",
+            other: ":kaneo_other:",
+          };
+
+          const displayStatusName = (st: string): string => {
+            const statusMap: Record<string, string> = {
+              "to-do": "To Do",
+              "in-progress": "In Progress",
+              "in-review": "In Review",
+              done: "Done",
+              backlog: "Backlog",
+            };
+            const key = st.toLowerCase();
+            if (statusMap[key]) return statusMap[key];
+
+            return st
+              .split(/[-_\s]+/)
+              .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+              .join(" ");
+          };
+
+          const formatDueDate = (dateStr?: string | null): string => {
+            if (!dateStr) return "";
+            const date = new Date(dateStr);
+            if (Number.isNaN(date.getTime())) return "";
+            const months = [
+              "Jan",
+              "Feb",
+              "Mar",
+              "Apr",
+              "May",
+              "Jun",
+              "Jul",
+              "Aug",
+              "Sep",
+              "Oct",
+              "Nov",
+              "Dec",
+            ];
+            return `${months[date.getUTCMonth()]} ${date.getUTCDate()}`;
+          };
+
+          blocks.push({
+            type: "divider",
+          });
+
+          const tasksToDisplay = sortedTasks.slice(0, 15);
+          for (const t of tasksToDisplay) {
+            const pVal = t.priority?.toLowerCase() ?? "no-priority";
+            const pEmoji = priorityEmojiMap[pVal] || ":kaneo_priority_none:";
+
+            const tVal = (t.type || "task").toLowerCase();
+            const tEmoji = typeEmojiMap[tVal] || "⚙️";
+
+            const statusName = displayStatusName(t.status).toUpperCase();
+
+            const tTyped = t as {
+              id: string;
+              title: string;
+              number: number | string | null;
+              status: string;
+              priority: string;
+              assigneeName: string;
+              updatedAt: string;
+              task_url: string;
+              type?: string | null;
+              dueDate?: string | null;
+            };
+
+            const displayTitle =
+              tTyped.title.length > 20
+                ? `${tTyped.title.slice(0, 20)}...`
+                : tTyped.title;
+
+            const metadataParts = [`\`${statusName}\``];
+            if (tTyped.dueDate) {
+              metadataParts.push(formatDueDate(tTyped.dueDate));
+            }
+            metadataParts.push(tTyped.assigneeName);
+            const rightColumnText = metadataParts.join("  •  ");
+
+            blocks.push(
+              {
+                type: "section",
+                fields: [
+                  {
+                    type: "mrkdwn",
+                    text: `${pEmoji} ${tEmoji}  *<${tTyped.task_url}|${project_slug}-${tTyped.number}>* ${displayTitle}`,
+                  },
+                  {
+                    type: "mrkdwn",
+                    text: rightColumnText,
+                  },
+                ],
+              },
+              {
+                type: "divider",
+              },
+            );
+          }
+
+          if (sortedTasks.length > 15) {
+            blocks.push(
+              {
+                type: "section",
+                text: {
+                  type: "mrkdwn",
+                  text: `*... và còn ${sortedTasks.length - 15} task khác.*`,
+                },
+              },
+              {
+                type: "divider",
+              },
+            );
+          }
+
+          // 4. View in Kaneo Dashboard Button
+          const clientUrl = env.KANEO_CLIENT_URL || "http://localhost:5173";
+          const projectUrl = `${clientUrl}/dashboard/workspace/ws/project/${task_id}`;
+
+          blocks.push({
+            type: "actions",
+            elements: [
+              {
+                type: "button",
+                text: {
+                  type: "plain_text",
+                  text: "↗ View in Kaneo Dashboard",
+                  emoji: true,
+                },
+                style: "primary",
+                url: projectUrl,
+              },
+            ],
+          });
+
+          // 5. Context Footer
+          blocks.push({
+            type: "divider",
+          });
+
+          const rawTime = daily_digest_time || "09:00";
+          let formattedTime = rawTime;
+          try {
+            const [hourStr, minuteStr] = rawTime.split(":");
+            const hour = Number.parseInt(hourStr, 10);
+            const minute = Number.parseInt(minuteStr, 10);
+            if (!Number.isNaN(hour) && !Number.isNaN(minute)) {
+              const ampm = hour >= 12 ? "PM" : "AM";
+              const displayHour = hour % 12 || 12;
+              const displayMinute = minute < 10 ? `0${minute}` : minute;
+              formattedTime = `${displayHour}:${displayMinute} ${ampm}`;
+            }
+          } catch {
+            formattedTime = "9:00 AM";
+          }
+
+          blocks.push({
+            type: "context",
+            elements: [
+              {
+                type: "mrkdwn",
+                text: `As of today at ${formattedTime}  •  Automated by Kaneo`,
+              },
+            ],
+          });
         }
 
         const success = await sendSlackWebhook(webhook_url, {
-          text: `📋 Daily Digest - Sprint: ${sprint_name}`,
+          text: headerTitle,
           blocks,
         });
 

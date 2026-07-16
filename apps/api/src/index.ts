@@ -18,6 +18,7 @@ import * as v from "valibot";
 import activity from "./activity";
 import auditLog from "./audit-log";
 import { auth } from "./auth";
+import avatar, { publicAvatar } from "./avatar";
 import column from "./column";
 import comment from "./comment";
 import config from "./config";
@@ -97,6 +98,7 @@ type AppVariables = {
     session: Session | null;
     userId: string;
     apiKey?: ApiKey;
+    isSystemBot?: boolean;
   };
 };
 
@@ -107,6 +109,7 @@ type ApiVariables = {
     userId: string;
     userEmail: string;
     apiKey?: ApiKey;
+    isSystemBot?: boolean;
   };
 };
 
@@ -284,6 +287,11 @@ export function createApp() {
       }
     },
   );
+
+  // Avatar images are intentionally public: user image URLs are also returned
+  // by public project/task endpoints. This route must stay before the global
+  // authenticated API middleware below.
+  const publicAvatarApi = api.route("/", publicAvatar);
 
   const configApi = api.route("/config", config);
 
@@ -475,6 +483,7 @@ export function createApp() {
 
   const oauthApi = api.route("/oauth", oauth);
 
+  const avatarApi = api.route("/avatar", avatar);
   const integrationApi = api.route("/integration", integration);
   const projectApi = api.route("/project", project);
   const taskApi = api.route("/task", task);
@@ -586,6 +595,7 @@ export function createApp() {
     injectWebSocket,
     activityApi,
     auditLogApi,
+    avatarApi,
     columnApi,
     commentApi,
     configApi,
@@ -602,6 +612,7 @@ export function createApp() {
     notificationApi,
     notificationPreferencesApi,
     projectApi,
+    publicAvatarApi,
     publicProjectApi,
     searchApi,
     slackIntegrationApi,
@@ -734,6 +745,7 @@ const {
   injectWebSocket,
   activityApi,
   auditLogApi,
+  avatarApi,
   columnApi,
   commentApi,
   configApi,
@@ -750,6 +762,7 @@ const {
   notificationApi,
   notificationPreferencesApi,
   projectApi,
+  publicAvatarApi,
   publicProjectApi,
   searchApi,
   slackIntegrationApi,
@@ -775,6 +788,7 @@ if (isMainModule) {
 
 export type AppType =
   | typeof configApi
+  | typeof avatarApi
   | typeof projectApi
   | typeof taskApi
   | typeof columnApi
@@ -801,6 +815,7 @@ export type AppType =
   | typeof workflowRuleApi
   | typeof invitationApi
   | typeof workspaceApi
+  | typeof publicAvatarApi
   | typeof publicProjectApi
   | typeof invitationPublicApi
   | typeof oauthApi

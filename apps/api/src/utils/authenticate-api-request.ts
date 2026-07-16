@@ -40,6 +40,16 @@ export async function authenticateApiRequest(c: Context): Promise<void> {
   }
 
   if (token) {
+    const systemApiKey = process.env.KANEO_API_KEY;
+    if (systemApiKey && token === systemApiKey) {
+      c.set("userId", "system-bot");
+      c.set("userEmail", "bot@usekaneo.com");
+      c.set("user", null);
+      c.set("session", null);
+      c.set("isSystemBot", true);
+      return;
+    }
+
     const apiKeyResult = await verifyApiKey(token);
     if (apiKeyResult?.valid && apiKeyResult.key) {
       const key = apiKeyResult.key;

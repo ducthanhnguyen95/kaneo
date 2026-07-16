@@ -2,14 +2,16 @@ import { useMutation } from "@tanstack/react-query";
 import { authClient } from "@/lib/auth-client";
 
 type UpdateUserProfileRequest = {
+  image?: string | null;
   name?: string;
   locale?: string;
 };
 
 function useUpdateUserProfile() {
   return useMutation({
-    mutationFn: async ({ name, locale }: UpdateUserProfileRequest) => {
+    mutationFn: async ({ image, name, locale }: UpdateUserProfileRequest) => {
       const { data, error } = await authClient.updateUser({
+        image,
         name,
         locale,
       });

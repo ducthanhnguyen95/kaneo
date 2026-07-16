@@ -97,7 +97,7 @@ function RouteComponent() {
   const { data: users } = useGetActiveWorkspaceUsers(workspaceId);
   const { data: workspaceLabels = [] } = useGetLabelsByWorkspace(workspaceId);
   const { data: sprints = [] } = useGetSprints(projectId);
-  const activeSprint = useMemo(
+  const _activeSprint = useMemo(
     () => sprints.find((s) => s.status === "active"),
     [sprints],
   );
@@ -177,31 +177,15 @@ function RouteComponent() {
   const sortedProject = useMemo(() => {
     if (!filteredProject) return undefined;
 
-    const selectedSprints = filters.sprint && filters.sprint.length > 0;
-    const projectWithSprintTasks = {
+    if (sort.field === "position") return filteredProject;
+    return {
       ...filteredProject,
       columns: filteredProject.columns.map((column) => ({
-        ...column,
-        tasks: column.tasks.filter((task) => {
-          if (selectedSprints) {
-            return true;
-          }
-          // No active sprint → show tasks that aren't assigned to any sprint,
-          // otherwise the board renders empty even though tasks exist.
-          return task.sprintId === (activeSprint?.id ?? null);
-        }),
-      })),
-    };
-
-    if (sort.field === "position") return projectWithSprintTasks;
-    return {
-      ...projectWithSprintTasks,
-      columns: projectWithSprintTasks.columns.map((column) => ({
         ...column,
         tasks: sortTasks(column.tasks, sort),
       })),
     };
-  }, [filteredProject, sort, activeSprint, filters.sprint]);
+  }, [filteredProject, sort]);
 
   const boardHeaderSearch = isBoardSearchMounted ? (
     <div

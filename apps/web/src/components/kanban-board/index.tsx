@@ -49,6 +49,8 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
     string,
     { status: string; position: number | null }
   > | null>(null);
+  // Full board state at drag start, restored when the drag is cancelled.
+  const dragSnapshotRef = useRef<ProjectWithTasks | null>(null);
   const { mutate: syncTaskPositions } = useSyncTaskPositions();
   const navigate = useNavigate();
 
@@ -98,11 +100,11 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
 
   const sensors = useSensors(
     useSensor(MouseSensor, {
-      activationConstraint: { distance: disableDragDrop ? 999999 : 8 },
+      activationConstraint: { distance: 8 },
     }),
     useSensor(TouchSensor, {
       activationConstraint: {
-        delay: disableDragDrop ? 999999 : 250,
+        delay: 250,
         tolerance: 10,
       },
     }),
@@ -131,13 +133,22 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
 
   const handleDragStart = (event: DragStartEvent) => {
     setActiveId(event.active.id);
-    // Snapshot pre-drag state so drag-end can diff what actually changed,
-    // even after drag-over has already re-parented the task between columns.
+    // Snapshot pre-drag state: drag-end diffs against it to find what changed,
+    // and a cancelled drag restores it (drag-over mutates the board live).
+    dragSnapshotRef.current = latestProject() ?? null;
     dragOriginRef.current = new Map(
-      (latestProject()?.columns ?? [])
+      (dragSnapshotRef.current?.columns ?? [])
         .flatMap((col) => col.tasks)
         .map((t) => [t.id, { status: t.status, position: t.position }]),
     );
+  };
+
+  const restoreDragSnapshot = () => {
+    if (dragSnapshotRef.current) {
+      setProject(dragSnapshotRef.current);
+    }
+    dragSnapshotRef.current = null;
+    dragOriginRef.current = null;
   };
 
   // Re-parent the dragged task while hovering another column so dnd-kit's
@@ -201,13 +212,18 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
     setOverColumnId(null);
 
     const currentProject = latestProject();
-    if (!over || !currentProject?.columns) return;
+    if (!over || !currentProject?.columns) {
+      // Dropped outside any droppable — undo what drag-over moved around.
+      restoreDragSnapshot();
+      return;
+    }
 
     const activeId = active.id.toString();
     const overId = over.id.toString();
 
     const origin = dragOriginRef.current;
     dragOriginRef.current = null;
+    dragSnapshotRef.current = null;
     const originStatus = origin?.get(activeId)?.status;
 
     const updatedProject = produce(currentProject, (draft) => {
@@ -220,6 +236,8 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
       );
 
       if (!sourceColumn || !destinationColumn) return;
+
+      if (sourceColumn.id === destinationColumn.id && disableDragDrop) return;
 
       if (sourceColumn.id !== destinationColumn.id) {
         // Drop landed before drag-over re-parented the task (fast drop):
@@ -240,10 +258,13 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
           0,
           task,
         );
-      } else if (originStatus === sourceColumn.id) {
-        // Drag that started and ended in the same column: apply the reorder.
-        // (Cross-column moves were already placed by drag-over — re-splicing
-        // them here would kick the card to another index.)
+      } else if (overId !== sourceColumn.id && overId !== activeId) {
+        // Dropped on a task in the current column: reorder to the final
+        // hovered slot with arrayMove semantics — the same formula the
+        // sortable preview uses, so drop always matches the preview. This
+        // also covers cards that entered from another column and kept
+        // moving after drag-over placed them. Dropping on the column body
+        // or on the card itself keeps the previewed position as-is.
         const sourceTaskIndex = sourceColumn.tasks.findIndex(
           (task) => task.id === activeId,
         );
@@ -256,7 +277,7 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
           (t) => t.id === overId,
         );
         if (destinationIndex === -1) {
-          destinationIndex = destinationColumn.tasks.length;
+          destinationIndex = sourceTaskIndex;
         } else if (sourceTaskIndex <= destinationIndex) {
           destinationIndex += 1;
         }
@@ -364,7 +385,7 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
       onDragCancel={() => {
         setActiveId(null);
         setOverColumnId(null);
-        dragOriginRef.current = null;
+        restoreDragSnapshot();
       }}
     >
       <div className="flex h-full w-full flex-col bg-linear-to-b from-muted/20 to-background">

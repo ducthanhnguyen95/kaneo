@@ -87,6 +87,7 @@
 		"react-dom": "^19.2.4",
 		"react-hook-form": "^7.71.2",
 		"react-i18next": "^15.7.3",
+		"react-image-crop": "^11.0.7",
 		"react-markdown": "^10.1.0",
 		"react-use-websocket": "^4.11.1",
 		"shiki": "^4.0.2",

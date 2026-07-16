@@ -1,5 +1,6 @@
 import { addWeeks, endOfWeek, isWithinInterval, startOfWeek } from "date-fns";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useGetSprints } from "@/hooks/queries/sprint/use-get-sprints";
 import { useUserPreferencesStore } from "@/store/user-preferences";
 import type { ProjectWithTasks } from "@/types/project";
 import type Task from "@/types/task";
@@ -23,15 +24,20 @@ const FILTER_KEYS: Array<keyof BoardFilters> = [
   "sprint",
 ];
 
-function normalizeFilters(raw: unknown): BoardFilters {
+function normalizeFilters(raw: unknown, defaultSprintId: string): BoardFilters {
+  const normalized = {
+    ...DEFAULT_FILTERS,
+    sprint: [defaultSprintId],
+  };
+
   if (!raw || typeof raw !== "object") {
-    return DEFAULT_FILTERS;
+    return normalized;
   }
 
   const candidate = raw as Partial<Record<keyof BoardFilters, unknown>>;
-  const normalized = { ...DEFAULT_FILTERS };
 
   for (const key of FILTER_KEYS) {
+    if (key === "sprint") continue;
     const value = candidate[key];
     if (Array.isArray(value)) {
       const values = value.filter((v): v is string => typeof v === "string");
@@ -49,6 +55,14 @@ export function useTaskFiltersWithLabelsSupport(
 ) {
   const weekStartsOn = useUserPreferencesStore((state) => state.weekStartsOn);
   const storageKey = projectId ? `kaneo:board-filters:${projectId}` : null;
+
+  const { data: sprints = [] } = useGetSprints(projectId ?? "");
+  const activeSprint = useMemo(
+    () => sprints.find((s) => s.status === "active"),
+    [sprints],
+  );
+  const defaultSprintId = activeSprint?.id ?? "no-sprints";
+
   const [filters, setFilters] = useState<BoardFilters>(DEFAULT_FILTERS);
 
   useEffect(() => {
@@ -57,20 +71,27 @@ export function useTaskFiltersWithLabelsSupport(
     try {
       const stored = window.localStorage.getItem(storageKey);
       if (!stored) {
-        setFilters(DEFAULT_FILTERS);
+        setFilters({
+          ...DEFAULT_FILTERS,
+          sprint: [defaultSprintId],
+        });
         return;
       }
 
       const parsed = JSON.parse(stored) as unknown;
-      setFilters(normalizeFilters(parsed));
+      setFilters(normalizeFilters(parsed, defaultSprintId));
     } catch {
-      setFilters(DEFAULT_FILTERS);
+      setFilters({
+        ...DEFAULT_FILTERS,
+        sprint: [defaultSprintId],
+      });
     }
-  }, [storageKey]);
+  }, [storageKey, defaultSprintId]);
 
   useEffect(() => {
     if (!storageKey || typeof window === "undefined") return;
-    window.localStorage.setItem(storageKey, JSON.stringify(filters));
+    const { sprint, ...rest } = filters;
+    window.localStorage.setItem(storageKey, JSON.stringify(rest));
   }, [filters, storageKey]);
 
   const filterTasks = useCallback(
@@ -214,7 +235,10 @@ export function useTaskFiltersWithLabelsSupport(
   );
 
   const clearFilters = () => {
-    setFilters(DEFAULT_FILTERS);
+    setFilters({
+      ...DEFAULT_FILTERS,
+      sprint: [defaultSprintId],
+    });
   };
 
   const updateFilter = (

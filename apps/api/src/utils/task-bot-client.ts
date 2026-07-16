@@ -18,6 +18,9 @@ export async function sendToTaskBot(
     userId?: string | null;
     projectId?: string;
     taskUrl?: string;
+    webhook_url?: string;
+    tasks?: any[];
+    sprint_name?: string;
     [key: string]: unknown;
   },
 ) {
@@ -126,6 +129,10 @@ export async function sendToTaskBot(
       oldStatus: taskData.oldStatus || null,
       newStatus: taskData.newStatus || null,
       changes: taskData.changes || undefined,
+      webhook_url: taskData.webhook_url,
+      tasks: taskData.tasks,
+      sprint_name: taskData.sprint_name,
+      daily_digest_time: taskData.daily_digest_time || null,
     };
 
     console.log(

@@ -176,6 +176,7 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
            - Trước khi so sánh, thực hiện `trim()` loại bỏ khoảng trắng trước và sau ở cả hai giá trị `oldValue` và `newValue`. Nếu `oldValue.trim() === newValue.trim()` (hoặc sau khi trim chúng bằng nhau): Tự động xóa trường đó khỏi buffer (hoặc không lưu vào buffer).
          - **Bỏ hoàn toàn cơ chế tự động gửi bằng Timeout fallback.** Thông báo chỉ được gửi đi sang Slack bot khi Client thực sự gọi API `POST /api/task/:id/flush-notifications` (Khi đóng Sidebar/Modal).
          - Cung cấp hàm export `flushTaskUpdateBuffer(taskId: string): Promise<boolean>` để API endpoint `POST /api/task/:id/flush-notifications` gọi trực tiếp nhằm gửi thông báo Slack ngay lập tức.
+     - **Lưu ý quan trọng về Webhook URL**: webhookUrl (Incoming Webhook URL dùng để bắn tin nhắn vào Slack Channel chung) **chỉ được sử dụng duy nhất** cho Use Case 6.8 (Daily Digest). Đối với các thông báo khác (như edit task, comment, status change, new tasks, v.v.), thông báo sẽ **không** đi qua Incoming Webhook URL này mà được gửi trực tiếp qua DM (Direct Message) cho Assignee/Followers nhờ Slack Bot (Task Bot), và các hook sự kiện tương ứng của `slackPlugin` trên backend API sẽ bị vô hiệu hóa/loại bỏ để tránh gửi trùng lặp hoặc gửi không mong muốn vào channel chung.
 
 ---
 
@@ -190,7 +191,6 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
        1. Thực hiện `leftJoin` bảng `projectTable` với `slackReminderSettingTable` thông qua cột `project.slackReminderSettingId`.
        2. Nếu liên kết trả về null (trường hợp ngoại lệ), hệ thống sẽ sử dụng các giá trị mặc định của hệ thống (System Fallback hoặc bản ghi có `createdAt` nhỏ nhất).
        3. Lấy cấu hình các trường: `dueDateReminderTime`, `dueDateReminderDays`, `overdueWarningTime`, `overdueWarningDays`, `dailyDigestTime`, `dailyDigestDaysOfWeek` để áp dụng.
-     - **Lưu ý quan trọng về Webhook URL**: webhookUrl (dùng để bắn tin nhắn vào Slack Channel chung) chỉ bắt buộc đối với Use Case 6.8 (Daily Digest). Đối với Use Case 6.6 và 6.7, thông báo được gửi trực tiếp qua DM (Direct Message) cho Assignee/Followers nhờ Bot, do đó không được đặt guard kiểm tra webhookUrl chung ở đầu vòng lặp quét của project.
 
   2. **Nhắc nhở sắp đến hạn (Due Date Reminder)**:
      - **Tần suất & Thời gian chạy**: Quét ngầm hằng ngày dựa trên cấu hình `dueDateReminderTime` liên kết với từng dự án (Ví dụ mặc định: `00:05 AM`).
@@ -219,12 +219,27 @@ Tài liệu này đặc tả chi tiết danh sách nhiệm vụ (tasks) cần th
          - Giờ gửi thông báo: Vào lúc `06:00 AM` ngày 18/06/2026 (hoặc giờ được cấu hình cụ thể).
        - Với mỗi task, lấy danh sách email của cả Assignee và các Followers, gọi `sendToTaskBot` gửi event `task.overdue_warning`.
 
-  4. **Daily Digest**:
-     - Lấy danh sách dự án có active Slack integration (tìm trong `integrationTable` nơi `type = 'slack'`).
-     - Tải cấu hình lịch gửi Daily Digest bằng cách join bảng `slack_reminder_setting` qua trường `project.slackReminderSettingId` (mặc định: gửi lúc `09:00` từ Thứ 2 đến Thứ 6).
-     - Khi đến thời điểm quy định của từng dự án (ví dụ `09:00` ngày thứ Hai), tìm các ticket thuộc Sprint đang có trạng thái `Active`.
-     - Sắp xếp danh sách ticket tăng dần theo Status (To Do -> In Progress -> Done). Các ticket cùng Status thì xếp theo `updatedAt` mới nhất (BR-05).
-     - Đóng gói toàn bộ thông tin và gọi webhook sang Middleware cùng `webhook_url` để middleware format Block Kit và bắn vào Slack Channel của dự án.
+  4. **Daily Digest (Use Case 6.8: Gửi báo cáo tóm tắt hàng ngày (Daily Digest) vào Slack Channel)**:
+     - **Tác nhân**: Hệ thống (Chạy tự động lúc 09:00 AM các ngày trong tuần (Thứ 2 - Thứ 6) hoặc theo thời gian cấu hình tùy chỉnh).
+     - **Luồng sự kiện chính**:
+       1. Hệ thống thu thập toàn bộ các ticket thuộc Sprint đang ở trạng thái Active của từng dự án (lọc theo `taskTable.sprintId = activeSprint.id` và lấy tất cả các loại ticket ngoại trừ `epic` và `subtask`).
+       2. Thực hiện sắp xếp danh sách ticket theo độ ưu tiên giảm dần (từ cao xuống thấp: Urgent -> High -> Medium -> Low -> No Priority; các ticket cùng độ ưu tiên sắp xếp theo `updatedAt` mới nhất).
+       3. Tổng hợp toàn bộ danh sách thành một khối thông tin định dạng Slack Block Kit gửi trực tiếp vào Slack Channel chung của dự án thông qua `webhook_url` với cấu trúc UI/UX:
+          - **Header**: Icon 📅 và tiêu đề `Daily Digest - Sprint: [Sprint Name]`.
+          - **Stats Bar**: Hiển thị dạng thanh ngang chứa các block code inline side-by-side đại diện cho `Total Active Tasks` và số lượng task cho 3 status tương ứng (To Do, In Progress, Done) nhằm đảm bảo hiển thị trên một hàng ngang duy nhất. Chỉ hiển thị 4 thành phần này, loại bỏ toàn bộ các trạng thái khác.
+          - **Task List**: Hiển thị danh sách phẳng (flat list) toàn bộ ticket đã được lọc và sắp xếp theo độ ưu tiên giảm dần (không phân nhóm theo trạng thái).
+          - **Task Item**: Mỗi hàng task hiển thị dạng 2 cột song song (sử dụng thuộc tính `fields` của Section block trong Slack Block Kit để tự động căn chỉnh thẳng hàng dọc tuyệt đối):
+            - **Cột bên trái**: `<type_icon>  *<task_url|KEY>* <title>` (Nếu tiêu đề task vượt quá 20 ký tự, tự động cắt ngắn và thêm dấu `...` phía sau).
+            - **Cột bên phải**: `<STATUS>  •  <PRIORITY>  •  📅 <due_date> (nếu có)  •  <assignee_name>`.
+            Trong đó:
+            - Issue Type Icon: `:kaneo_story:` (Story), `:kaneo_task:` (Task), `:kaneo_bug:` (Bug), `:kaneo_change_request:` (Change Request), `:kaneo_uat_bug:` (UAT Bug), `:kaneo_other:` (Other).
+            - **Đồng bộ hóa Icon (Custom Slack Emojis)**: Để hiển thị icon giống 100% với giao diện Kaneo Web, cần tải lên các tệp SVG tương ứng trong thư mục [doc/slack-custom-emojis/](file:///Users/glenfiddich.be.victor/Documents/projects/kaneo/doc/slack-custom-emojis/) vào cài đặt Workspace Slack của bạn làm Custom Emojis với các tên (shortcodes) lần lượt là: `kaneo_story`, `kaneo_task`, `kaneo_bug`, `kaneo_change_request`, `kaneo_uat_bug`, và `kaneo_other`.
+            - Status: Tên trạng thái viết hoa (ví dụ: `IN PROGRESS`, `DONE`). Không có inline code block (không dùng backticks).
+            - Priority: Tên độ ưu tiên bằng chữ (ví dụ: `Urgent`, `High`, `Medium`, `Low`, `No Priority`).
+            - Due Date: Định dạng `📅 MMM DD` (ví dụ: `📅 Jul 12`). Không có inline code block (không dùng backticks).
+            - Assignee Name: Tên người được gán (ví dụ: `Victor`, `Unassigned`), không có icon avatar `👤` ở trước.
+          - **Dashboard Action**: Nút bấm màu xanh `↗ View in Kaneo Dashboard` dẫn trực tiếp tới dự án trên Kaneo.
+          - **Footer Context**: Hiển thị thời gian tự động gửi báo cáo dưới dạng: `As of today at [Time]  •  Automated by Kaneo`.
 
   5. **Đăng ký các jobs vào Scheduler**:
      - Lịch trình quét (cron daemon) sẽ chạy mỗi phút/mỗi giờ để kiểm tra xem có Project nào có giờ quét (`dueDateReminderTime`, `overdueWarningTime`, `dailyDigestTime`) khớp với thời gian hiện tại hay không, hoặc thiết lập lập lịch cron động cho từng cấu hình khi cập nhật cơ sở dữ liệu.

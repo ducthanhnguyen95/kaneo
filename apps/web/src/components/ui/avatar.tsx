@@ -4,6 +4,8 @@ import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar";
 
 import { cn } from "@/lib/cn";
 
+const DEFAULT_AVATAR_SRC = "/default-avatar.svg";
+
 function Avatar({ className, ...props }: AvatarPrimitive.Root.Props) {
   return (
     <AvatarPrimitive.Root
@@ -29,8 +31,29 @@ function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
 
 function AvatarFallback({
   className,
+  useDefaultImage = false,
+  children,
   ...props
-}: AvatarPrimitive.Fallback.Props) {
+}: AvatarPrimitive.Fallback.Props & { useDefaultImage?: boolean }) {
+  if (useDefaultImage) {
+    return (
+      <AvatarPrimitive.Fallback
+        className={cn(
+          "flex size-full items-center justify-center rounded-full bg-muted",
+          className,
+        )}
+        data-slot="avatar-fallback"
+        {...props}
+      >
+        <img
+          alt="Default avatar"
+          className="size-full object-cover"
+          src={DEFAULT_AVATAR_SRC}
+        />
+      </AvatarPrimitive.Fallback>
+    );
+  }
+
   return (
     <AvatarPrimitive.Fallback
       className={cn(
@@ -39,7 +62,9 @@ function AvatarFallback({
       )}
       data-slot="avatar-fallback"
       {...props}
-    />
+    >
+      {children}
+    </AvatarPrimitive.Fallback>
   );
 }
 
