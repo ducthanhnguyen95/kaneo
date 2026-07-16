@@ -314,7 +314,7 @@
 			"changePicture": "Промени слика",
 			"removePicture": "Отстрани слика",
 			"avatarEmptyFileError": "Изберете непразна сликовна датотека.",
-			"avatarFileSizeError": "Сликата мора да биде 2 MB или помала.",
+			"avatarFileSizeError": "Сликата мора да биде 5 MB или помала.",
 			"avatarFileTypeError": "Изберете JPG, PNG, WebP или AVIF слика.",
 			"avatarUploadSuccess": "Профилната слика е успешно ажурирана",
 			"avatarUploadError": "Неуспешно ажурирање на профилната слика",
