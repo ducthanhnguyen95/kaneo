@@ -91,11 +91,11 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
 
   const sensors = useSensors(
     useSensor(MouseSensor, {
-      activationConstraint: { distance: disableDragDrop ? 999999 : 8 },
+      activationConstraint: { distance: 8 },
     }),
     useSensor(TouchSensor, {
       activationConstraint: {
-        delay: disableDragDrop ? 999999 : 250,
+        delay: 250,
         tolerance: 10,
       },
     }),
@@ -137,6 +137,8 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
       );
 
       if (!sourceColumn || !destinationColumn) return;
+
+      if (sourceColumn.id === destinationColumn.id && disableDragDrop) return;
 
       const sourceTaskIndex = sourceColumn.tasks.findIndex(
         (task) => task.id === activeId,

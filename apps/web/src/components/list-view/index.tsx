@@ -120,11 +120,11 @@ function ListView({ project, disableDragDrop = false }: ListViewProps) {
 
   const sensors = useSensors(
     useSensor(MouseSensor, {
-      activationConstraint: { distance: disableDragDrop ? 999999 : 8 },
+      activationConstraint: { distance: 8 },
     }),
     useSensor(TouchSensor, {
       activationConstraint: {
-        delay: disableDragDrop ? 999999 : 200,
+        delay: 200,
         tolerance: 8,
       },
     }),
@@ -179,6 +179,8 @@ function ListView({ project, disableDragDrop = false }: ListViewProps) {
       );
 
       if (!sourceColumn || !destinationColumn) return;
+
+      if (sourceColumn.id === destinationColumn.id && disableDragDrop) return;
 
       const sourceTaskIndex = sourceColumn.tasks.findIndex(
         (task) => task.id === activeTaskId,
