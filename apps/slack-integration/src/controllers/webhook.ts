@@ -1,6 +1,7 @@
 import type { App } from "@slack/bolt";
 import type { Request, Response } from "express";
 import { pool } from "../config/db";
+import { env } from "../config/env";
 import {
   kaneoWebhookSchema,
   normalizeWebhookPayload,
@@ -486,7 +487,8 @@ export function handleKaneoWebhook(app: App) {
             type: "divider",
           });
 
-          for (const t of sortedTasks) {
+          const tasksToDisplay = sortedTasks.slice(0, 15);
+          for (const t of tasksToDisplay) {
             const pVal = t.priority?.toLowerCase() ?? "no-priority";
             const pEmoji = priorityEmojiMap[pVal] || ":kaneo_priority_none:";
 
@@ -540,9 +542,23 @@ export function handleKaneoWebhook(app: App) {
             );
           }
 
+          if (sortedTasks.length > 15) {
+            blocks.push(
+              {
+                type: "section",
+                text: {
+                  type: "mrkdwn",
+                  text: `*... và còn ${sortedTasks.length - 15} task khác.*`,
+                },
+              },
+              {
+                type: "divider",
+              },
+            );
+          }
+
           // 4. View in Kaneo Dashboard Button
-          const clientUrl =
-            process.env.KANEO_CLIENT_URL || "http://localhost:5173";
+          const clientUrl = env.KANEO_CLIENT_URL || "http://localhost:5173";
           const projectUrl = `${clientUrl}/dashboard/workspace/ws/project/${task_id}`;
 
           blocks.push({

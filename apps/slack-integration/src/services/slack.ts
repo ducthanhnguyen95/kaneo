@@ -401,6 +401,15 @@ export async function sendSlackWebhook(
         );
         return true;
       }
+
+      const errorText = await response.text();
+      log.error(
+        `[Slack Service] Slack webhook failed with status ${response.status}: ${errorText}`,
+      );
+
+      if (response.status >= 400 && response.status < 500) {
+        return false;
+      }
     } catch (error) {
       log.warn(`[Slack Service] Webhook attempt ${attempt} failed:`, error);
       if (attempt < maxRetries) {
