@@ -177,7 +177,6 @@ function RouteComponent() {
   const sortedProject = useMemo(() => {
     if (!filteredProject) return undefined;
 
-    const activeSprintId = activeSprint?.id;
     const selectedSprints = filters.sprint && filters.sprint.length > 0;
     const projectWithSprintTasks = {
       ...filteredProject,
@@ -187,7 +186,9 @@ function RouteComponent() {
           if (selectedSprints) {
             return true;
           }
-          return task.sprintId === activeSprintId;
+          // No active sprint → show tasks that aren't assigned to any sprint,
+          // otherwise the board renders empty even though tasks exist.
+          return task.sprintId === (activeSprint?.id ?? null);
         }),
       })),
     };

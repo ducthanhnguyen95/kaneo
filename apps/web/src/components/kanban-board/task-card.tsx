@@ -109,8 +109,9 @@ function TaskCard({ task }: TaskCardProps) {
 
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
-    transition:
-      transition || "transform 250ms cubic-bezier(0.25, 0.46, 0.45, 0.94)",
+    // Only use dnd-kit's managed transition. A fallback here makes a card
+    // animate in from (0,0) when it remounts after moving between columns.
+    transition,
     opacity: isDragging ? 0.6 : 1,
     touchAction: isDragging ? "none" : "auto",
     zIndex: isDragging ? 999 : "auto",
