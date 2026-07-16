@@ -9,8 +9,8 @@ import { requestLogger } from "./middlewares/request-logger";
 export const expressApp = express();
 
 expressApp.use(helmet());
-expressApp.use(express.json({ limit: "10kb" }));
-expressApp.use(express.urlencoded({ extended: true, limit: "10kb" }));
+expressApp.use(express.json({ limit: "50mb" }));
+expressApp.use(express.urlencoded({ extended: true, limit: "50mb" }));
 expressApp.use(requestLogger);
 
 export const app = new App({
