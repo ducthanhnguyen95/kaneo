@@ -12,8 +12,10 @@ export function useReorderColumns() {
       projectId: string;
       columns: Array<{ id: string; position: number }>;
     }) => reorderColumns(projectId, columns),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ refetchType: "all" });
+    onSuccess: async (_data, variables) => {
+      await queryClient.invalidateQueries({
+        queryKey: ["columns", variables.projectId],
+      });
     },
   });
 }
