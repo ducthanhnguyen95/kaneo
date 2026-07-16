@@ -34,6 +34,7 @@ import {
   validateAvatarFile,
 } from "@/fetchers/avatar/avatar";
 import useUpdateUserProfile from "@/hooks/mutations/use-update-user-profile";
+import { getAvatarFallback } from "@/lib/avatar";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
 
@@ -81,99 +82,44 @@ function normalizeProfileValues(
   };
 }
 
-function AvatarWithOverlay({
+function AvatarDisplay({
   src,
   alt,
-  onClick,
+  name,
+  email,
   disabled,
   isDragging,
 }: {
   src?: string;
   alt?: string;
-  onClick?: () => void;
+  name?: string;
+  email?: string;
   disabled?: boolean;
   isDragging?: boolean;
 }) {
-  const [isHovered, setIsHovered] = useState(false);
-  const [imageError, setImageError] = useState(false);
-
-  const hasValidImage = src && !imageError;
-  const isClickable = Boolean(onClick) && !disabled;
+  const initials = getAvatarFallback(name, email);
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: UI styling handles mouse events
     <div
       className={cn(
-        "relative inline-block shrink-0",
-        isClickable && "cursor-pointer",
+        "relative inline-block shrink-0 rounded-full",
+        isDragging &&
+          "ring-4 ring-primary/30 ring-offset-4 ring-offset-background scale-105",
       )}
-      onMouseEnter={() => isClickable && setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
     >
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: UI handles click event */}
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: UI handles click event */}
-      <div
-        className={cn(
-          "relative rounded-full transition-all duration-200",
-          isDragging &&
-            "ring-4 ring-primary/30 ring-offset-4 ring-offset-background scale-105",
-        )}
-        onClick={isClickable ? onClick : undefined}
-      >
-        <Avatar className="size-14">
-          {hasValidImage ? (
-            <AvatarImage
-              src={src}
-              alt={alt || ""}
-              onError={() => setImageError(true)}
-            />
-          ) : (
-            <AvatarFallback
-              className="border border-border/30 text-sm font-medium"
-              useDefaultImage
-            />
-          )}
-        </Avatar>
+      <Avatar className="size-14">
+        <AvatarImage src={src} alt={alt || ""} />
+        <AvatarFallback className="text-sm font-medium border border-border/30">
+          {initials}
+        </AvatarFallback>
+      </Avatar>
 
-        {/* Hover overlay */}
-        {isClickable && !disabled && (
-          <div
-            className={cn(
-              "absolute inset-0 flex items-center justify-center rounded-full bg-black/40 backdrop-blur-[2px] transition-all duration-200 ease-out",
-              isHovered
-                ? "opacity-100 scale-100"
-                : "opacity-0 scale-95 pointer-events-none",
-            )}
-          >
-            <svg
-              className="size-6 text-white"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <title>Camera</title>
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"
-              />
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z"
-              />
-            </svg>
-          </div>
-        )}
-
-        {/* Loading ring */}
-        {disabled && (
-          <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/20">
-            <div className="size-7 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-          </div>
-        )}
-      </div>
+      {/* Loading ring */}
+      {disabled && (
+        <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/20">
+          <div className="size-7 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+        </div>
+      )}
 
       {/* Drag-drop indicator */}
       {isDragging && (
@@ -563,7 +509,7 @@ function RouteComponent() {
                   onChange={handleAvatarFileChange}
                 />
 
-                {/* Avatar with overlay and drag-drop */}
+                {/* Avatar with drag-drop */}
                 {/* biome-ignore lint/a11y/noStaticElementInteractions: drag-drop handlers are standard on div */}
                 <div
                   onDragEnter={handleDragEnter}
@@ -571,16 +517,27 @@ function RouteComponent() {
                   onDragOver={handleDragOver}
                   onDrop={handleDrop}
                 >
-                  <AvatarWithOverlay
+                  <AvatarDisplay
                     src={image || undefined}
                     alt={user?.name || ""}
-                    onClick={() => avatarInputRef.current?.click()}
+                    name={user?.name}
+                    email={user?.email}
                     disabled={isAvatarUpdating}
                     isDragging={isDraggingOver}
                   />
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isAvatarUpdating}
+                    onClick={() => avatarInputRef.current?.click()}
+                  >
+                    {t("settings:informationPage.changePicture")}
+                  </Button>
+
                   {hasAvatar && (
                     <Button
                       type="button"
