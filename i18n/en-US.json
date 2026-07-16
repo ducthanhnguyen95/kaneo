@@ -317,7 +317,7 @@
 			"changePicture": "Change picture",
 			"removePicture": "Remove picture",
 			"avatarEmptyFileError": "Choose a non-empty image file.",
-			"avatarFileSizeError": "Image must be 5 MB or smaller.",
+			"avatarFileSizeError": "File size exceeds 5MB. Please select a smaller file.",
 			"avatarFileTypeError": "Choose a JPG, PNG, WebP, or AVIF image.",
 			"avatarUploadSuccess": "Profile picture updated successfully",
 			"avatarUploadError": "Failed to update profile picture",
