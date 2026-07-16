@@ -569,8 +569,8 @@ export default function EpicsView({
   }
 
   return (
-    <div className="flex flex-col h-full overflow-auto p-4">
-      <div className="flex items-center justify-between mb-4">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden p-4">
+      <div className="mb-4 flex shrink-0 items-center justify-between">
         <h2 className="text-sm font-semibold text-foreground">
           {t("tasks:epics.title")}
         </h2>
@@ -585,7 +585,7 @@ export default function EpicsView({
         </Button>
       </div>
 
-      <div className="rounded-lg border border-border bg-background overflow-hidden">
+      <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-background overscroll-contain">
         <table className="w-full table-fixed border-collapse">
           <colgroup>
             <col className="w-8" />
@@ -598,7 +598,7 @@ export default function EpicsView({
             <col className="w-32" />
             <col className="w-20" />
           </colgroup>
-          <thead>
+          <thead className="sticky top-0 z-10 bg-background">
             <tr className="border-b border-border bg-muted/30">
               <th className="px-3 py-2 text-left" aria-label="Select" />
               <th className="px-1 py-2 text-left text-xs font-medium text-muted-foreground">
