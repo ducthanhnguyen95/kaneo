@@ -312,7 +312,7 @@
 			"changePicture": "Foto wijzigen",
 			"removePicture": "Foto verwijderen",
 			"avatarEmptyFileError": "Kies een niet-leeg afbeeldingsbestand.",
-			"avatarFileSizeError": "De afbeelding moet 2 MB of kleiner zijn.",
+			"avatarFileSizeError": "De afbeelding moet 5 MB of kleiner zijn.",
 			"avatarFileTypeError": "Kies een JPG-, PNG-, WebP- of AVIF-afbeelding.",
 			"avatarUploadSuccess": "Profielfoto is bijgewerkt",
 			"avatarUploadError": "Profielfoto kon niet worden bijgewerkt",

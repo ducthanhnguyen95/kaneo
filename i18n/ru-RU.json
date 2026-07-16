@@ -314,7 +314,7 @@
 			"changePicture": "Изменить фото",
 			"removePicture": "Удалить фото",
 			"avatarEmptyFileError": "Выберите непустой файл изображения.",
-			"avatarFileSizeError": "Размер изображения не должен превышать 2 МБ.",
+			"avatarFileSizeError": "Размер изображения не должен превышать 5 МБ.",
 			"avatarFileTypeError": "Выберите изображение JPG, PNG, WebP или AVIF.",
 			"avatarUploadSuccess": "Фото профиля обновлено",
 			"avatarUploadError": "Не удалось обновить фото профиля",

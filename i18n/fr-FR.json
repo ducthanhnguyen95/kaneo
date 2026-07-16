@@ -314,7 +314,7 @@
 			"changePicture": "Modifier la photo",
 			"removePicture": "Supprimer la photo",
 			"avatarEmptyFileError": "Choisissez un fichier image non vide.",
-			"avatarFileSizeError": "L’image doit faire 2 Mo ou moins.",
+			"avatarFileSizeError": "L’image doit faire 5 Mo ou moins.",
 			"avatarFileTypeError": "Choisissez une image JPG, PNG, WebP ou AVIF.",
 			"avatarUploadSuccess": "La photo de profil a été mise à jour",
 			"avatarUploadError": "Impossible de mettre à jour la photo de profil",

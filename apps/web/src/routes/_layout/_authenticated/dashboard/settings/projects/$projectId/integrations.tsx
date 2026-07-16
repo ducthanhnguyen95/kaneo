@@ -12,7 +12,7 @@ import {
   SquareKanban,
   Webhook,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import PageTitle from "@/components/page-title";
 // Temporarily hidden integration settings components. Keep imports commented
@@ -135,10 +135,47 @@ function IntegrationSection({
   defaultOpen?: boolean;
   children: ReactNode;
 }) {
+  const sectionRef = useRef<HTMLDivElement>(null);
+  const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
+    },
+    [],
+  );
+
+  const handleOpenChange = (open: boolean) => {
+    if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
+    if (!open) return;
+
+    // First keep the section header visible while the panel starts expanding.
+    requestAnimationFrame(() => {
+      sectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+        inline: "nearest",
+      });
+    });
+
+    // The panel has a 200 ms height transition. Scroll again after it finishes,
+    // when the document has enough height to reveal content opened at the bottom.
+    scrollTimeoutRef.current = setTimeout(() => {
+      sectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+        inline: "nearest",
+      });
+      scrollTimeoutRef.current = null;
+    }, 220);
+  };
+
   return (
     <Collapsible
-      className="rounded-xl border border-border bg-background"
+      ref={sectionRef}
+      className="scroll-mt-4 rounded-xl border border-border bg-background"
       defaultOpen={defaultOpen}
+      onOpenChange={handleOpenChange}
     >
       <CollapsibleTrigger className="group flex w-full items-center justify-between gap-4 px-4 py-4 text-left">
         <div className="flex min-w-0 items-start gap-3">

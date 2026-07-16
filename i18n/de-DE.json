@@ -314,7 +314,7 @@
 			"changePicture": "Bild ändern",
 			"removePicture": "Bild entfernen",
 			"avatarEmptyFileError": "Bitte wähle eine nicht leere Bilddatei aus.",
-			"avatarFileSizeError": "Das Bild darf höchstens 2 MB groß sein.",
+			"avatarFileSizeError": "Das Bild darf höchstens 5 MB groß sein.",
 			"avatarFileTypeError": "Bitte wähle ein JPG-, PNG-, WebP- oder AVIF-Bild aus.",
 			"avatarUploadSuccess": "Profilbild wurde aktualisiert",
 			"avatarUploadError": "Profilbild konnte nicht aktualisiert werden",

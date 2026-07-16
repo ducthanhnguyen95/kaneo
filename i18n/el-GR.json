@@ -314,7 +314,7 @@
 			"changePicture": "Αλλαγή εικόνας",
 			"removePicture": "Αφαίρεση εικόνας",
 			"avatarEmptyFileError": "Επιλέξτε ένα μη κενό αρχείο εικόνας.",
-			"avatarFileSizeError": "Η εικόνα πρέπει να είναι έως 2 MB.",
+			"avatarFileSizeError": "Η εικόνα πρέπει να είναι έως 5 MB.",
 			"avatarFileTypeError": "Επιλέξτε εικόνα JPG, PNG, WebP ή AVIF.",
 			"avatarUploadSuccess": "Η εικόνα προφίλ ενημερώθηκε",
 			"avatarUploadError": "Δεν ήταν δυνατή η ενημέρωση της εικόνας προφίλ",
