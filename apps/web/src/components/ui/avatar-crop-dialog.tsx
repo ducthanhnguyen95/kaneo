@@ -18,7 +18,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/cn";
 
 type AvatarCropDialogProps = {
@@ -64,19 +63,18 @@ export function AvatarCropDialog({
   const [crop, setCrop] = useState<Crop>();
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [isCropping, setIsCropping] = useState(false);
-  const [sliderValue, setSliderValue] = useState([DEFAULT_ZOOM]);
   const imgRef = useRef<HTMLImageElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  // Sync slider value with zoom state
-  useEffect(() => {
-    setSliderValue([zoom]);
-  }, [zoom]);
 
   const objectUrl = useMemo(
     () => (imageFile ? URL.createObjectURL(imageFile) : null),
     [imageFile],
   );
+
+  useEffect(() => {
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [objectUrl]);
 
   const onImageLoad = useCallback(
     (e: React.SyntheticEvent<HTMLImageElement>) => {
@@ -95,17 +93,12 @@ export function AvatarCropDialog({
     }
   }, []);
 
-  const handleSliderChange = useCallback((value: number[]) => {
-    setSliderValue(value);
-    setZoom(value[0]);
-  }, []);
-
   const zoomIn = useCallback(() => {
-    setZoom((prev) => Math.min(prev + 0.25, MAX_ZOOM));
+    setZoom((previousZoom) => Math.min(previousZoom + 0.25, MAX_ZOOM));
   }, []);
 
   const zoomOut = useCallback(() => {
-    setZoom((prev) => Math.max(prev - 0.25, MIN_ZOOM));
+    setZoom((previousZoom) => Math.max(previousZoom - 0.25, MIN_ZOOM));
   }, []);
 
   const handleCrop = useCallback(async () => {
@@ -188,7 +181,6 @@ export function AvatarCropDialog({
         <div className="px-6 pb-4 space-y-4 max-h-[60vh] overflow-y-auto">
           {/* Image crop area */}
           <div
-            ref={containerRef}
             className="relative flex items-center justify-center bg-muted/50 rounded-xl overflow-hidden"
             style={{ minHeight: "300px" }}
           >
@@ -219,58 +211,48 @@ export function AvatarCropDialog({
           </div>
 
           {/* Zoom controls */}
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <Button
-                type="button"
-                size="icon-xs"
-                variant="outline"
-                onClick={zoomOut}
-                disabled={zoom <= MIN_ZOOM}
-                className="shrink-0"
-              >
-                <ZoomOut className="size-3.5" />
-              </Button>
+          <div className="flex items-center justify-center gap-3">
+            <Button
+              aria-label="Zoom out"
+              type="button"
+              size="icon-xs"
+              variant="outline"
+              onClick={zoomOut}
+              disabled={zoom <= MIN_ZOOM}
+              className="shrink-0"
+            >
+              <ZoomOut className="size-3.5" />
+            </Button>
 
-              <Slider
-                className="flex-1"
-                min={MIN_ZOOM}
-                max={MAX_ZOOM}
-                step={0.05}
-                value={sliderValue}
-                onValueChange={handleSliderChange}
-              />
+            <span className="w-12 text-center text-xs text-muted-foreground tabular-nums">
+              {Math.round(zoom * 100)}%
+            </span>
 
-              <Button
-                type="button"
-                size="icon-xs"
-                variant="outline"
-                onClick={zoomIn}
-                disabled={zoom >= MAX_ZOOM}
-                className="shrink-0"
-              >
-                <ZoomIn className="size-3.5" />
-              </Button>
+            <Button
+              aria-label="Zoom in"
+              type="button"
+              size="icon-xs"
+              variant="outline"
+              onClick={zoomIn}
+              disabled={zoom >= MAX_ZOOM}
+              className="shrink-0"
+            >
+              <ZoomIn className="size-3.5" />
+            </Button>
 
-              <div className="w-px h-6 bg-border mx-1" />
+            <div className="w-px h-6 bg-border mx-1" />
 
-              <Button
-                type="button"
-                size="icon-xs"
-                variant="outline"
-                onClick={resetCrop}
-                className="shrink-0"
-                title="Reset"
-              >
-                <RotateCcw className="size-3.5" />
-              </Button>
-            </div>
-
-            <div className="flex items-center justify-center">
-              <span className="text-xs text-muted-foreground">
-                Drag to reposition • Scroll to zoom
-              </span>
-            </div>
+            <Button
+              aria-label="Reset crop"
+              type="button"
+              size="icon-xs"
+              variant="outline"
+              onClick={resetCrop}
+              className="shrink-0"
+              title="Reset"
+            >
+              <RotateCcw className="size-3.5" />
+            </Button>
           </div>
 
           {/* Live preview */}

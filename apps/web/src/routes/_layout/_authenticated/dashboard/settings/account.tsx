@@ -16,6 +16,7 @@ import {
   SidebarMenu,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import { getAvatarFallback } from "@/lib/avatar";
 import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute(
@@ -29,6 +30,7 @@ function RouteComponent() {
   const { user } = useAuth();
   const location = useLocation();
   const isActivePath = (path: string) => location.pathname === path;
+  const avatarFallback = getAvatarFallback(user?.name, user?.email);
   const menuItems = [
     {
       title: t("settings:information"),
@@ -60,7 +62,7 @@ function RouteComponent() {
             <Avatar className="h-9 w-9">
               <AvatarImage src={user?.image ?? ""} alt={user?.name || ""} />
               <AvatarFallback className="text-xs font-medium border border-border/30">
-                {user?.name?.charAt(0).toUpperCase()}
+                {avatarFallback}
               </AvatarFallback>
             </Avatar>
             <div className="flex flex-col">
