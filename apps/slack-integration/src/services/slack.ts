@@ -182,7 +182,7 @@ export function createTaskPreviewBlocks(
   // Task URL resolution
   let taskUrl = customUrl || "";
   if (!taskUrl && taskData.id) {
-    taskUrl = `${env.APP_URL}/tasks/${taskData.id}`;
+    taskUrl = `${env.KANEO_CLIENT_URL || env.APP_URL || "http://localhost:5173"}/tasks/${taskData.id}`;
   }
 
   const normalizedType = type.toLowerCase().replace(/[-_]/g, " ");
