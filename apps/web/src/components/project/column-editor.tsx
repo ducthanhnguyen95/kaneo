@@ -146,7 +146,8 @@ function SortableColumnRow({
 export default function ColumnEditor({ projectId }: ColumnEditorProps) {
   const { t } = useTranslation();
   const { data: columns, isLoading } = useGetColumns(projectId);
-  const { mutateAsync: createColumn } = useCreateColumn();
+  const { mutateAsync: createColumn, isPending: isCreating } =
+    useCreateColumn();
   const { mutateAsync: updateColumn } = useUpdateColumn();
   const { mutateAsync: deleteColumn } = useDeleteColumn();
   const { mutateAsync: reorderColumns, isPending: isReordering } =
@@ -178,15 +179,17 @@ export default function ColumnEditor({ projectId }: ColumnEditorProps) {
   }, [activeId, columns, isReordering]);
 
   const handleCreate = async () => {
-    if (!newColumnName.trim()) return;
+    const name = newColumnName.trim();
+    if (!name || isCreating) return;
+    setNewColumnName("");
     try {
       await createColumn({
         projectId,
-        data: { name: newColumnName.trim() },
+        data: { name },
       });
-      setNewColumnName("");
       toast.success(t("settings:columnEditor.toastCreated"));
     } catch (error) {
+      setNewColumnName(name);
       toast.error(
         error instanceof Error
           ? error.message
@@ -326,7 +329,10 @@ export default function ColumnEditor({ projectId }: ColumnEditorProps) {
           onChange={(e) => setNewColumnName(e.target.value)}
           className="h-8 text-sm flex-1"
           onKeyDown={(e) => {
-            if (e.key === "Enter") handleCreate();
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              handleCreate();
+            }
           }}
         />
         <Button

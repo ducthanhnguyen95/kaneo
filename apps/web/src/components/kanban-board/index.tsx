@@ -2,6 +2,7 @@ import {
   closestCorners,
   DndContext,
   type DragEndEvent,
+  type DragOverEvent,
   DragOverlay,
   type DragStartEvent,
   type DropAnimation,
@@ -13,15 +14,15 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { produce } from "immer";
-import { useEffect, useState } from "react";
-import { useUpdateTask } from "@/hooks/mutations/task/use-update-task";
+import { useEffect, useRef, useState } from "react";
+import { useSyncTaskPositions } from "@/hooks/mutations/task/use-sync-task-positions";
 import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import useBulkSelectionStore from "@/store/bulk-selection";
 import useProjectStore from "@/store/project";
 import type { ProjectWithTasks } from "@/types/project";
+import type Task from "@/types/task";
 import BulkToolbar from "../bulk-selection/bulk-toolbar";
 import Column from "./column";
 import TaskCard from "./task-card";
@@ -32,7 +33,6 @@ type KanbanBoardProps = {
 };
 
 function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
-  const queryClient = useQueryClient();
   const { setProject } = useProjectStore();
   const {
     setAvailableTasks,
@@ -42,7 +42,16 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
     clearFocus,
   } = useBulkSelectionStore();
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null);
-  const { mutate: updateTask } = useUpdateTask();
+  // Column currently hovered during a drag. useDroppable's isOver misses this
+  // once the pointer is over a task card, so track it from drag events.
+  const [overColumnId, setOverColumnId] = useState<string | null>(null);
+  const dragOriginRef = useRef<Map<
+    string,
+    { status: string; position: number | null }
+  > | null>(null);
+  // Full board state at drag start, restored when the drag is cancelled.
+  const dragSnapshotRef = useRef<ProjectWithTasks | null>(null);
+  const { mutate: syncTaskPositions } = useSyncTaskPositions();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -114,20 +123,110 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
     easing: "cubic-bezier(0.25, 0.46, 0.45, 0.94)",
   };
 
+  // Drag handlers must see the freshest board state: drag-over mutates the
+  // store several times per second, and the `project` prop from the previous
+  // render can lag behind it (fast drops would then act on stale data).
+  const latestProject = () => {
+    const stored = useProjectStore.getState().project;
+    return stored && stored.id === project?.id ? stored : project;
+  };
+
   const handleDragStart = (event: DragStartEvent) => {
     setActiveId(event.active.id);
+    // Snapshot pre-drag state: drag-end diffs against it to find what changed,
+    // and a cancelled drag restores it (drag-over mutates the board live).
+    dragSnapshotRef.current = latestProject() ?? null;
+    dragOriginRef.current = new Map(
+      (dragSnapshotRef.current?.columns ?? [])
+        .flatMap((col) => col.tasks)
+        .map((t) => [t.id, { status: t.status, position: t.position }]),
+    );
+  };
+
+  const restoreDragSnapshot = () => {
+    if (dragSnapshotRef.current) {
+      setProject(dragSnapshotRef.current);
+    }
+    dragSnapshotRef.current = null;
+    dragOriginRef.current = null;
+  };
+
+  // Re-parent the dragged task while hovering another column so dnd-kit's
+  // sortable context can show the real drop position (gap) in that column.
+  const handleDragOver = (event: DragOverEvent) => {
+    const { active, over } = event;
+    const currentProject = latestProject();
+    if (!over || !currentProject?.columns) {
+      setOverColumnId(null);
+      return;
+    }
+
+    const activeId = active.id.toString();
+    const overId = over.id.toString();
+
+    const sourceColumn = currentProject.columns.find((col) =>
+      col.tasks.some((task) => task.id === activeId),
+    );
+    const destinationColumn = currentProject.columns.find(
+      (col) =>
+        col.id === overId || col.tasks.some((task) => task.id === overId),
+    );
+
+    setOverColumnId(destinationColumn?.id ?? null);
+
+    if (
+      !sourceColumn ||
+      !destinationColumn ||
+      sourceColumn.id === destinationColumn.id
+    ) {
+      return;
+    }
+
+    const updatedProject = produce(currentProject, (draft) => {
+      const source = draft.columns?.find((col) => col.id === sourceColumn.id);
+      const destination = draft.columns?.find(
+        (col) => col.id === destinationColumn.id,
+      );
+      if (!source || !destination) return;
+
+      const taskIndex = source.tasks.findIndex((t) => t.id === activeId);
+      if (taskIndex === -1) return;
+
+      const [task] = source.tasks.splice(taskIndex, 1);
+      task.status = destination.id;
+
+      const overIndex = destination.tasks.findIndex((t) => t.id === overId);
+      destination.tasks.splice(
+        overIndex >= 0 ? overIndex : destination.tasks.length,
+        0,
+        task,
+      );
+    });
+
+    setProject(updatedProject);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     setActiveId(null);
+    setOverColumnId(null);
 
-    if (!over || !project?.columns) return;
+    const currentProject = latestProject();
+    if (!over || !currentProject?.columns) {
+      // Dropped outside any droppable — undo what drag-over moved around.
+      restoreDragSnapshot();
+      return;
+    }
 
     const activeId = active.id.toString();
     const overId = over.id.toString();
 
-    const updatedProject = produce(project, (draft) => {
+    const origin = dragOriginRef.current;
+    dragOriginRef.current = null;
+    dragSnapshotRef.current = null;
+    const originStatus = origin?.get(activeId)?.status;
+
+    const updatedProject = produce(currentProject, (draft) => {
       const sourceColumn = draft?.columns?.find((col) =>
         col.tasks.some((task) => task.id === activeId),
       );
@@ -140,50 +239,86 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
 
       if (sourceColumn.id === destinationColumn.id && disableDragDrop) return;
 
-      const sourceTaskIndex = sourceColumn.tasks.findIndex(
-        (task) => task.id === activeId,
-      );
-      const task = sourceColumn.tasks[sourceTaskIndex];
+      if (sourceColumn.id !== destinationColumn.id) {
+        // Drop landed before drag-over re-parented the task (fast drop):
+        // move it into the destination at the hovered spot now.
+        const sourceTaskIndex = sourceColumn.tasks.findIndex(
+          (task) => task.id === activeId,
+        );
+        const task = sourceColumn.tasks[sourceTaskIndex];
+        sourceColumn.tasks = sourceColumn.tasks.filter(
+          (t) => t.id !== activeId,
+        );
+        task.status = destinationColumn.id;
+        const overIndex = destinationColumn.tasks.findIndex(
+          (t) => t.id === overId,
+        );
+        destinationColumn.tasks.splice(
+          overIndex >= 0 ? overIndex : destinationColumn.tasks.length,
+          0,
+          task,
+        );
+      } else if (overId !== sourceColumn.id && overId !== activeId) {
+        // Dropped on a task in the current column: reorder to the final
+        // hovered slot with arrayMove semantics — the same formula the
+        // sortable preview uses, so drop always matches the preview. This
+        // also covers cards that entered from another column and kept
+        // moving after drag-over placed them. Dropping on the column body
+        // or on the card itself keeps the previewed position as-is.
+        const sourceTaskIndex = sourceColumn.tasks.findIndex(
+          (task) => task.id === activeId,
+        );
+        const task = sourceColumn.tasks[sourceTaskIndex];
+        sourceColumn.tasks = sourceColumn.tasks.filter(
+          (t) => t.id !== activeId,
+        );
 
-      sourceColumn.tasks = sourceColumn.tasks.filter((t) => t.id !== activeId);
-
-      if (sourceColumn.id === destinationColumn.id) {
         let destinationIndex = destinationColumn.tasks.findIndex(
           (t) => t.id === overId,
         );
-        if (sourceTaskIndex <= destinationIndex) {
+        if (destinationIndex === -1) {
+          destinationIndex = sourceTaskIndex;
+        } else if (sourceTaskIndex <= destinationIndex) {
           destinationIndex += 1;
         }
         destinationColumn.tasks.splice(destinationIndex, 0, task);
+      }
 
-        destinationColumn.tasks.forEach((t, index) => {
-          updateTask({ ...t, position: index });
-        });
-
-        queryClient.invalidateQueries({
-          queryKey: ["projects", project.workspaceId],
-        });
-      } else {
-        task.status = destinationColumn.id;
-        const destinationIndex =
-          overId === destinationColumn.id
-            ? destinationColumn.tasks.length
-            : destinationColumn.tasks.findIndex((t) => t.id === overId) + 1;
-
-        destinationColumn.tasks.splice(destinationIndex, 0, task);
-
-        destinationColumn.tasks.forEach((t, index) => {
-          updateTask({ ...t, status: destinationColumn.id, position: index });
-        });
-
-        sourceColumn.tasks.forEach((t, index) => {
-          updateTask({ ...t, position: index });
-        });
+      // Renumber only the columns this drag touched.
+      for (const col of draft.columns ?? []) {
+        if (
+          col.id === sourceColumn.id ||
+          col.id === destinationColumn.id ||
+          col.id === originStatus
+        ) {
+          col.tasks.forEach((t, index) => {
+            t.position = index;
+          });
+        }
       }
     });
 
+    // Persist only tasks whose status/position changed since drag start — one
+    // batched request set instead of a PUT + refetch per task in both columns.
+    const changedTasks: Task[] = [];
+    for (const col of updatedProject.columns ?? []) {
+      for (const t of col.tasks) {
+        const original = origin?.get(t.id);
+        if (
+          !original ||
+          original.status !== t.status ||
+          original.position !== t.position
+        ) {
+          changedTasks.push({ ...t });
+        }
+      }
+    }
+
+    if (changedTasks.length > 0) {
+      syncTaskPositions(changedTasks);
+    }
+
     setProject(updatedProject);
-    setActiveId(null);
   };
 
   if (!project || !project?.columns) {
@@ -245,7 +380,13 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
       sensors={sensors}
       collisionDetection={closestCorners}
       onDragStart={handleDragStart}
+      onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
+      onDragCancel={() => {
+        setActiveId(null);
+        setOverColumnId(null);
+        restoreDragSnapshot();
+      }}
     >
       <div className="flex h-full w-full flex-col bg-linear-to-b from-muted/20 to-background">
         <div className="min-h-0 flex-1 overflow-x-auto [-webkit-overflow-scrolling:touch]">
@@ -255,7 +396,10 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
                 key={column.id}
                 className="h-full max-w-96 min-w-80 shrink-0 flex-1"
               >
-                <Column column={column} />
+                <Column
+                  column={column}
+                  isDragOver={overColumnId === column.id}
+                />
               </div>
             ))}
           </div>

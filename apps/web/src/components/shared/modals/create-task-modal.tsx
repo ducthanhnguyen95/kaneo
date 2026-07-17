@@ -57,6 +57,7 @@ import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
 import { cn } from "@/lib/cn";
 import { formatDateMedium } from "@/lib/format";
+import { getStatusLabel } from "@/lib/i18n/domain";
 import { getPriorityIcon } from "@/lib/priority";
 import { toast } from "@/lib/toast";
 import useProjectStore from "@/store/project";
@@ -615,11 +616,8 @@ function CreateTaskModal({
   const selectedPriority = priorityOptions.find((p) => p.value === priority);
 
   const statusLabel = useMemo(() => {
-    if (status) {
-      return t(`tasks:status.${status}`);
-    }
-    return t("tasks:status.to-do");
-  }, [status, t]);
+    return getStatusLabel(status || "to-do");
+  }, [status]);
   const selectedUser = workspaceUsers?.members?.find(
     (u) => u.userId === assigneeId,
   );
