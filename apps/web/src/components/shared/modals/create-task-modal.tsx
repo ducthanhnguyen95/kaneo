@@ -242,6 +242,9 @@ function CreateTaskModal({
   const [taskType, setTaskType] = useState<WorkItemType>("task");
   const [priority, setPriority] = useState<Priority>("no-priority");
   const [assigneeId, setAssigneeId] = useState("");
+  const [assigneePopoverOpen, setAssigneePopoverOpen] = useState(false);
+  const [assigneeSearchQuery, setAssigneeSearchQuery] = useState("");
+  const [visibleUsersCount, setVisibleUsersCount] = useState(40);
   const [startDate, setStartDate] = useState<Date | undefined>(undefined);
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
   const [createMore, setCreateMore] = useState(false);
@@ -304,6 +307,50 @@ function CreateTaskModal({
   const { data: projectTasksData } = useGetTasks(resolvedProjectId, {
     types: "epic,story,task,subtask,bug,change_request,uat_bug,other",
   });
+
+  const filteredWorkspaceUsers = useMemo(() => {
+    const query = assigneeSearchQuery.trim().toLowerCase();
+    const members = workspaceUsers?.members ?? [];
+    if (!query) return members;
+    return members.filter((member) => {
+      const name = member?.user?.name?.toLowerCase() ?? "";
+      const email = member?.user?.email?.toLowerCase() ?? "";
+      return name.includes(query) || email.includes(query);
+    });
+  }, [workspaceUsers?.members, assigneeSearchQuery]);
+
+  const visibleWorkspaceUsers = useMemo(() => {
+    return filteredWorkspaceUsers.slice(0, visibleUsersCount);
+  }, [filteredWorkspaceUsers, visibleUsersCount]);
+
+  const handleAssigneeListScroll = useCallback(
+    (event: React.UIEvent<HTMLDivElement>) => {
+      const target = event.currentTarget;
+      const nearBottom =
+        target.scrollHeight - target.scrollTop - target.clientHeight < 48;
+
+      if (!nearBottom) return;
+
+      setVisibleUsersCount((current) => {
+        const totalUsers = filteredWorkspaceUsers.length;
+        return Math.min(current + 40, totalUsers);
+      });
+    },
+    [filteredWorkspaceUsers.length],
+  );
+
+  const handleAssigneePopoverOpenChange = useCallback((nextOpen: boolean) => {
+    setAssigneePopoverOpen(nextOpen);
+    if (nextOpen) {
+      setAssigneeSearchQuery("");
+      setVisibleUsersCount(40);
+    }
+  }, []);
+
+  const showAssignToMeInPopover = useMemo(() => {
+    return user?.id && assigneeId !== user.id;
+  }, [user?.id, assigneeId]);
+
   const projectTasks = useMemo(() => {
     if (!projectTasksData) return [];
     const colTasks =
@@ -374,6 +421,9 @@ function CreateTaskModal({
     setSearchValue("");
     setSelectedColor("gray");
     setNewLabelName("");
+    setAssigneePopoverOpen(false);
+    setAssigneeSearchQuery("");
+    setVisibleUsersCount(40);
     draftCreationPromiseRef.current = null;
     didSubmitRef.current = false;
     setDraftTask(null);
@@ -585,6 +635,8 @@ function CreateTaskModal({
         setSearchValue("");
         setSelectedColor("gray");
         setNewLabelName("");
+        setAssigneeSearchQuery("");
+        setVisibleUsersCount(40);
         draftCreationPromiseRef.current = null;
         didSubmitRef.current = false;
         setDraftTask(null);
@@ -991,7 +1043,10 @@ function CreateTaskModal({
                 </PopoverContent>
               </Popover>
 
-              <Popover>
+              <Popover
+                open={assigneePopoverOpen}
+                onOpenChange={handleAssigneePopoverOpenChange}
+              >
                 <PopoverTrigger asChild>
                   <button
                     type="button"
@@ -1025,73 +1080,127 @@ function CreateTaskModal({
                     )}
                   </button>
                 </PopoverTrigger>
-                <PopoverContent className="w-48 p-1" align="start">
-                  <div className="space-y-1">
-                    <button
-                      type="button"
-                      className="w-full flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-accent/50 text-left transition-colors h-8"
-                      onClick={() => setAssigneeId("")}
+                <PopoverContent className="w-64 p-0" align="start">
+                  <div className="flex flex-col">
+                    <div className="relative flex items-center gap-2 border-b border-border p-2">
+                      <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      <input
+                        // biome-ignore lint/a11y/noAutofocus: focus search input on popover open
+                        autoFocus
+                        value={assigneeSearchQuery}
+                        onChange={(event) => {
+                          setAssigneeSearchQuery(event.target.value);
+                          setVisibleUsersCount(40);
+                        }}
+                        onFocus={(event) => event.target.select()}
+                        placeholder={t(
+                          "tasks:popover.assignee.searchPlaceholder",
+                        )}
+                        className="w-full border-none bg-transparent pr-6 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+                      />
+                      {assigneeSearchQuery ? (
+                        <button
+                          type="button"
+                          className="absolute right-2 text-muted-foreground hover:text-foreground"
+                          onClick={() => {
+                            setAssigneeSearchQuery("");
+                            setVisibleUsersCount(40);
+                          }}
+                          aria-label={t("tasks:popover.assignee.clearSearch")}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+
+                    <div
+                      className="max-h-80 space-y-1 overflow-y-auto p-1"
+                      onScroll={handleAssigneeListScroll}
                     >
-                      <div
-                        className="w-6 h-6 rounded-full bg-muted border border-border flex items-center justify-center"
-                        title={t(
-                          "common:modals.createTask.assignUnassignedTitle",
-                        )}
+                      {showAssignToMeInPopover ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 w-full justify-start gap-2 px-2"
+                          onClick={() => {
+                            setAssigneeId(user?.id || "");
+                            setAssigneePopoverOpen(false);
+                          }}
+                        >
+                          <Avatar className="h-6 w-6">
+                            <AvatarImage
+                              src={user?.image ?? ""}
+                              alt={user?.name || ""}
+                            />
+                            <AvatarFallback className="border border-border/30 text-xs font-medium">
+                              {user?.name?.charAt(0).toUpperCase() ?? "?"}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="truncate text-sm text-primary">
+                            {t("tasks:popover.assignee.assignToMe")}
+                          </span>
+                        </Button>
+                      ) : null}
+
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-full justify-start gap-2 px-2"
+                        onClick={() => {
+                          setAssigneeId("");
+                          setAssigneePopoverOpen(false);
+                        }}
                       >
-                        <span className="text-[10px] font-medium text-muted-foreground">
-                          ?
-                        </span>
-                      </div>
-                      <span className="text-sm">
-                        {t("common:modals.createTask.assignUnassigned")}
-                      </span>
-                      {!assigneeId && <Check className="ml-auto h-4 w-4" />}
-                    </button>
-                    {user?.id && (
-                      <button
-                        type="button"
-                        className="w-full flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-accent/50 text-left transition-colors h-8"
-                        onClick={() => setAssigneeId(user.id)}
-                      >
-                        <Avatar className="h-6 w-6">
-                          <AvatarImage
-                            src={user.image ?? ""}
-                            alt={user.name || ""}
-                          />
-                          <AvatarFallback className="text-xs font-medium border border-border/30">
-                            {user.name?.charAt(0).toUpperCase() || "?"}
-                          </AvatarFallback>
-                        </Avatar>
+                        <div
+                          className="flex h-6 w-6 items-center justify-center rounded-full border border-border bg-muted"
+                          title={t("tasks:popover.assignee.unassigned")}
+                        >
+                          <span className="text-[10px] font-medium text-muted-foreground">
+                            ?
+                          </span>
+                        </div>
                         <span className="text-sm">
-                          {t("common:modals.createTask.assignToMe")}
+                          {t("tasks:popover.assignee.unassigned")}
                         </span>
-                        {assigneeId === user.id && (
-                          <Check className="ml-auto h-4 w-4" />
-                        )}
-                      </button>
-                    )}
-                    {workspaceUsers?.members?.map((member) => (
-                      <button
-                        key={member.userId}
-                        type="button"
-                        className="w-full flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-accent/50 text-left transition-colors h-8"
-                        onClick={() => setAssigneeId(member.userId || "")}
-                      >
-                        <Avatar className="h-6 w-6">
-                          <AvatarImage
-                            src={member?.user?.image ?? ""}
-                            alt={member?.user?.name || ""}
-                          />
-                          <AvatarFallback className="text-xs font-medium border border-border/30">
-                            {member?.user?.name?.charAt(0).toUpperCase() || "?"}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span className="text-sm">{member?.user?.name}</span>
-                        {assigneeId === member.userId && (
-                          <Check className="ml-auto h-4 w-4" />
-                        )}
-                      </button>
-                    ))}
+                        {!assigneeId && <Check className="ml-auto h-4 w-4" />}
+                      </Button>
+
+                      {visibleWorkspaceUsers.length === 0 ? (
+                        <p className="px-2 py-3 text-center text-xs text-muted-foreground">
+                          {t("tasks:popover.assignee.noResults")}
+                        </p>
+                      ) : (
+                        visibleWorkspaceUsers.map((member) => (
+                          <Button
+                            key={member.userId}
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-full justify-start gap-2 px-2"
+                            onClick={() => {
+                              setAssigneeId(member.userId || "");
+                              setAssigneePopoverOpen(false);
+                            }}
+                          >
+                            <Avatar className="h-6 w-6">
+                              <AvatarImage
+                                src={member?.user?.image ?? ""}
+                                alt={member?.user?.name || ""}
+                              />
+                              <AvatarFallback className="border border-border/30 text-xs font-medium">
+                                {member?.user?.name?.charAt(0).toUpperCase() ||
+                                  "?"}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="truncate text-sm">
+                              {member?.user?.name}
+                            </span>
+                            {assigneeId === member.userId && (
+                              <Check className="ml-auto h-4 w-4 shrink-0" />
+                            )}
+                          </Button>
+                        ))
+                      )}
+                    </div>
                   </div>
                 </PopoverContent>
               </Popover>

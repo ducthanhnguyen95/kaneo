@@ -9,7 +9,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { ShortcutNumber } from "@/components/ui/shortcut-number";
 import { useUpdateTaskAssignee } from "@/hooks/mutations/task/use-update-task-assignee";
 import { useGetActiveWorkspaceUsers } from "@/hooks/queries/workspace-users/use-get-active-workspace-users";
 import { useNumberedShortcuts } from "@/hooks/use-numbered-shortcuts";
@@ -216,11 +215,7 @@ export default function TaskAssigneePopover({
               <span className="text-sm">
                 {t("tasks:popover.assignee.unassigned")}
               </span>
-              {!task.userId ? (
-                <Check className="ml-auto h-4 w-4" />
-              ) : !searchQuery.trim() ? (
-                <ShortcutNumber number={1} />
-              ) : null}
+              {!task.userId && <Check className="ml-auto h-4 w-4" />}
             </Button>
 
             {visibleUsersOptions.length === 0 ? (
@@ -228,7 +223,7 @@ export default function TaskAssigneePopover({
                 {t("tasks:popover.assignee.noResults")}
               </p>
             ) : (
-              visibleUsersOptions.map((user, index) => (
+              visibleUsersOptions.map((user) => (
                 <Button
                   key={user.value}
                   variant="ghost"
@@ -243,11 +238,9 @@ export default function TaskAssigneePopover({
                     </AvatarFallback>
                   </Avatar>
                   <span className="truncate text-sm">{user.label}</span>
-                  {task.userId === user.value ? (
+                  {task.userId === user.value && (
                     <Check className="ml-auto h-4 w-4 shrink-0" />
-                  ) : !searchQuery.trim() && index < 8 ? (
-                    <ShortcutNumber number={index + 2} />
-                  ) : null}
+                  )}
                 </Button>
               ))
             )}
