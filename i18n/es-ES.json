@@ -1571,7 +1571,8 @@
 				"name": "Nombre",
 				"role": "Rol",
 				"joined": "Unido",
-				"actions": "Acciones"
+				"actions": "Acciones",
+				"projects": "Proyectos"
 			},
 			"memberRolePending": "{{role}} (Pendiente)",
 			"ariaCancelInvitation": "Cancelar invitacion",
@@ -1585,7 +1586,8 @@
 			"removeSuccess": "Miembro eliminado del equipo correctamente",
 			"removeError": "Error al eliminar miembro del equipo",
 			"cancelInviteSuccess": "Invitación cancelada correctamente",
-			"cancelInviteError": "Error al cancelar invitación"
+			"cancelInviteError": "Error al cancelar invitación",
+			"projectCountUnavailable": "El número de proyectos no está disponible en este momento"
 		},
 		"teams": {
 			"pageTitle": "Equipos",
@@ -1655,6 +1657,84 @@
 		},
 		"branding": {
 			"poweredBy": "Powered by"
+		}
+	},
+	"projectMembers": {
+		"navigation": {
+			"members": "Miembros"
+		},
+		"pageTitle": "Miembros de {{project}}",
+		"projectFallback": "este proyecto",
+		"title": "Miembros del proyecto",
+		"description": "Personas que pueden colaborar en este proyecto: {{count}}.",
+		"loading": "Cargando miembros del proyecto",
+		"roleUpdating": "Actualizando rol…",
+		"lastPmDescription": "Asigna primero otro PM antes de eliminar o cambiar el rol de este responsable del proyecto.",
+		"roles": {
+			"pm": "PM",
+			"member": "Miembro"
+		},
+		"table": {
+			"label": "Miembros del proyecto",
+			"member": "Miembro",
+			"team": "Equipo",
+			"projectRole": "Rol del proyecto",
+			"actions": "Acciones"
+		},
+		"member": {
+			"avatarAlt": "Avatar de {{name}}",
+			"moreTeams": "{{count}} equipos más"
+		},
+		"actions": {
+			"addMembers": "Añadir miembros",
+			"removeMember": "Eliminar a {{name}}",
+			"retry": "Volver a intentarlo",
+			"clearSearch": "Borrar búsqueda"
+		},
+		"addDialog": {
+			"title": "Añadir miembros al proyecto",
+			"description": "Elige miembros del espacio de trabajo. Las nuevas incorporaciones tendrán el rol Miembro.",
+			"searchLabel": "Buscar miembros del espacio de trabajo",
+			"searchPlaceholder": "Buscar por nombre o correo…",
+			"availableMembersLabel": "Miembros disponibles del espacio de trabajo",
+			"addSelected": "Añadir {{count}} miembros",
+			"loadErrorTitle": "No se pudieron cargar los miembros del espacio de trabajo",
+			"loadErrorDescription": "Comprueba tu conexión y vuelve a intentarlo.",
+			"noAvailableTitle": "Todos forman parte ya del proyecto",
+			"noAvailableDescription": "No hay más miembros del espacio de trabajo disponibles para añadir.",
+			"noResultsTitle": "No hay miembros coincidentes",
+			"noResultsDescription": "Ningún miembro del espacio de trabajo coincide con «{{query}}»."
+		},
+		"removeDialog": {
+			"title": "¿Eliminar miembro del proyecto?",
+			"description": "¿Quieres eliminar a {{name}} de {{project}}? Perderá inmediatamente el acceso al proyecto.",
+			"confirm": "Eliminar miembro"
+		},
+		"onlyPm": {
+			"title": "Aún no hay otros miembros",
+			"description": "Añade miembros del espacio de trabajo cuando quieras empezar a colaborar."
+		},
+		"empty": {
+			"title": "No se encontraron miembros del proyecto",
+			"description": "Todo proyecto necesita un PM. Actualiza la lista o pide ayuda a un administrador del espacio de trabajo."
+		},
+		"error": {
+			"title": "No se pudieron cargar los miembros del proyecto",
+			"description": "Comprueba tu conexión o tus permisos y vuelve a intentarlo."
+		},
+		"accessDenied": {
+			"title": "No tienes acceso a este proyecto",
+			"description": "Pide a un responsable del proyecto que te añada o vuelve a los proyectos a los que puedes acceder.",
+			"backToProjects": "Volver a los proyectos"
+		},
+		"toast": {
+			"addSuccess": "Se añadieron {{count}} miembros al proyecto",
+			"addError": "No se pudieron añadir miembros al proyecto",
+			"removeSuccess": "Se eliminó a {{name}} del proyecto",
+			"removeError": "No se pudo eliminar a este miembro del proyecto",
+			"roleSuccess": "El rol de {{name}} cambió a {{role}}",
+			"roleError": "No se pudo cambiar este rol del proyecto",
+			"lastPmError": "Asigna primero otro PM antes de cambiar o eliminar al último PM"
 		}
 	}
 }

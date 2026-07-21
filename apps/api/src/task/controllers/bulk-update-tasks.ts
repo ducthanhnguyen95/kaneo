@@ -6,9 +6,10 @@ import {
   labelTable,
   projectTable,
   taskTable,
-  workspaceUserTable,
 } from "../../database/schema";
 import { publishEvent } from "../../events";
+import { requireProjectAccess } from "../../utils/project-access";
+import { assertProjectParticipant } from "../../utils/project-participant";
 import {
   assertValidPriority,
   assertValidTaskDates,
@@ -46,9 +47,17 @@ async function bulkUpdateTasks({
     .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
     .where(inArray(taskTable.id, taskIds));
 
+  const requestedTaskIds = [...new Set(taskIds)];
+
   if (tasks.length === 0) {
     throw new HTTPException(404, {
       message: "No tasks found",
+    });
+  }
+
+  if (tasks.length !== requestedTaskIds.length) {
+    throw new HTTPException(404, {
+      message: "One or more tasks were not found",
     });
   }
 
@@ -68,21 +77,9 @@ async function bulkUpdateTasks({
     });
   }
 
-  const [membership] = await db
-    .select({ id: workspaceUserTable.id })
-    .from(workspaceUserTable)
-    .where(
-      and(
-        eq(workspaceUserTable.userId, userId),
-        eq(workspaceUserTable.workspaceId, workspaceId),
-      ),
-    )
-    .limit(1);
-
-  if (!membership) {
-    throw new HTTPException(403, {
-      message: "You don't have access to this workspace",
-    });
+  const projectIds = [...new Set(tasks.map((task) => task.projectId))];
+  for (const projectId of projectIds) {
+    await requireProjectAccess(userId, projectId, "view");
   }
 
   const foundIds = tasks.map((t) => t.id);
@@ -93,8 +90,6 @@ async function bulkUpdateTasks({
       if (!value) {
         throw new HTTPException(400, { message: "Status value is required" });
       }
-      const projectIds = [...new Set(tasks.map((t) => t.projectId))];
-
       for (const projectId of projectIds) {
         await assertValidTaskStatus(value, projectId);
 
@@ -160,6 +155,10 @@ async function bulkUpdateTasks({
     }
 
     case "updateAssignee": {
+      for (const projectId of projectIds) {
+        await assertProjectParticipant(projectId, value, "Assignee");
+      }
+
       const result = await db
         .update(taskTable)
         .set({ userId: value || null })
@@ -209,6 +208,24 @@ async function bulkUpdateTasks({
 
       if (!label) {
         throw new HTTPException(404, { message: "Label not found" });
+      }
+      if (label.workspaceId !== workspaceId) {
+        throw new HTTPException(400, {
+          message: "Label and tasks must belong to the same workspace",
+        });
+      }
+      if (label.taskId) {
+        const [sourceTask] = await db
+          .select({ projectId: taskTable.projectId })
+          .from(taskTable)
+          .where(eq(taskTable.id, label.taskId))
+          .limit(1);
+
+        if (!sourceTask) {
+          throw new HTTPException(404, { message: "Label source not found" });
+        }
+
+        await requireProjectAccess(userId, sourceTask.projectId, "view");
       }
 
       for (const task of tasks) {

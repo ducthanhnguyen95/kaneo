@@ -2,6 +2,7 @@ import { asc } from "drizzle-orm";
 import db from "../../database";
 import {
   columnTable,
+  projectMemberTable,
   projectTable,
   slackReminderSettingTable,
 } from "../../database/schema";
@@ -51,6 +52,12 @@ async function createProject(
       });
 
     if (created) {
+      await tx.insert(projectMemberTable).values({
+        projectId: created.id,
+        userId,
+        role: "pm",
+      });
+
       for (const col of DEFAULT_PROJECT_COLUMNS) {
         await tx.insert(columnTable).values({
           projectId: created.id,

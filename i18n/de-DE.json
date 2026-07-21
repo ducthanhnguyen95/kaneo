@@ -1799,7 +1799,8 @@
 				"name": "Name",
 				"role": "Rolle",
 				"joined": "Beigetreten",
-				"actions": "Aktionen"
+				"actions": "Aktionen",
+				"projects": "Projekte"
 			},
 			"memberRolePending": "{{role}} (Ausstehend)",
 			"ariaCancelInvitation": "Einladung abbrechen",
@@ -1813,7 +1814,8 @@
 			"removeSuccess": "Teammitglied erfolgreich entfernt",
 			"removeError": "Teammitglied konnte nicht entfernt werden",
 			"cancelInviteSuccess": "Einladung erfolgreich abgebrochen",
-			"cancelInviteError": "Einladung konnte nicht abgebrochen werden"
+			"cancelInviteError": "Einladung konnte nicht abgebrochen werden",
+			"projectCountUnavailable": "Die Anzahl der Projekte ist derzeit nicht verfügbar"
 		},
 		"teams": {
 			"pageTitle": "Teams",
@@ -1883,6 +1885,84 @@
 		},
 		"branding": {
 			"poweredBy": "Bereitgestellt von"
+		}
+	},
+	"projectMembers": {
+		"navigation": {
+			"members": "Mitglieder"
+		},
+		"pageTitle": "Mitglieder von {{project}}",
+		"projectFallback": "diesem Projekt",
+		"title": "Projektmitglieder",
+		"description": "Personen, die an diesem Projekt mitarbeiten können: {{count}}.",
+		"loading": "Projektmitglieder werden geladen",
+		"roleUpdating": "Rolle wird aktualisiert…",
+		"lastPmDescription": "Weisen Sie zuerst eine weitere Person als PM zu, bevor Sie diesen Projektmanager entfernen oder seine Rolle ändern.",
+		"roles": {
+			"pm": "PM",
+			"member": "Mitglied"
+		},
+		"table": {
+			"label": "Projektmitglieder",
+			"member": "Mitglied",
+			"team": "Team",
+			"projectRole": "Projektrolle",
+			"actions": "Aktionen"
+		},
+		"member": {
+			"avatarAlt": "Profilbild von {{name}}",
+			"moreTeams": "{{count}} weitere Teams"
+		},
+		"actions": {
+			"addMembers": "Mitglieder hinzufügen",
+			"removeMember": "{{name}} entfernen",
+			"retry": "Erneut versuchen",
+			"clearSearch": "Suche löschen"
+		},
+		"addDialog": {
+			"title": "Mitglieder zum Projekt hinzufügen",
+			"description": "Wählen Sie Mitglieder des Arbeitsbereichs aus. Neue Personen erhalten die Rolle „Mitglied“.",
+			"searchLabel": "Mitglieder des Arbeitsbereichs suchen",
+			"searchPlaceholder": "Nach Name oder E-Mail suchen…",
+			"availableMembersLabel": "Verfügbare Mitglieder des Arbeitsbereichs",
+			"addSelected": "{{count}} Mitglieder hinzufügen",
+			"loadErrorTitle": "Mitglieder des Arbeitsbereichs konnten nicht geladen werden",
+			"loadErrorDescription": "Überprüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+			"noAvailableTitle": "Alle sind bereits im Projekt",
+			"noAvailableDescription": "Es sind keine weiteren Mitglieder des Arbeitsbereichs verfügbar.",
+			"noResultsTitle": "Keine passenden Mitglieder",
+			"noResultsDescription": "Keine Mitglieder des Arbeitsbereichs stimmen mit „{{query}}“ überein."
+		},
+		"removeDialog": {
+			"title": "Projektmitglied entfernen?",
+			"description": "{{name}} aus {{project}} entfernen? Die Person verliert sofort den Zugriff auf das Projekt.",
+			"confirm": "Mitglied entfernen"
+		},
+		"onlyPm": {
+			"title": "Noch keine weiteren Mitglieder",
+			"description": "Fügen Sie Mitglieder des Arbeitsbereichs hinzu, sobald Sie zusammenarbeiten möchten."
+		},
+		"empty": {
+			"title": "Keine Projektmitglieder gefunden",
+			"description": "Jedes Projekt benötigt einen PM. Aktualisieren Sie die Liste oder bitten Sie einen Administrator des Arbeitsbereichs um Hilfe."
+		},
+		"error": {
+			"title": "Projektmitglieder konnten nicht geladen werden",
+			"description": "Überprüfen Sie Ihre Verbindung oder Berechtigungen und versuchen Sie es erneut."
+		},
+		"accessDenied": {
+			"title": "Sie haben keinen Zugriff auf dieses Projekt",
+			"description": "Bitten Sie einen Projektmanager, Sie hinzuzufügen, oder kehren Sie zu den Projekten zurück, auf die Sie zugreifen können.",
+			"backToProjects": "Zurück zu den Projekten"
+		},
+		"toast": {
+			"addSuccess": "{{count}} Mitglieder zum Projekt hinzugefügt",
+			"addError": "Projektmitglieder konnten nicht hinzugefügt werden",
+			"removeSuccess": "{{name}} aus dem Projekt entfernt",
+			"removeError": "Dieses Projektmitglied konnte nicht entfernt werden",
+			"roleSuccess": "Rolle von {{name}} in {{role}} geändert",
+			"roleError": "Diese Projektrolle konnte nicht geändert werden",
+			"lastPmError": "Weisen Sie zuerst eine weitere Person als PM zu, bevor Sie den letzten PM ändern oder entfernen"
 		}
 	}
 }

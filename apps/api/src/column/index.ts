@@ -61,7 +61,7 @@ const column = new Hono<{
         isFinal: v.optional(v.boolean()),
       }),
     ),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
       const { name, icon, color, isFinal } = c.req.valid("json");
@@ -104,7 +104,7 @@ const column = new Hono<{
         ),
       }),
     ),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
       const { columns } = c.req.valid("json");
@@ -138,7 +138,7 @@ const column = new Hono<{
         isFinal: v.optional(v.boolean()),
       }),
     ),
-    workspaceAccess.fromColumn("id"),
+    workspaceAccess.fromColumn("id", "manage"),
     async (c) => {
       const { id } = c.req.valid("param");
       const data = c.req.valid("json");
@@ -163,7 +163,7 @@ const column = new Hono<{
       },
     }),
     validator("param", v.object({ id: v.string() })),
-    workspaceAccess.fromColumn("id"),
+    workspaceAccess.fromColumn("id", "manage"),
     async (c) => {
       const { id } = c.req.valid("param");
       const userId = c.get("userId");

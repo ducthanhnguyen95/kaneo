@@ -102,8 +102,20 @@ export function useProjectWebSocket(projectId: string) {
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = (event) => {
         wsRef.current = null;
+
+        if (event.code === 1008) {
+          retriesRef.current = MAX_RETRIES;
+          void queryClient.invalidateQueries({ queryKey: ["projects"] });
+          void queryClient.invalidateQueries({
+            queryKey: ["tasks", projectId],
+          });
+          void queryClient.invalidateQueries({
+            queryKey: ["epics", projectId],
+          });
+          return;
+        }
 
         if (retriesRef.current < MAX_RETRIES) {
           const delay = BASE_DELAY * 2 ** retriesRef.current; // 1s, 2s, 4s, 8s, 16s

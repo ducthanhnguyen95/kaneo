@@ -71,7 +71,7 @@ telegramIntegration
       },
     }),
     validator("param", v.object({ projectId: v.string() })),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
       const integration = await getTelegramIntegration(projectId);
@@ -104,7 +104,7 @@ telegramIntegration
         events: v.optional(telegramEventsSchema),
       }),
     ),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
       const body = c.req.valid("json");
@@ -187,7 +187,7 @@ telegramIntegration
     }),
     validator("param", v.object({ projectId: v.string() })),
     validator("json", telegramIntegrationPatchBodySchema),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
       const body = c.req.valid("json");
@@ -275,7 +275,7 @@ telegramIntegration
       },
     }),
     validator("param", v.object({ projectId: v.string() })),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
 

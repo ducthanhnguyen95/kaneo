@@ -161,33 +161,37 @@ export function NavProjects() {
                               {t("navigation:projectList.shareProject")}
                             </span>
                           </DropdownMenuItem>
-                          <DropdownMenuItem
-                            className="h-7 items-start cursor-pointer text-sm"
-                            onClick={() => {
-                              navigate({
-                                to: "/dashboard/settings/projects/$projectId/general",
-                                params: { projectId: project.id },
-                              });
-                            }}
-                          >
-                            <Settings className="text-muted-foreground" />
-                            <span>
-                              {t("navigation:projectList.projectSettings")}
-                            </span>
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            className="h-7 items-start text-destructive cursor-pointer text-sm"
-                            onClick={() => {
-                              setProjectToDeleteID(project.id);
-                              setIsDeleteProjectModalOpen(true);
-                            }}
-                          >
-                            <Trash2 className="text-destructive" />
-                            <span>
-                              {t("navigation:projectList.deleteProject")}
-                            </span>
-                          </DropdownMenuItem>
+                          {project.canManage ? (
+                            <>
+                              <DropdownMenuItem
+                                className="h-7 items-start cursor-pointer text-sm"
+                                onClick={() => {
+                                  navigate({
+                                    to: "/dashboard/settings/projects/$projectId/general",
+                                    params: { projectId: project.id },
+                                  });
+                                }}
+                              >
+                                <Settings className="text-muted-foreground" />
+                                <span>
+                                  {t("navigation:projectList.projectSettings")}
+                                </span>
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                className="h-7 items-start text-destructive cursor-pointer text-sm"
+                                onClick={() => {
+                                  setProjectToDeleteID(project.id);
+                                  setIsDeleteProjectModalOpen(true);
+                                }}
+                              >
+                                <Trash2 className="text-destructive" />
+                                <span>
+                                  {t("navigation:projectList.deleteProject")}
+                                </span>
+                              </DropdownMenuItem>
+                            </>
+                          ) : null}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </SidebarMenuItem>

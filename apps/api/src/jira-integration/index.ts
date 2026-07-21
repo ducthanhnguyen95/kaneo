@@ -115,7 +115,7 @@ jiraIntegration
       },
     }),
     validator("param", v.object({ projectId: v.string() })),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
       return c.json(await getJiraIntegration(projectId));
@@ -141,7 +141,7 @@ jiraIntegration
     }),
     validator("param", v.object({ projectId: v.string() })),
     validator("json", saveConfigSchema),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
       const body = c.req.valid("json");
@@ -231,7 +231,7 @@ jiraIntegration
     }),
     validator("param", v.object({ projectId: v.string() })),
     validator("json", v.object({ isActive: v.boolean() })),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
       const { isActive } = c.req.valid("json");
@@ -275,7 +275,7 @@ jiraIntegration
       },
     }),
     validator("param", v.object({ projectId: v.string() })),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
 

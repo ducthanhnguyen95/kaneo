@@ -1,4 +1,4 @@
-import { and, eq, max } from "drizzle-orm";
+import { and, eq, inArray, max } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
@@ -10,10 +10,13 @@ import {
   userTable,
 } from "../../database/schema";
 import { publishEvent } from "../../events";
+import { requireProjectAccess } from "../../utils/project-access";
+import { assertProjectParticipant } from "../../utils/project-participant";
 import { sendToTaskBot } from "../../utils/task-bot-client";
 import {
   assertValidTaskDates,
   assertValidTaskHierarchy,
+  assertValidTaskSprint,
   assertValidTaskStatus,
   type TaskType,
 } from "../validate-task-fields";
@@ -51,10 +54,60 @@ async function createTask({
   const resolvedStatus = status || "to-do";
   const resolvedPriority = priority || "no-priority";
   const resolvedType = type || "task";
+  const isSystemService = currentUserId === "system-bot";
 
   await assertValidTaskStatus(resolvedStatus, projectId);
-  await assertValidTaskHierarchy(resolvedType, parentId);
+  await assertValidTaskHierarchy(resolvedType, parentId, projectId);
+  await assertValidTaskSprint(sprintId, projectId);
+  await assertProjectParticipant(projectId, userId, "Assignee");
   assertValidTaskDates(startDate, dueDate);
+
+  const uniqueLabelIds = [...new Set(labelIds ?? [])];
+  const labelsToAssign =
+    uniqueLabelIds.length > 0
+      ? await db
+          .select({
+            id: labelTable.id,
+            name: labelTable.name,
+            color: labelTable.color,
+            workspaceId: labelTable.workspaceId,
+            sourceProjectId: taskTable.projectId,
+          })
+          .from(labelTable)
+          .leftJoin(taskTable, eq(labelTable.taskId, taskTable.id))
+          .where(inArray(labelTable.id, uniqueLabelIds))
+      : [];
+
+  if (labelsToAssign.length !== uniqueLabelIds.length) {
+    throw new HTTPException(404, {
+      message: "One or more labels were not found",
+    });
+  }
+
+  const [targetProject] = await db
+    .select({ workspaceId: projectTable.workspaceId })
+    .from(projectTable)
+    .where(eq(projectTable.id, projectId))
+    .limit(1);
+
+  if (!targetProject) {
+    throw new HTTPException(404, { message: "Project not found" });
+  }
+
+  for (const label of labelsToAssign) {
+    if (label.workspaceId !== targetProject.workspaceId) {
+      throw new HTTPException(400, {
+        message: "Label and task must belong to the same workspace",
+      });
+    }
+
+    // Catalog labels are workspace-scoped. Assignment rows inherit the
+    // source task's project scope and must not be usable as an oracle for a
+    // project the caller cannot see.
+    if (label.sourceProjectId && !isSystemService) {
+      await requireProjectAccess(currentUserId, label.sourceProjectId, "view");
+    }
+  }
 
   const isStandaloneTask = resolvedType === "task" && !parentId;
   const standaloneWarning = isStandaloneTask
@@ -98,7 +151,7 @@ async function createTask({
         .values({
           projectId,
           userId: userId || null,
-          reporterId: currentUserId,
+          reporterId: isSystemService ? null : currentUserId,
           title: title || "",
           status: resolvedStatus,
           columnId: column?.id ?? null,
@@ -134,46 +187,35 @@ async function createTask({
   }
 
   // Tự động thêm người tạo làm follower cho task (BR-01, BR-03)
-  await db
-    .insert(taskFollowerTable)
-    .values({
-      taskId: createdTask.id,
-      userId: currentUserId,
-    })
-    .catch((err) => {
-      console.error("Lỗi khi tự động thêm follower cho task:", err);
-    });
+  if (!isSystemService) {
+    await db
+      .insert(taskFollowerTable)
+      .values({
+        taskId: createdTask.id,
+        userId: currentUserId,
+      })
+      .catch((err) => {
+        console.error("Lỗi khi tự động thêm follower cho task:", err);
+      });
+  }
 
   // Gán nhãn dán cho task mới tạo (TASK-02)
-  if (labelIds && labelIds.length > 0) {
-    const [project] = await db
-      .select({ workspaceId: projectTable.workspaceId })
-      .from(projectTable)
-      .where(eq(projectTable.id, projectId))
-      .limit(1);
-
-    if (project) {
-      for (const labelId of labelIds) {
-        const label = await db.query.labelTable.findFirst({
-          where: eq(labelTable.id, labelId),
+  if (labelsToAssign.length > 0) {
+    for (const label of labelsToAssign) {
+      await db
+        .insert(labelTable)
+        .values({
+          name: label.name,
+          color: label.color,
+          taskId: createdTask.id,
+          workspaceId: targetProject.workspaceId,
+        })
+        .onConflictDoNothing({
+          target: [labelTable.taskId, labelTable.name],
+        })
+        .catch((err) => {
+          console.error("Lỗi khi gán nhãn dán cho task:", err);
         });
-        if (label && label.workspaceId === project.workspaceId) {
-          await db
-            .insert(labelTable)
-            .values({
-              name: label.name,
-              color: label.color,
-              taskId: createdTask.id,
-              workspaceId: label.workspaceId,
-            })
-            .onConflictDoNothing({
-              target: [labelTable.taskId, labelTable.name],
-            })
-            .catch((err) => {
-              console.error("Lỗi khi gán nhãn dán cho task:", err);
-            });
-        }
-      }
     }
   }
 

@@ -20,6 +20,8 @@ export const projectSchema = v.object({
   createdAt: v.date(),
   isPublic: v.nullable(v.boolean()),
   archivedAt: v.nullable(v.date()),
+  projectRole: v.optional(v.nullable(v.picklist(["pm", "member"] as const))),
+  canManage: v.optional(v.boolean()),
 });
 
 import { SprintDuration } from "./sprint/sprintDuration";

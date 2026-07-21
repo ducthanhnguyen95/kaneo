@@ -4,12 +4,15 @@ import {
   Layers,
   SquareKanban,
   SquircleDashed,
+  UsersRound,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
 import MobileProjectNav from "@/components/common/header/mobile-project-nav";
 import ProjectCrumbSelect from "@/components/common/header/project-crumb-select";
 import WorkspaceCrumbSelect from "@/components/common/header/workspace-crumb-select";
 import Layout from "@/components/common/layout";
+import ProjectAccessDenied from "@/components/project/project-access-denied";
 import CreateProjectModal from "@/components/shared/modals/create-project-modal";
 import { Button } from "@/components/ui/button";
 import { KbdSequence } from "@/components/ui/kbd";
@@ -21,6 +24,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { shortcuts } from "@/constants/shortcuts";
+import { ProjectRequestError } from "@/fetchers/project/project-request-error";
 import useGetProject from "@/hooks/queries/project/use-get-project";
 import { useProjectWebSocket } from "@/hooks/use-project-websocket";
 import { cn } from "@/lib/cn";
@@ -31,7 +35,7 @@ type ProjectLayoutProps = {
   headerActions?: ReactNode;
   children: ReactNode;
   showViewSwitcher?: boolean;
-  activeView?: "backlog" | "board" | "gantt" | "epics";
+  activeView?: "backlog" | "board" | "gantt" | "epics" | "members";
 };
 
 export default function ProjectLayout({
@@ -42,13 +46,19 @@ export default function ProjectLayout({
   showViewSwitcher = true,
   activeView,
 }: ProjectLayoutProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { data: project } = useGetProject({ id: projectId, workspaceId });
+  const projectQuery = useGetProject({ id: projectId, workspaceId });
+  const project = projectQuery.data;
   const [isCreateProjectModalOpen, setIsCreateProjectModalOpen] =
     useState(false);
 
-  useProjectWebSocket(projectId);
+  const isAccessDenied =
+    projectQuery.error instanceof ProjectRequestError &&
+    projectQuery.error.status === 403;
+
+  useProjectWebSocket(isAccessDenied ? "" : projectId);
 
   const resolvedView =
     activeView ??
@@ -58,7 +68,9 @@ export default function ProjectLayout({
         ? "gantt"
         : location.pathname.includes("/epics")
           ? "epics"
-          : "board");
+          : location.pathname.includes("/members")
+            ? "members"
+            : "board");
 
   const handleNavigateToBacklog = () => {
     navigate({
@@ -88,6 +100,13 @@ export default function ProjectLayout({
     });
   };
 
+  const handleNavigateToMembers = () => {
+    navigate({
+      to: "/dashboard/workspace/$workspaceId/project/$projectId/members",
+      params: { workspaceId, projectId },
+    });
+  };
+
   const handleProjectSwitch = (nextProjectId: string) => {
     navigate({
       to:
@@ -95,13 +114,27 @@ export default function ProjectLayout({
           ? "/dashboard/workspace/$workspaceId/project/$projectId/backlog"
           : resolvedView === "gantt"
             ? "/dashboard/workspace/$workspaceId/project/$projectId/gantt"
-            : "/dashboard/workspace/$workspaceId/project/$projectId/board",
+            : resolvedView === "epics"
+              ? "/dashboard/workspace/$workspaceId/project/$projectId/epics"
+              : resolvedView === "members"
+                ? "/dashboard/workspace/$workspaceId/project/$projectId/members"
+                : "/dashboard/workspace/$workspaceId/project/$projectId/board",
       params: {
         workspaceId,
         projectId: nextProjectId,
       },
     });
   };
+
+  if (isAccessDenied) {
+    return (
+      <Layout>
+        <Layout.Content>
+          <ProjectAccessDenied workspaceId={workspaceId} />
+        </Layout.Content>
+      </Layout>
+    );
+  }
 
   return (
     <Layout>
@@ -145,10 +178,12 @@ export default function ProjectLayout({
               <MobileProjectNav
                 workspaceId={workspaceId}
                 projectId={projectId}
-                activeView={resolvedView === "epics" ? "board" : resolvedView}
+                activeView={resolvedView}
                 onSelectBacklog={handleNavigateToBacklog}
                 onSelectBoard={handleNavigateToBoard}
+                onSelectEpics={handleNavigateToEpics}
                 onSelectGantt={handleNavigateToGantt}
+                onSelectMembers={handleNavigateToMembers}
                 onSelectProject={handleProjectSwitch}
                 onAddProject={() => setIsCreateProjectModalOpen(true)}
               />
@@ -203,6 +238,19 @@ export default function ProjectLayout({
                 >
                   <Layers className="size-3.5" />
                   Epics
+                </Button>
+                <Button
+                  type="button"
+                  variant={resolvedView === "members" ? "secondary" : "ghost"}
+                  size="xs"
+                  onClick={handleNavigateToMembers}
+                  className={cn(
+                    "h-6 gap-1.5 rounded-md px-2 text-xs",
+                    resolvedView !== "members" && "text-muted-foreground",
+                  )}
+                >
+                  <UsersRound aria-hidden="true" className="size-3.5" />
+                  {t("projectMembers:navigation.members")}
                 </Button>
               </div>
             )}

@@ -16,6 +16,7 @@ import {
   jiraUserCredentialTable,
   labelTable,
   notificationTable,
+  projectMemberTable,
   projectTable,
   sessionTable,
   slackReminderSettingTable,
@@ -54,6 +55,7 @@ export const userTableRelations = relations(userTable, ({ many, one }) => ({
   sentInvitations: many(invitationTable),
   apikeys: many(apikeyTable),
   followedTasks: many(taskFollowerTable),
+  projectMemberships: many(projectMemberTable),
 }));
 
 export const sessionTableRelations = relations(sessionTable, ({ one }) => ({
@@ -115,10 +117,25 @@ export const projectTableRelations = relations(
     workflowRules: many(workflowRuleTable),
     githubIntegration: many(githubIntegrationTable),
     integrations: many(integrationTable),
+    members: many(projectMemberTable),
     notificationWorkspaceProjects: many(userNotificationWorkspaceProjectTable),
     slackReminderSetting: one(slackReminderSettingTable, {
       fields: [projectTable.slackReminderSettingId],
       references: [slackReminderSettingTable.id],
+    }),
+  }),
+);
+
+export const projectMemberTableRelations = relations(
+  projectMemberTable,
+  ({ one }) => ({
+    project: one(projectTable, {
+      fields: [projectMemberTable.projectId],
+      references: [projectTable.id],
+    }),
+    user: one(userTable, {
+      fields: [projectMemberTable.userId],
+      references: [userTable.id],
     }),
   }),
 );

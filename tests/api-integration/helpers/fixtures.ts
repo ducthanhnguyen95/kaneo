@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import db, { schema } from "../../../apps/api/src/database";
 import { DEFAULT_PROJECT_COLUMNS } from "../../../apps/api/src/project/controllers/create-project";
 
 export type SeededMemberContext = {
   user: typeof schema.userTable.$inferSelect;
   workspace: typeof schema.workspaceTable.$inferSelect;
+  membership: typeof schema.workspaceUserTable.$inferSelect;
 };
 
 export async function createWorkspaceMember(
@@ -37,14 +39,17 @@ export async function createWorkspaceMember(
     })
     .returning();
 
-  await db.insert(schema.workspaceUserTable).values({
-    workspaceId: workspace.id,
-    userId: user.id,
-    role: overrides?.role ?? "member",
-    joinedAt: new Date(),
-  });
+  const [membership] = await db
+    .insert(schema.workspaceUserTable)
+    .values({
+      workspaceId: workspace.id,
+      userId: user.id,
+      role: overrides?.role ?? "member",
+      joinedAt: new Date(),
+    })
+    .returning();
 
-  return { user, workspace };
+  return { user, workspace, membership };
 }
 
 export async function createProjectFixture({
@@ -67,6 +72,20 @@ export async function createProjectFixture({
       slug,
     })
     .returning();
+
+  const [creator] = await db
+    .select({ userId: schema.workspaceUserTable.userId })
+    .from(schema.workspaceUserTable)
+    .where(eq(schema.workspaceUserTable.workspaceId, workspaceId))
+    .limit(1);
+
+  if (creator) {
+    await db.insert(schema.projectMemberTable).values({
+      projectId: project.id,
+      userId: creator.userId,
+      role: "pm",
+    });
+  }
 
   const insertedColumns: (typeof schema.columnTable.$inferSelect)[] = [];
 

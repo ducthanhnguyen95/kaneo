@@ -60,7 +60,19 @@ async function getTaskRelations(taskId: string) {
     }
   }
 
-  return relations.map((rel) => ({
+  const requestedTask = tasks.get(taskId);
+  const projectRelations = requestedTask
+    ? relations.filter((relation) => {
+        const sourceTask = tasks.get(relation.sourceTaskId);
+        const targetTask = tasks.get(relation.targetTaskId);
+        return (
+          sourceTask?.projectId === requestedTask.projectId &&
+          targetTask?.projectId === requestedTask.projectId
+        );
+      })
+    : [];
+
+  return projectRelations.map((rel) => ({
     ...rel,
     sourceTask: tasks.get(rel.sourceTaskId) ?? null,
     targetTask: tasks.get(rel.targetTaskId) ?? null,

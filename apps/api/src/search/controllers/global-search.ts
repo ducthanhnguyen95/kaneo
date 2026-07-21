@@ -1,7 +1,8 @@
-import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, ilike, inArray, or, sql } from "drizzle-orm";
 import db from "../../database";
 import {
   activityTable,
+  projectMemberTable,
   projectTable,
   taskTable,
   userTable,
@@ -127,7 +128,10 @@ async function globalSearch(params: SearchParams): Promise<{
   }
 
   const userWorkspaces = await db
-    .select({ workspaceId: workspaceUserTable.workspaceId })
+    .select({
+      workspaceId: workspaceUserTable.workspaceId,
+      role: workspaceUserTable.role,
+    })
     .from(workspaceUserTable)
     .where(eq(workspaceUserTable.userId, resolvedUserId));
 
@@ -139,17 +143,63 @@ async function globalSearch(params: SearchParams): Promise<{
     return { results: [], totalCount: 0, searchQuery: query };
   }
 
+  if (workspaceId && !accessibleWorkspaceIds.includes(workspaceId)) {
+    return { results: [], totalCount: 0, searchQuery: query };
+  }
+
+  const elevatedWorkspaceIds = userWorkspaces
+    .filter(
+      (membership) =>
+        membership.role === "owner" || membership.role === "admin",
+    )
+    .map((membership) => membership.workspaceId);
+  const memberWorkspaceIds = userWorkspaces
+    .filter(
+      (membership) =>
+        membership.role !== "owner" && membership.role !== "admin",
+    )
+    .map((membership) => membership.workspaceId);
+
+  const elevatedProjectVisibility =
+    elevatedWorkspaceIds.length > 0
+      ? inArray(projectTable.workspaceId, elevatedWorkspaceIds)
+      : undefined;
+  const memberProjectVisibility =
+    memberWorkspaceIds.length > 0
+      ? and(
+          inArray(projectTable.workspaceId, memberWorkspaceIds),
+          exists(
+            db
+              .select({ id: projectMemberTable.id })
+              .from(projectMemberTable)
+              .where(
+                and(
+                  eq(projectMemberTable.projectId, projectTable.id),
+                  eq(projectMemberTable.userId, resolvedUserId),
+                ),
+              ),
+          ),
+        )
+      : undefined;
+  const projectVisibility =
+    elevatedProjectVisibility && memberProjectVisibility
+      ? or(elevatedProjectVisibility, memberProjectVisibility)
+      : (elevatedProjectVisibility ?? memberProjectVisibility);
+
   const results: SearchResult[] = [];
   const searchPattern = `%${query.toLowerCase()}%`;
 
-  const workspaceFilter = workspaceId
-    ? eq(projectTable.workspaceId, workspaceId)
-    : inArray(projectTable.workspaceId, accessibleWorkspaceIds);
+  const projectScopeFilter = projectVisibility
+    ? and(
+        projectVisibility,
+        workspaceId ? eq(projectTable.workspaceId, workspaceId) : undefined,
+      )
+    : undefined;
 
   // Check if query matches short-id pattern (e.g. "DEP-23")
   const shortIdMatch = query.match(/^([A-Za-z][\w-]*)-(\d+)$/);
 
-  if (type === "all" || type === "tasks") {
+  if ((type === "all" || type === "tasks") && projectScopeFilter) {
     const seenTaskIds = new Set<string>();
 
     // If query matches short-id pattern, look up by project slug + task number first
@@ -184,7 +234,7 @@ async function globalSearch(params: SearchParams): Promise<{
         .leftJoin(userTable, eq(taskTable.userId, userTable.id))
         .where(
           and(
-            workspaceFilter,
+            projectScopeFilter,
             projectId ? eq(taskTable.projectId, projectId) : undefined,
             ilike(projectTable.slug, slug),
             eq(taskTable.number, taskNumber),
@@ -248,7 +298,7 @@ async function globalSearch(params: SearchParams): Promise<{
       .leftJoin(userTable, eq(taskTable.userId, userTable.id))
       .where(
         and(
-          workspaceFilter,
+          projectScopeFilter,
           projectId ? eq(taskTable.projectId, projectId) : undefined,
           or(
             ilike(taskTable.title, searchPattern),
@@ -284,7 +334,7 @@ async function globalSearch(params: SearchParams): Promise<{
     }
   }
 
-  if (type === "all" || type === "projects") {
+  if ((type === "all" || type === "projects") && projectScopeFilter) {
     const projectRelevanceScore = sql<number>`
       CASE
         WHEN LOWER(${projectTable.name}) LIKE ${searchPattern} THEN 3
@@ -308,7 +358,8 @@ async function globalSearch(params: SearchParams): Promise<{
       .leftJoin(workspaceTable, eq(projectTable.workspaceId, workspaceTable.id))
       .where(
         and(
-          workspaceFilter,
+          projectScopeFilter,
+          projectId ? eq(projectTable.id, projectId) : undefined,
           or(
             ilike(projectTable.name, searchPattern),
             ilike(projectTable.description, searchPattern),
@@ -354,9 +405,12 @@ async function globalSearch(params: SearchParams): Promise<{
         relevanceScore: workspaceRelevanceScore.as("relevanceScore"),
       })
       .from(workspaceTable)
-      .leftJoin(
+      .innerJoin(
         workspaceUserTable,
-        eq(workspaceTable.id, workspaceUserTable.workspaceId),
+        and(
+          eq(workspaceTable.id, workspaceUserTable.workspaceId),
+          eq(workspaceUserTable.userId, resolvedUserId),
+        ),
       )
       .where(
         and(
@@ -386,7 +440,10 @@ async function globalSearch(params: SearchParams): Promise<{
     }
   }
 
-  if (type === "all" || type === "comments" || type === "activities") {
+  if (
+    (type === "all" || type === "comments" || type === "activities") &&
+    projectScopeFilter
+  ) {
     const searchableActivityText = sql<string>`COALESCE(${activityTable.content}, CAST(${activityTable.eventData} AS text), '')`;
     const activityRelevanceScore = sql<number>`
       CASE
@@ -422,7 +479,7 @@ async function globalSearch(params: SearchParams): Promise<{
       .leftJoin(userTable, eq(activityTable.userId, userTable.id))
       .where(
         and(
-          workspaceFilter,
+          projectScopeFilter,
           projectId ? eq(taskTable.projectId, projectId) : undefined,
           or(
             ilike(searchableActivityText, searchPattern),

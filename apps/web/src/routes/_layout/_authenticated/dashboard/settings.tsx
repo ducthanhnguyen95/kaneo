@@ -46,6 +46,7 @@ function SettingsLayout() {
   const { data: projects } = useGetProjects({
     workspaceId: workspace?.id ?? "",
   });
+  const manageableProjects = projects?.filter((project) => project.canManage);
 
   const handleBackToWorkspace = () => {
     if (resolvedWorkspaceId) {
@@ -113,7 +114,7 @@ function SettingsLayout() {
                   {t("navigation:page.settingsWorkspaceTab")}
                 </TabsTrigger>
                 <TabsTrigger
-                  disabled={projects?.length === 0}
+                  disabled={manageableProjects?.length === 0}
                   value="project"
                   className="[&[data-state=active]]:border [&[data-state=active]]:border-border [&[data-state=active]]:rounded-md [&[data-state=active]]:bg-card"
                   onClick={() =>

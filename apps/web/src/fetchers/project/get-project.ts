@@ -1,4 +1,5 @@
 import { client } from "@kaneo/libs";
+import { ProjectRequestError } from "./project-request-error";
 
 export type GetProjectRequest = {
   id: string;
@@ -12,7 +13,7 @@ async function getProject({ id }: GetProjectRequest) {
 
   if (!response.ok) {
     const error = await response.text();
-    throw new Error(error);
+    throw new ProjectRequestError(error, response.status);
   }
 
   const data = await response.json();

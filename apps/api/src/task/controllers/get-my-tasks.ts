@@ -1,6 +1,7 @@
 import { and, eq, ne } from "drizzle-orm";
 import db from "../../database";
 import { projectTable, taskTable, userTable } from "../../database/schema";
+import { visibleProjectCondition } from "../../utils/project-visibility";
 import type { TaskType } from "../validate-task-fields";
 
 async function getMyTasks({
@@ -16,6 +17,7 @@ async function getMyTasks({
     eq(taskTable.userId, userId),
     eq(taskTable.isDeleted, false),
     eq(projectTable.workspaceId, workspaceId),
+    visibleProjectCondition(userId),
   ];
 
   if (!includeCompleted) {

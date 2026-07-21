@@ -12,6 +12,7 @@ import {
   workspaceTable,
 } from "../database/schema";
 import { assertPublicWebhookDestination } from "../plugins/generic-webhook/config";
+import { getProjectAccess } from "../utils/project-access";
 import { decryptSecret } from "./secrets";
 
 const DEFAULT_OUTBOUND_FETCH_TIMEOUT_MS = 15_000;
@@ -355,6 +356,24 @@ export async function deliverNotification(
         "resolveNotificationContext returned null (missing resource, deleted task, or unsupported resource type)",
     });
     return;
+  }
+
+  if (context.projectId) {
+    try {
+      const access = await getProjectAccess(
+        notification.userId,
+        context.projectId,
+      );
+      if (!access.canView) return;
+    } catch (error) {
+      console.info("Notification delivery skipped: project access revoked", {
+        notificationId,
+        projectId: context.projectId,
+        userId: notification.userId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
   }
 
   const [user] = await db

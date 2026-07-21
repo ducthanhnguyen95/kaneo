@@ -1,13 +1,19 @@
-import { and, asc, eq, max } from "drizzle-orm";
+import { and, asc, eq, inArray, max, or } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
   assetTable,
   columnTable,
+  externalLinkTable,
+  projectMemberTable,
   projectTable,
+  taskFollowerTable,
+  taskRelationTable,
   taskTable,
+  workspaceUserTable,
 } from "../../database/schema";
 import { publishEvent } from "../../events";
+import { requireProjectAccess } from "../../utils/project-access";
 import getNextTaskNumber from "./get-next-task-number";
 
 type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -20,11 +26,12 @@ function isSameProjectMove(
 }
 
 async function resolveDestinationStatus(
+  dbOrTx: DbOrTx,
   destinationProjectId: string,
   currentStatus: string,
   requestedStatus?: string,
 ) {
-  const destinationColumns = await db
+  const destinationColumns = await dbOrTx
     .select({
       id: columnTable.id,
       slug: columnTable.slug,
@@ -54,7 +61,57 @@ async function resolveDestinationStatus(
     (column) => column.slug === currentStatus,
   );
 
-  return requestedColumn ?? matchingCurrentColumn ?? destinationColumns[0];
+  const fallbackColumn = destinationColumns[0];
+  if (!fallbackColumn) {
+    throw new HTTPException(400, {
+      message: "Destination project does not have a workflow",
+    });
+  }
+
+  return requestedColumn ?? matchingCurrentColumn ?? fallbackColumn;
+}
+
+async function getAllowedDestinationParticipants(
+  dbOrTx: DbOrTx,
+  workspaceId: string,
+  projectId: string,
+  userIds: string[],
+) {
+  const uniqueUserIds = [...new Set(userIds)];
+  if (uniqueUserIds.length === 0) return new Set<string>();
+
+  const rows = await dbOrTx
+    .select({
+      userId: workspaceUserTable.userId,
+      workspaceRole: workspaceUserTable.role,
+      projectRole: projectMemberTable.role,
+    })
+    .from(workspaceUserTable)
+    .leftJoin(
+      projectMemberTable,
+      and(
+        eq(projectMemberTable.projectId, projectId),
+        eq(projectMemberTable.userId, workspaceUserTable.userId),
+      ),
+    )
+    .where(
+      and(
+        eq(workspaceUserTable.workspaceId, workspaceId),
+        inArray(workspaceUserTable.userId, uniqueUserIds),
+      ),
+    );
+
+  return new Set(
+    rows
+      .filter(
+        ({ workspaceRole, projectRole }) =>
+          workspaceRole === "owner" ||
+          workspaceRole === "admin" ||
+          projectRole === "pm" ||
+          projectRole === "member",
+      )
+      .map(({ userId }) => userId),
+  );
 }
 
 async function getNextTaskPosition(
@@ -104,34 +161,97 @@ async function moveTask({
     });
   }
 
-  const [sourceProject, destinationProject] = await Promise.all([
-    db.query.projectTable.findFirst({
-      where: eq(projectTable.id, existingTask.projectId),
-    }),
-    db.query.projectTable.findFirst({
-      where: eq(projectTable.id, destinationProjectId),
-    }),
-  ]);
+  // Authorize the destination before resolving any of its workflow or project
+  // details. This keeps the move endpoint from exposing destination data to a
+  // user who can only see the source project.
+  await requireProjectAccess(currentUserId, destinationProjectId, "view");
 
-  if (!sourceProject || !destinationProject) {
-    throw new HTTPException(404, {
-      message: "Project not found",
-    });
-  }
+  const result = await db.transaction(async (tx) => {
+    // Membership changes lock their project as well, so these locks make the
+    // access re-check and the move one atomic decision. A stable order avoids
+    // deadlocks when concurrent moves travel in opposite directions.
+    const lockedProjects = await tx
+      .select({
+        id: projectTable.id,
+        name: projectTable.name,
+        workspaceId: projectTable.workspaceId,
+      })
+      .from(projectTable)
+      .where(
+        inArray(projectTable.id, [
+          existingTask.projectId,
+          destinationProjectId,
+        ]),
+      )
+      .orderBy(asc(projectTable.id))
+      .for("update");
 
-  if (sourceProject.workspaceId !== destinationProject.workspaceId) {
-    throw new HTTPException(400, {
-      message: "Tasks can only be moved within the same workspace",
-    });
-  }
+    const sourceProject = lockedProjects.find(
+      (project) => project.id === existingTask.projectId,
+    );
+    const destinationProject = lockedProjects.find(
+      (project) => project.id === destinationProjectId,
+    );
 
-  const resolvedColumn = await resolveDestinationStatus(
-    destinationProjectId,
-    existingTask.status,
-    destinationStatus,
-  );
+    if (!sourceProject || !destinationProject) {
+      throw new HTTPException(404, { message: "Project not found" });
+    }
 
-  const movedTask = await db.transaction(async (tx) => {
+    if (sourceProject.workspaceId !== destinationProject.workspaceId) {
+      throw new HTTPException(400, {
+        message: "Tasks can only be moved within the same workspace",
+      });
+    }
+
+    const [lockedTask] = await tx
+      .select()
+      .from(taskTable)
+      .where(eq(taskTable.id, taskId))
+      .limit(1)
+      .for("update");
+
+    if (!lockedTask) {
+      throw new HTTPException(404, { message: "Task not found" });
+    }
+
+    if (lockedTask.projectId !== sourceProject.id) {
+      throw new HTTPException(409, {
+        message: "Task was moved by another request",
+      });
+    }
+
+    const followers = await tx
+      .select({ userId: taskFollowerTable.userId })
+      .from(taskFollowerTable)
+      .where(eq(taskFollowerTable.taskId, taskId));
+
+    const allowedParticipants = await getAllowedDestinationParticipants(
+      tx,
+      destinationProject.workspaceId,
+      destinationProject.id,
+      [
+        currentUserId,
+        ...(lockedTask.userId ? [lockedTask.userId] : []),
+        ...(lockedTask.reporterId ? [lockedTask.reporterId] : []),
+        ...followers.map((follower) => follower.userId),
+      ],
+    );
+
+    // Re-check after taking the project lock. A PM may have removed the actor
+    // from the destination while this request was waiting to enter the move.
+    if (!allowedParticipants.has(currentUserId)) {
+      throw new HTTPException(403, {
+        message: "You do not have permission to access this project",
+      });
+    }
+
+    const resolvedColumn = await resolveDestinationStatus(
+      tx,
+      destinationProjectId,
+      lockedTask.status,
+      destinationStatus,
+    );
+
     const [nextTaskNumber, nextPosition] = await Promise.all([
       getNextTaskNumber(destinationProjectId, tx),
       getNextTaskPosition(
@@ -142,6 +262,50 @@ async function moveTask({
       ),
     ]);
 
+    const invalidFollowerIds = followers
+      .map((follower) => follower.userId)
+      .filter((userId) => !allowedParticipants.has(userId));
+
+    if (invalidFollowerIds.length > 0) {
+      await tx
+        .delete(taskFollowerTable)
+        .where(
+          and(
+            eq(taskFollowerTable.taskId, taskId),
+            inArray(taskFollowerTable.userId, invalidFollowerIds),
+          ),
+        );
+    }
+
+    // Hierarchy, sprint, and task relations are project-scoped. Moving a
+    // single task detaches both sides that would otherwise become an invalid
+    // cross-project reference.
+    await tx
+      .update(taskTable)
+      .set({ parentId: null })
+      .where(
+        and(
+          eq(taskTable.parentId, taskId),
+          eq(taskTable.projectId, sourceProject.id),
+        ),
+      );
+
+    await tx
+      .delete(taskRelationTable)
+      .where(
+        or(
+          eq(taskRelationTable.sourceTaskId, taskId),
+          eq(taskRelationTable.targetTaskId, taskId),
+        ),
+      );
+
+    // External links are owned by a project integration. Reusing a source
+    // integration reference after the task moves would let destination users
+    // observe or mutate data through credentials they cannot manage.
+    await tx
+      .delete(externalLinkTable)
+      .where(eq(externalLinkTable.taskId, taskId));
+
     const [updatedTask] = await tx
       .update(taskTable)
       .set({
@@ -150,8 +314,24 @@ async function moveTask({
         columnId: resolvedColumn.id,
         number: nextTaskNumber + 1,
         position: nextPosition,
+        parentId: null,
+        sprintId: null,
+        userId:
+          lockedTask.userId && allowedParticipants.has(lockedTask.userId)
+            ? lockedTask.userId
+            : null,
+        reporterId:
+          lockedTask.reporterId &&
+          allowedParticipants.has(lockedTask.reporterId)
+            ? lockedTask.reporterId
+            : null,
       })
-      .where(eq(taskTable.id, taskId))
+      .where(
+        and(
+          eq(taskTable.id, taskId),
+          eq(taskTable.projectId, sourceProject.id),
+        ),
+      )
       .returning();
 
     if (!updatedTask) {
@@ -165,25 +345,30 @@ async function moveTask({
       .set({ projectId: destinationProjectId })
       .where(eq(assetTable.taskId, taskId));
 
-    return updatedTask;
+    return {
+      movedTask: updatedTask,
+      sourceProject,
+      destinationProject,
+      newStatus: resolvedColumn.slug,
+    };
   });
 
   await publishEvent("task.moved", {
     taskId,
     type: "moved",
     userId: currentUserId,
-    fromProjectId: sourceProject.id,
-    fromProjectName: sourceProject.name,
-    toProjectId: destinationProject.id,
-    toProjectName: destinationProject.name,
+    fromProjectId: result.sourceProject.id,
+    fromProjectName: result.sourceProject.name,
+    toProjectId: result.destinationProject.id,
+    toProjectName: result.destinationProject.name,
     oldStatus: existingTask.status,
-    newStatus: resolvedColumn.slug,
+    newStatus: result.newStatus,
   });
 
   return {
-    task: movedTask,
-    sourceProjectId: sourceProject.id,
-    destinationProjectId: destinationProject.id,
+    task: result.movedTask,
+    sourceProjectId: result.sourceProject.id,
+    destinationProjectId: result.destinationProject.id,
   };
 }
 

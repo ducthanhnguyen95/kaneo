@@ -1797,7 +1797,8 @@
 				"name": "Nom",
 				"role": "Rôle",
 				"joined": "Rejoint",
-				"actions": "Actions"
+				"actions": "Actions",
+				"projects": "Projets"
 			},
 			"memberRolePending": "{{role}} (En attente)",
 			"ariaCancelInvitation": "Annuler l'invitation",
@@ -1811,7 +1812,8 @@
 			"removeSuccess": "Membre de l'équipe supprimé avec succès",
 			"removeError": "Échec de la suppression du membre de l'équipe",
 			"cancelInviteSuccess": "Invitation annulée avec succès",
-			"cancelInviteError": "Échec de l'annulation de l'invitation"
+			"cancelInviteError": "Échec de l'annulation de l'invitation",
+			"projectCountUnavailable": "Le nombre de projets est actuellement indisponible"
 		},
 		"teams": {
 			"pageTitle": "Équipes",
@@ -1881,6 +1883,84 @@
 		},
 		"branding": {
 			"poweredBy": "Propulsé par"
+		}
+	},
+	"projectMembers": {
+		"navigation": {
+			"members": "Membres"
+		},
+		"pageTitle": "Membres de {{project}}",
+		"projectFallback": "ce projet",
+		"title": "Membres du projet",
+		"description": "Personnes autorisées à collaborer sur ce projet : {{count}}.",
+		"loading": "Chargement des membres du projet",
+		"roleUpdating": "Mise à jour du rôle…",
+		"lastPmDescription": "Désignez d’abord un autre PM avant de retirer ce responsable de projet ou de modifier son rôle.",
+		"roles": {
+			"pm": "PM",
+			"member": "Membre"
+		},
+		"table": {
+			"label": "Membres du projet",
+			"member": "Membre",
+			"team": "Équipe",
+			"projectRole": "Rôle dans le projet",
+			"actions": "Actions"
+		},
+		"member": {
+			"avatarAlt": "Avatar de {{name}}",
+			"moreTeams": "{{count}} équipes supplémentaires"
+		},
+		"actions": {
+			"addMembers": "Ajouter des membres",
+			"removeMember": "Retirer {{name}}",
+			"retry": "Réessayer",
+			"clearSearch": "Effacer la recherche"
+		},
+		"addDialog": {
+			"title": "Ajouter des membres au projet",
+			"description": "Choisissez des membres de l’espace de travail. Les nouveaux membres reçoivent le rôle Membre.",
+			"searchLabel": "Rechercher des membres de l’espace de travail",
+			"searchPlaceholder": "Rechercher par nom ou e-mail…",
+			"availableMembersLabel": "Membres disponibles dans l’espace de travail",
+			"addSelected": "Ajouter {{count}} membres",
+			"loadErrorTitle": "Impossible de charger les membres de l’espace de travail",
+			"loadErrorDescription": "Vérifiez votre connexion et réessayez.",
+			"noAvailableTitle": "Tout le monde participe déjà au projet",
+			"noAvailableDescription": "Aucun autre membre de l’espace de travail ne peut être ajouté.",
+			"noResultsTitle": "Aucun membre correspondant",
+			"noResultsDescription": "Aucun membre de l’espace de travail ne correspond à « {{query}} »."
+		},
+		"removeDialog": {
+			"title": "Retirer ce membre du projet ?",
+			"description": "Retirer {{name}} de {{project}} ? Cette personne perdra immédiatement l’accès au projet.",
+			"confirm": "Retirer le membre"
+		},
+		"onlyPm": {
+			"title": "Aucun autre membre pour le moment",
+			"description": "Ajoutez des membres de l’espace de travail lorsque vous souhaitez commencer à collaborer."
+		},
+		"empty": {
+			"title": "Aucun membre du projet trouvé",
+			"description": "Chaque projet doit avoir un PM. Actualisez la liste ou demandez de l’aide à un administrateur de l’espace de travail."
+		},
+		"error": {
+			"title": "Impossible de charger les membres du projet",
+			"description": "Vérifiez votre connexion ou vos autorisations, puis réessayez."
+		},
+		"accessDenied": {
+			"title": "Vous n’avez pas accès à ce projet",
+			"description": "Demandez à un responsable de projet de vous ajouter, ou revenez aux projets auxquels vous avez accès.",
+			"backToProjects": "Retour aux projets"
+		},
+		"toast": {
+			"addSuccess": "{{count}} membres ajoutés au projet",
+			"addError": "Impossible d’ajouter des membres au projet",
+			"removeSuccess": "{{name}} a été retiré du projet",
+			"removeError": "Impossible de retirer ce membre du projet",
+			"roleSuccess": "Le rôle de {{name}} a été remplacé par {{role}}",
+			"roleError": "Impossible de modifier ce rôle dans le projet",
+			"lastPmError": "Désignez d’abord un autre PM avant de modifier ou de retirer le dernier PM"
 		}
 	}
 }

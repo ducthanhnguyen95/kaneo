@@ -1,6 +1,7 @@
 import { and, eq, gte, lte } from "drizzle-orm";
 import db from "../../database";
 import { projectTable, taskTable, timeEntryTable } from "../../database/schema";
+import { visibleProjectCondition } from "../../utils/project-visibility";
 import { type Period, resolveDateRange } from "./_date-range";
 
 async function getMyTimeLogs({
@@ -42,6 +43,7 @@ async function getMyTimeLogs({
       and(
         eq(timeEntryTable.userId, userId),
         eq(projectTable.workspaceId, workspaceId),
+        visibleProjectCondition(userId),
         gte(timeEntryTable.startTime, from),
         lte(timeEntryTable.startTime, to),
       ),

@@ -67,7 +67,7 @@ const sprint = new Hono<{
       },
     }),
     validator("param", v.object({ projectId: v.string() })),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
       const created = await createSprintCtrl(projectId);
@@ -100,7 +100,7 @@ const sprint = new Hono<{
         endDate: v.optional(v.nullable(v.string())),
       }),
     ),
-    workspaceAccess.fromSprint("id"),
+    workspaceAccess.fromSprint("id", "manage"),
     async (c) => {
       const { id } = c.req.valid("param");
       const data = c.req.valid("json");
@@ -134,7 +134,7 @@ const sprint = new Hono<{
         endDate: v.optional(v.nullable(v.string())),
       }),
     ),
-    workspaceAccess.fromSprint("id"),
+    workspaceAccess.fromSprint("id", "manage"),
     async (c) => {
       const { id } = c.req.valid("param");
       const data = c.req.valid("json");
@@ -164,7 +164,7 @@ const sprint = new Hono<{
         destinationSprintId: v.optional(v.nullable(v.string())),
       }),
     ),
-    workspaceAccess.fromSprint("id"),
+    workspaceAccess.fromSprint("id", "manage"),
     async (c) => {
       const { id } = c.req.valid("param");
       const data = c.req.valid("json");
@@ -190,7 +190,7 @@ const sprint = new Hono<{
       },
     }),
     validator("param", v.object({ id: v.string() })),
-    workspaceAccess.fromSprint("id"),
+    workspaceAccess.fromSprint("id", "manage"),
     async (c) => {
       const { id } = c.req.valid("param");
       await deleteSprintCtrl(id);

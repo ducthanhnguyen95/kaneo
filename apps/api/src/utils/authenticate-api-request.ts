@@ -28,7 +28,7 @@ function parseBearerToken(authHeader: string | undefined): {
   }
 
   return {
-    token: match[1],
+    token: match[1] ?? null,
     malformed: false,
   };
 }
@@ -89,7 +89,7 @@ export async function authenticateApiRequest(c: Context): Promise<void> {
 }
 
 export async function resolveAssetBearerOrCookie(c: Context): Promise<{
-  userId: string;
+  userId: string | null;
   apiKeyId?: string;
 }> {
   const { token, malformed } = parseBearerToken(c.req.header("Authorization"));
@@ -116,7 +116,7 @@ export async function resolveAssetBearerOrCookie(c: Context): Promise<{
     headers: c.req.raw.headers,
   });
   if (!sessionResult?.user) {
-    throw new HTTPException(401, { message: "Unauthorized" });
+    return { userId: null };
   }
 
   return { userId: sessionResult.user.id };

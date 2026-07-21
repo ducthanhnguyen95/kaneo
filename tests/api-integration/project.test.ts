@@ -72,6 +72,20 @@ describe("API integration: project creation", () => {
       slug: "roadmap",
     });
 
+    const creatorMembership = await db.query.projectMemberTable.findFirst({
+      where: (projectMember, { and, eq }) =>
+        and(
+          eq(projectMember.projectId, payload.id),
+          eq(projectMember.userId, member.user.id),
+        ),
+    });
+
+    expect(creatorMembership).toMatchObject({
+      projectId: payload.id,
+      userId: member.user.id,
+      role: "pm",
+    });
+
     const columns = await db.query.columnTable.findMany({
       where: eq(schema.columnTable.projectId, payload.id),
       orderBy: (column, { asc }) => [asc(column.position)],

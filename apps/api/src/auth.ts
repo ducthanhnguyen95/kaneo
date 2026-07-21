@@ -26,6 +26,7 @@ import { publishEvent } from "./events";
 import { checkRegistrationAllowed } from "./utils/check-registration-allowed";
 import { generateDemoName } from "./utils/generate-demo-name";
 import { getGithubSsoOAuthCredentials } from "./utils/github-sso-env";
+import { offboardWorkspaceMember } from "./utils/offboard-workspace-member";
 
 config();
 
@@ -399,6 +400,9 @@ export const auth = betterAuth({
         },
       },
       delete: {
+        before: async (member: any) => {
+          await offboardWorkspaceMember(member.workspaceId, member.userId);
+        },
         after: async (member: any) => {
           // workspace.member_removed
           publishEvent("workspace.member_removed", {

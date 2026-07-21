@@ -24,10 +24,12 @@ const workspace = new Hono<{
               v.array(
                 v.object({
                   id: v.string(),
+                  userId: v.string(),
                   name: v.string(),
                   email: v.string(),
                   image: v.nullable(v.string()),
                   role: v.string(),
+                  projectCount: v.number(),
                 }),
               ),
             ),

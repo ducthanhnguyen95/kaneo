@@ -94,6 +94,17 @@ function deliverToLocalConnections(
 
   const payload = JSON.stringify(message);
   for (const conn of connections) {
+    if (
+      message.type === "PROJECT_ACCESS_REVOKED" &&
+      message.targetUserId === conn.userId
+    ) {
+      try {
+        conn.ws.close(1008, "Project access revoked");
+      } finally {
+        connections.delete(conn);
+      }
+      continue;
+    }
     if (excludeInitiatorId && conn.initiatorId === excludeInitiatorId) continue;
     try {
       conn.ws.send(payload);
@@ -128,6 +139,19 @@ export function removeConnection(projectId: string, conn: ProjectConnection) {
       projectConnections.delete(projectId);
     }
   }
+}
+
+export function revokeProjectUserAccess(projectId: string, userId: string) {
+  const message: ProjectBroadcastMessage = {
+    type: "PROJECT_ACCESS_REVOKED",
+    projectId,
+    targetUserId: userId,
+  };
+
+  // Revoke local sockets immediately, then publish so other API instances do
+  // the same through the configured broadcast adapter.
+  deliverToLocalConnections(projectId, message);
+  broadcastToProject(projectId, message);
 }
 
 export function broadcastToProject(
