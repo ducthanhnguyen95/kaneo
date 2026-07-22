@@ -1895,8 +1895,6 @@
 		},
 		"pageTitle": "Mitglieder von {{project}}",
 		"projectFallback": "diesem Projekt",
-		"title": "Projektmitglieder",
-		"description": "Personen, die an diesem Projekt mitarbeiten können: {{count}}.",
 		"loading": "Projektmitglieder werden geladen",
 		"roleUpdating": "Rolle wird aktualisiert…",
 		"lastPmDescription": "Weisen Sie zuerst eine weitere Person als PM zu, bevor Sie diesen Projektmanager entfernen oder seine Rolle ändern.",
@@ -1906,7 +1904,7 @@
 		},
 		"table": {
 			"label": "Projektmitglieder",
-			"member": "Mitglied",
+			"name": "Name",
 			"team": "Team",
 			"projectRole": "Projektrolle",
 			"actions": "Aktionen"

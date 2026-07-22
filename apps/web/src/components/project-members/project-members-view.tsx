@@ -29,14 +29,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import {
-  Frame,
-  FrameDescription,
-  FrameFooter,
-  FrameHeader,
-  FramePanel,
-  FrameTitle,
-} from "@/components/ui/frame";
+import { Frame, FrameFooter, FramePanel } from "@/components/ui/frame";
 import {
   Select,
   SelectItem,
@@ -257,15 +250,6 @@ export default function ProjectMembersView({
     <>
       <div className="h-full overflow-y-auto p-4 sm:p-6">
         <Frame className="mx-auto w-full max-w-6xl">
-          <FrameHeader>
-            <FrameTitle>{t("projectMembers:title")}</FrameTitle>
-            <FrameDescription>
-              {t("projectMembers:description", {
-                count: data ? members.length : "…",
-              })}
-            </FrameDescription>
-          </FrameHeader>
-
           <FramePanel className="overflow-x-auto p-0">
             {isLoading ? (
               <LoadingMembersTable />
@@ -319,7 +303,7 @@ export default function ProjectMembersView({
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-[42%] ps-5">
-                      {t("projectMembers:table.member")}
+                      {t("projectMembers:table.name")}
                     </TableHead>
                     <TableHead className="w-[23%]">
                       {t("projectMembers:table.team")}
@@ -386,15 +370,7 @@ export default function ProjectMembersView({
                                   )
                                 }
                               >
-                                <SelectTrigger
-                                  size="sm"
-                                  className="w-28"
-                                  aria-describedby={
-                                    isLastPm
-                                      ? `last-pm-description-${member.userId}`
-                                      : undefined
-                                  }
-                                >
+                                <SelectTrigger size="sm" className="w-28">
                                   <SelectValue>
                                     {t(`projectMembers:roles.${member.role}`)}
                                   </SelectValue>
@@ -416,13 +392,6 @@ export default function ProjectMembersView({
                               {isUpdatingRole ? (
                                 <span className="text-xs text-muted-foreground">
                                   {t("projectMembers:roleUpdating")}
-                                </span>
-                              ) : isLastPm ? (
-                                <span
-                                  id={`last-pm-description-${member.userId}`}
-                                  className="max-w-52 whitespace-normal text-xs text-muted-foreground"
-                                >
-                                  {t("projectMembers:lastPmDescription")}
                                 </span>
                               ) : null}
                             </div>

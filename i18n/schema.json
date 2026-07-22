@@ -6495,12 +6495,6 @@
 				"projectFallback": {
 					"type": "string"
 				},
-				"title": {
-					"type": "string"
-				},
-				"description": {
-					"type": "string"
-				},
 				"loading": {
 					"type": "string"
 				},
@@ -6530,7 +6524,7 @@
 						"label": {
 							"type": "string"
 						},
-						"member": {
+						"name": {
 							"type": "string"
 						},
 						"team": {
@@ -6543,7 +6537,7 @@
 							"type": "string"
 						}
 					},
-					"required": ["label", "member", "team", "projectRole", "actions"]
+					"required": ["label", "name", "team", "projectRole", "actions"]
 				},
 				"member": {
 					"type": "object",
@@ -6741,8 +6735,6 @@
 				"navigation",
 				"pageTitle",
 				"projectFallback",
-				"title",
-				"description",
 				"loading",
 				"roleUpdating",
 				"lastPmDescription",

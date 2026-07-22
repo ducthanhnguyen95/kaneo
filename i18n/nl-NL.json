@@ -1668,8 +1668,6 @@
 		},
 		"pageTitle": "Leden van {{project}}",
 		"projectFallback": "dit project",
-		"title": "Projectleden",
-		"description": "Personen die aan dit project kunnen meewerken: {{count}}.",
 		"loading": "Projectleden laden",
 		"roleUpdating": "Rol bijwerken…",
 		"lastPmDescription": "Wijs eerst een andere PM aan voordat u deze projectmanager verwijdert of diens rol wijzigt.",
@@ -1679,7 +1677,7 @@
 		},
 		"table": {
 			"label": "Projectleden",
-			"member": "Lid",
+			"name": "Naam",
 			"team": "Team",
 			"projectRole": "Projectrol",
 			"actions": "Acties"
