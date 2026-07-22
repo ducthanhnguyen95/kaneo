@@ -2,10 +2,12 @@ import { asc } from "drizzle-orm";
 import db from "../../database";
 import {
   columnTable,
+  projectMemberTable,
   projectTable,
   slackReminderSettingTable,
 } from "../../database/schema";
 import { publishEvent } from "../../events";
+import { insertProjectMemberAudit } from "../../project-member/audit";
 
 export const DEFAULT_PROJECT_COLUMNS = [
   { name: "To Do", slug: "to-do", position: 0, isFinal: false },
@@ -51,6 +53,30 @@ async function createProject(
       });
 
     if (created) {
+      const [creatorMembership] = await tx
+        .insert(projectMemberTable)
+        .values({
+          projectId: created.id,
+          userId,
+          role: "pm",
+        })
+        .returning();
+
+      if (!creatorMembership) {
+        throw new Error("Failed to create the project PM membership");
+      }
+
+      await insertProjectMemberAudit(tx, {
+        action: "project.member_added",
+        projectId: created.id,
+        actorUserId: userId,
+        targetUserId: userId,
+        entityId: creatorMembership.id,
+        oldRole: null,
+        newRole: "pm",
+        snapshot: creatorMembership,
+      });
+
       for (const col of DEFAULT_PROJECT_COLUMNS) {
         await tx.insert(columnTable).values({
           projectId: created.id,

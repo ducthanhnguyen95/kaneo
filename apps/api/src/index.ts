@@ -2,6 +2,7 @@ import { dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import { createNodeWebSocket } from "@hono/node-ws";
+import { APIError } from "better-auth/api";
 import type { Session, User } from "better-auth/types";
 import { eq, isNull } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -57,6 +58,10 @@ import team from "./team";
 import telegramIntegration from "./telegram-integration";
 import timeEntry from "./time-entry";
 import {
+  ApiDomainError,
+  getDatabaseDomainError,
+} from "./utils/api-domain-error";
+import {
   authenticateApiRequest,
   resolveAssetBearerOrCookie,
 } from "./utils/authenticate-api-request";
@@ -76,6 +81,8 @@ import {
   normalizeNullableSchemasForOpenApi30,
   normalizeOrganizationAuthOperations,
 } from "./utils/openapi-spec";
+import { requireProjectAccess } from "./utils/project-access";
+import { isSystemServiceRouteAllowed } from "./utils/system-service-access";
 import { validateWorkspaceAccess } from "./utils/validate-workspace-access";
 import workflowRule from "./workflow-rule";
 import workspace from "./workspace";
@@ -137,6 +144,43 @@ function buildContentDisposition(filename: string) {
 
 export function createApp() {
   const app = new Hono<AppVariables>();
+
+  app.onError((error, c) => {
+    const domainError =
+      error instanceof ApiDomainError ? error : getDatabaseDomainError(error);
+
+    if (domainError) {
+      return c.json(
+        { code: domainError.code, message: domainError.message },
+        domainError.status,
+      );
+    }
+
+    if (error instanceof APIError) {
+      const headers = new Headers(error.headers);
+      headers.set("content-type", "application/json; charset=UTF-8");
+      return new Response(
+        JSON.stringify(
+          error.body ?? {
+            code: "AUTH_ERROR",
+            message: error.message || "Authentication request failed",
+          },
+        ),
+        { status: error.statusCode, headers },
+      );
+    }
+
+    if (error instanceof HTTPException) {
+      return error.getResponse();
+    }
+
+    console.error("Unhandled API error:", error);
+    return c.json(
+      { code: "INTERNAL_SERVER_ERROR", message: "Internal Server Error" },
+      500,
+    );
+  });
+
   const nodeWs = createNodeWebSocket({ app });
   const { upgradeWebSocket, injectWebSocket } = nodeWs;
   const corsOriginSource = [
@@ -244,6 +288,8 @@ export function createApp() {
           mimeType: schema.assetTable.mimeType,
           filename: schema.assetTable.filename,
           workspaceId: schema.assetTable.workspaceId,
+          projectId: schema.assetTable.projectId,
+          surface: schema.assetTable.surface,
           isPublic: schema.projectTable.isPublic,
         })
         .from(schema.assetTable)
@@ -259,19 +305,28 @@ export function createApp() {
       }
 
       const { userId, apiKeyId } = await resolveAssetBearerOrCookie(c);
+      const isPublicDescription =
+        asset.isPublic === true && asset.surface === "description";
 
-      if (userId) {
-        await validateWorkspaceAccess(userId, asset.workspaceId, apiKeyId);
-      } else if (!asset.isPublic) {
+      // Public description assets remain available through the public project
+      // URL even when the browser also has a session for a workspace user who
+      // is not an internal project member.
+      if (!isPublicDescription && userId) {
+        if (apiKeyId) {
+          await validateWorkspaceAccess(userId, asset.workspaceId, apiKeyId);
+        }
+        await requireProjectAccess(userId, asset.projectId, "view");
+      } else if (!isPublicDescription) {
         throw new HTTPException(401, { message: "Unauthorized" });
       }
 
       try {
         const object = await getPrivateObject(asset.objectKey);
+        const publiclyCacheable = isPublicDescription;
 
         return new Response(object.body as BodyInit, {
           headers: {
-            "Cache-Control": asset.isPublic
+            "Cache-Control": publiclyCacheable
               ? "public, max-age=300"
               : "private, max-age=120",
             "Content-Disposition": buildContentDisposition(asset.filename),
@@ -445,7 +500,7 @@ export function createApp() {
       const headers = new Headers(c.req.raw.headers);
 
       // Better Auth API key plugin validates from x-api-key by default.
-      headers.set("x-api-key", bearerMatch[1]);
+      headers.set("x-api-key", bearerMatch[1] ?? "");
 
       return auth.handler(
         new Request(c.req.raw, {
@@ -472,6 +527,15 @@ export function createApp() {
       }
       console.error("API authentication failed:", error);
       throw new HTTPException(500, { message: "Internal Server Error" });
+    }
+
+    if (
+      c.get("isSystemBot") &&
+      !isSystemServiceRouteAllowed(c.req.method, c.req.path)
+    ) {
+      throw new HTTPException(403, {
+        message: "System service token is not allowed for this operation",
+      });
     }
 
     const windowId = c.req.header("X-Kaneo-Window-Id");
@@ -555,17 +619,7 @@ export function createApp() {
       const userId = c.get("userId");
 
       if (projectId) {
-        const [project] = await db
-          .select({ workspaceId: schema.projectTable.workspaceId })
-          .from(schema.projectTable)
-          .where(eq(schema.projectTable.id, projectId))
-          .limit(1);
-
-        if (!project) {
-          throw new HTTPException(401, { message: "Unauthorized" });
-        }
-
-        await validateWorkspaceAccess(userId, project.workspaceId);
+        await requireProjectAccess(userId, projectId, "view");
       }
 
       const windowId = c.req.query("windowId");

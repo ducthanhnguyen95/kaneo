@@ -73,7 +73,8 @@
 				"keyHint": "Used for ticket IDs (e.g., {{example}}-123)",
 				"createButton": "Create Project",
 				"successToast": "Project created successfully",
-				"errorToast": "Failed to create project"
+				"errorToast": "Failed to create project",
+				"pmRequiredError": "Couldn't create the project because no PM could be assigned. Please try again."
 			},
 			"createWorkspace": {
 				"breadcrumbKaneo": "KANEO",
@@ -1885,9 +1886,11 @@
 			"columns": {
 				"name": "Name",
 				"role": "Role",
+				"projects": "Projects",
 				"joined": "Joined",
 				"actions": "Actions"
 			},
+			"projectCountUnavailable": "Project count is currently unavailable",
 			"memberRolePending": "{{role}} (Pending)",
 			"ariaCancelInvitation": "Cancel invitation",
 			"ariaRemoveMember": "Remove member",
@@ -1899,6 +1902,7 @@
 			"cancelInvitation": "Cancel Invitation",
 			"removeSuccess": "Team member removed successfully",
 			"removeError": "Failed to remove team member",
+			"pmReplacementRequired": "Assign another workspace owner before removing this project PM.",
 			"cancelInviteSuccess": "Invitation cancelled successfully",
 			"cancelInviteError": "Failed to cancel invitation"
 		},
@@ -1940,6 +1944,85 @@
 			"deleteDialogDescription": "Are you sure you want to delete \"{{name}}\"? All team members will be removed. This action cannot be undone.",
 			"deleteSuccess": "Team deleted successfully",
 			"deleteError": "Failed to delete team"
+		}
+	},
+	"projectMembers": {
+		"navigation": {
+			"members": "Members"
+		},
+		"pageTitle": "{{project}} members",
+		"projectFallback": "this project",
+		"loading": "Loading project members",
+		"roleUpdating": "Updating role…",
+		"lastPmDescription": "Assign another PM before removing or changing this project manager.",
+		"roles": {
+			"pm": "PM",
+			"member": "Member"
+		},
+		"table": {
+			"label": "Project members",
+			"name": "Name",
+			"team": "Team",
+			"projectRole": "Project role",
+			"actions": "Actions"
+		},
+		"member": {
+			"avatarAlt": "Avatar for {{name}}",
+			"moreTeams": "{{count}} more teams"
+		},
+		"actions": {
+			"addMembers": "Add members",
+			"removeMember": "Remove {{name}}",
+			"retry": "Try again",
+			"clearSearch": "Clear search"
+		},
+		"addDialog": {
+			"title": "Add members to project",
+			"description": "Choose workspace members to add. New members join with the Member role.",
+			"searchLabel": "Search workspace members",
+			"searchPlaceholder": "Search by name or email…",
+			"availableMembersLabel": "Available workspace members",
+			"addSelected": "Add {{count}} members",
+			"loadErrorTitle": "Couldn't load workspace members",
+			"loadErrorDescription": "Check your connection and try again.",
+			"noAvailableTitle": "Everyone is already in the project",
+			"noAvailableDescription": "There are no additional workspace members available to add.",
+			"noResultsTitle": "No matching members",
+			"noResultsDescription": "No workspace members match “{{query}}”."
+		},
+		"removeDialog": {
+			"title": "Remove project member?",
+			"description": "Remove {{name}} from {{project}}? They will immediately lose access to the project.",
+			"confirm": "Remove member"
+		},
+		"onlyPm": {
+			"title": "No additional members yet",
+			"description": "Add workspace members when you're ready to collaborate."
+		},
+		"empty": {
+			"title": "No project members found",
+			"description": "Every project needs a PM. Refresh the list or ask a workspace administrator for help."
+		},
+		"error": {
+			"title": "Couldn't load project members",
+			"description": "Check your connection or permissions, then try again."
+		},
+		"accessDenied": {
+			"title": "You don't have access to this project",
+			"description": "Ask a project manager to add you, or return to the projects you can access.",
+			"backToProjects": "Back to projects"
+		},
+		"toast": {
+			"addSuccess": "Added {{count}} members to the project",
+			"addError": "Couldn't add project members",
+			"removeSuccess": "Removed {{name}} from the project",
+			"removeError": "Couldn't remove this project member",
+			"roleSuccess": "Changed {{name}}'s role to {{role}}",
+			"roleError": "Couldn't change this project role",
+			"lastPmError": "Assign another PM before changing or removing the last PM",
+			"membershipImmutableError": "A project membership cannot be moved to another project",
+			"projectNotFoundError": "This project no longer exists",
+			"workspaceMismatchError": "This person is no longer a member of this workspace"
 		}
 	},
 	"publicProject": {

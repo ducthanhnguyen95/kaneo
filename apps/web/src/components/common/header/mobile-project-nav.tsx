@@ -1,4 +1,13 @@
-import { CalendarDays, Check, Menu, Plus, SquareKanban } from "lucide-react";
+import {
+  CalendarDays,
+  Check,
+  Layers,
+  Menu,
+  Plus,
+  SquareKanban,
+  UsersRound,
+} from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -12,10 +21,12 @@ import { cn } from "@/lib/cn";
 type MobileProjectNavProps = {
   workspaceId: string;
   projectId: string;
-  activeView: "backlog" | "board" | "gantt";
+  activeView: "backlog" | "board" | "gantt" | "epics" | "members";
   onSelectBoard: () => void;
   onSelectBacklog: () => void;
+  onSelectEpics: () => void;
   onSelectGantt: () => void;
+  onSelectMembers: () => void;
   onSelectProject: (projectId: string) => void;
   onAddProject: () => void;
 };
@@ -26,10 +37,13 @@ export default function MobileProjectNav({
   activeView,
   onSelectBoard,
   onSelectBacklog,
+  onSelectEpics,
   onSelectGantt,
+  onSelectMembers,
   onSelectProject,
   onAddProject,
 }: MobileProjectNavProps) {
+  const { t } = useTranslation();
   const { data: projects = [] } = useGetProjects({ workspaceId });
 
   return (
@@ -51,7 +65,7 @@ export default function MobileProjectNav({
             <p className="px-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
               View
             </p>
-            <div className="grid grid-cols-3 gap-1">
+            <div className="grid grid-cols-2 gap-1">
               <button
                 type="button"
                 onClick={onSelectBacklog}
@@ -89,6 +103,32 @@ export default function MobileProjectNav({
               >
                 <CalendarDays className="size-3.5" />
                 Gantt
+              </button>
+              <button
+                type="button"
+                onClick={onSelectEpics}
+                className={cn(
+                  "flex w-full items-center justify-center gap-1 whitespace-nowrap rounded-md border px-2 py-1.5 text-xs font-medium transition-colors",
+                  activeView === "epics"
+                    ? "border-border bg-secondary text-foreground"
+                    : "border-transparent text-muted-foreground hover:bg-accent",
+                )}
+              >
+                <Layers aria-hidden="true" className="size-3.5" />
+                Epics
+              </button>
+              <button
+                type="button"
+                onClick={onSelectMembers}
+                className={cn(
+                  "flex w-full items-center justify-center gap-1 whitespace-nowrap rounded-md border px-2 py-1.5 text-xs font-medium transition-colors",
+                  activeView === "members"
+                    ? "border-border bg-secondary text-foreground"
+                    : "border-transparent text-muted-foreground hover:bg-accent",
+                )}
+              >
+                <UsersRound aria-hidden="true" className="size-3.5" />
+                {t("projectMembers:navigation.members")}
               </button>
             </div>
           </div>

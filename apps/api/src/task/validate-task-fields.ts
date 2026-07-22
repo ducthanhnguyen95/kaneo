@@ -2,7 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
 import db from "../database";
-import { columnTable, taskTable } from "../database/schema";
+import { columnTable, sprintTable, taskTable } from "../database/schema";
 
 // Title is a required field: reject empty or whitespace-only values and
 // normalize by trimming so callers always persist a meaningful title.
@@ -85,6 +85,30 @@ export async function assertValidTaskStatus(
   }
 }
 
+/**
+ * A sprint is a project-scoped resource. Keep the error deliberately stable so
+ * callers cannot use task forms to discover whether a sprint from another
+ * project exists.
+ */
+export async function assertValidTaskSprint(
+  sprintId: string | undefined | null,
+  projectId: string,
+): Promise<void> {
+  if (!sprintId) return;
+
+  const [sprint] = await db
+    .select({ projectId: sprintTable.projectId })
+    .from(sprintTable)
+    .where(eq(sprintTable.id, sprintId))
+    .limit(1);
+
+  if (!sprint || sprint.projectId !== projectId) {
+    throw new HTTPException(400, {
+      message: "Sprint does not exist or belongs to another project",
+    });
+  }
+}
+
 export function coerceStatus(
   status: string,
   validStatuses: string[],
@@ -101,6 +125,7 @@ export function coerceStatus(
 export async function assertValidTaskHierarchy(
   type: string,
   parentId: string | undefined | null,
+  projectId: string,
 ): Promise<void> {
   if (type === "epic" && parentId) {
     throw new HTTPException(400, {
@@ -111,13 +136,23 @@ export async function assertValidTaskHierarchy(
   if (!parentId) return;
 
   const [parent] = await db
-    .select({ id: taskTable.id, type: taskTable.type })
+    .select({
+      id: taskTable.id,
+      type: taskTable.type,
+      projectId: taskTable.projectId,
+    })
     .from(taskTable)
     .where(eq(taskTable.id, parentId))
     .limit(1);
 
   if (!parent) {
     throw new HTTPException(400, { message: "Parent task not found." });
+  }
+
+  if (parent.projectId !== projectId) {
+    throw new HTTPException(400, {
+      message: "Parent task must belong to the same project.",
+    });
   }
 
   if (type === "story" && parent.type !== "epic") {

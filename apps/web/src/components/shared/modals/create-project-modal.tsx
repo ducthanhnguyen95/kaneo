@@ -26,6 +26,7 @@ import {
 import icons from "@/constants/project-icons";
 import useCreateProject from "@/hooks/mutations/project/use-create-project";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
+import { getApiErrorTranslationKey } from "@/lib/api-request-error";
 import { cn } from "@/lib/cn";
 import generateProjectSlug from "@/lib/generate-project-id";
 import { toast } from "@/lib/toast";
@@ -85,10 +86,13 @@ function CreateProjectModal({ open, onClose }: CreateProjectModalProps) {
 
       handleClose();
     } catch (error) {
+      const errorKey = getApiErrorTranslationKey(error);
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t("common:modals.createProject.errorToast"),
+        errorKey
+          ? t(errorKey)
+          : error instanceof Error
+            ? error.message
+            : t("common:modals.createProject.errorToast"),
       );
     }
   };

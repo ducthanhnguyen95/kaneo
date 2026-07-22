@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import useCancelInvitation from "@/hooks/mutations/workspace-user/use-cancel-invitation";
 import useDeleteWorkspaceUser from "@/hooks/mutations/workspace-user/use-delete-workspace-user";
+import { getApiErrorTranslationKey } from "@/lib/api-request-error";
 import { formatDateMedium } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { Route } from "@/routes/_layout/_authenticated/dashboard/workspace/$workspaceId/members";
@@ -22,6 +23,7 @@ import {
 } from "../ui/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { Button } from "../ui/button";
+import { Skeleton } from "../ui/skeleton";
 import {
   Table,
   TableBody,
@@ -34,9 +36,15 @@ import {
 function MembersTable({
   invitations,
   users,
+  projectCountByUserId,
+  isProjectCountLoading,
+  isProjectCountError,
 }: {
   invitations: WorkspaceUserInvitation[];
   users: WorkspaceUser[];
+  projectCountByUserId: Record<string, number>;
+  isProjectCountLoading: boolean;
+  isProjectCountError: boolean;
 }) {
   const [memberToDelete, setMemberToDelete] = useState<WorkspaceUser | null>(
     null,
@@ -61,10 +69,13 @@ function MembersTable({
       });
       toast.success(t("team:membersTable.removeSuccess"));
     } catch (error) {
+      const errorKey = getApiErrorTranslationKey(error);
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t("team:membersTable.removeError"),
+        errorKey
+          ? t(errorKey)
+          : error instanceof Error
+            ? error.message
+            : t("team:membersTable.removeError"),
       );
     } finally {
       setMemberToDelete(null);
@@ -116,11 +127,14 @@ function MembersTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="text-muted-foreground text-xs w-2/3 pl-6">
+            <TableHead className="text-muted-foreground text-xs w-1/2 pl-6">
               {t("team:membersTable.columns.name")}
             </TableHead>
             <TableHead className="text-muted-foreground text-xs">
               {t("team:membersTable.columns.role")}
+            </TableHead>
+            <TableHead className="text-muted-foreground text-xs">
+              {t("team:membersTable.columns.projects")}
             </TableHead>
             <TableHead className="text-muted-foreground text-xs">
               {t("team:membersTable.columns.joined")}
@@ -157,6 +171,9 @@ function MembersTable({
                         invitation.role.slice(1).toLowerCase(),
                     })}
                   </span>
+                </TableCell>
+                <TableCell className="py-3">
+                  <span className="text-sm text-muted-foreground">—</span>
                 </TableCell>
                 <TableCell className="py-3">
                   <span className="text-sm text-muted-foreground">
@@ -202,6 +219,23 @@ function MembersTable({
                   {member.role.charAt(0).toUpperCase() +
                     member.role.slice(1).toLowerCase()}
                 </span>
+              </TableCell>
+
+              <TableCell className="py-3">
+                {isProjectCountLoading ? (
+                  <Skeleton className="h-4 w-6" />
+                ) : isProjectCountError ? (
+                  <span
+                    className="text-sm text-muted-foreground"
+                    title={t("team:membersTable.projectCountUnavailable")}
+                  >
+                    —
+                  </span>
+                ) : (
+                  <span className="text-sm text-muted-foreground">
+                    {projectCountByUserId[member.userId] ?? 0}
+                  </span>
+                )}
               </TableCell>
 
               <TableCell className="py-3">

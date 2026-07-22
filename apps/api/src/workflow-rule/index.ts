@@ -27,7 +27,7 @@ const workflowRule = new Hono<{
       },
     }),
     validator("param", v.object({ projectId: v.string() })),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
       const rules = await getWorkflowRules(projectId);
@@ -58,7 +58,7 @@ const workflowRule = new Hono<{
         columnId: v.string(),
       }),
     ),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
       const { integrationType, eventType, columnId } = c.req.valid("json");
@@ -87,7 +87,7 @@ const workflowRule = new Hono<{
       },
     }),
     validator("param", v.object({ id: v.string() })),
-    workspaceAccess.fromWorkflowRule("id"),
+    workspaceAccess.fromWorkflowRule("id", "manage"),
     async (c) => {
       const { id } = c.req.valid("param");
       const result = await deleteWorkflowRule(id);

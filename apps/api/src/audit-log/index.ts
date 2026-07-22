@@ -259,6 +259,9 @@ const MUTATION_EVENTS = [
   "project.deleted",
   "project.archived",
   "project.unarchived",
+  "project.member_added",
+  "project.member_removed",
+  "project.member_role_changed",
 
   // Column mutations
   "column.created",

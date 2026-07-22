@@ -6,6 +6,7 @@ import {
   timeEntryTable,
   userTable,
 } from "../../database/schema";
+import { visibleProjectCondition } from "../../utils/project-visibility";
 
 /**
  * Employee detail timesheet (BR-05): returns the full history of a single
@@ -14,9 +15,11 @@ import {
 async function getEmployeeTimesheet({
   workspaceId,
   userId,
+  viewerId,
 }: {
   workspaceId: string;
   userId: string;
+  viewerId: string;
 }) {
   const [user] = await db
     .select({ id: userTable.id, name: userTable.name, email: userTable.email })
@@ -44,6 +47,7 @@ async function getEmployeeTimesheet({
       and(
         eq(timeEntryTable.userId, userId),
         eq(projectTable.workspaceId, workspaceId),
+        visibleProjectCondition(viewerId),
       ),
     )
     .orderBy(timeEntryTable.startTime);

@@ -6,15 +6,17 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 import { Eye, GitBranch, Plug, Settings } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import ProjectAccessDenied from "@/components/project/project-access-denied";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   Select,
-  SelectContent,
   SelectItem,
+  SelectPopup,
   SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
 import {
   SidebarGroup,
@@ -60,9 +62,22 @@ function RouteComponent() {
       segment: "workflow",
     },
   ];
-  const { data: projects } = useGetProjects({
+  const projectsQuery = useGetProjects({
     workspaceId: workspace?.id || "",
   });
+  const projects = projectsQuery.data;
+  const manageableProjects = useMemo(
+    () => projects?.filter((project) => project.canManage) ?? [],
+    [projects],
+  );
+  const projectItems = useMemo(
+    () =>
+      manageableProjects.map((project) => ({
+        label: project.name,
+        value: project.id,
+      })),
+    [manageableProjects],
+  );
 
   const workspaceInitials =
     workspace?.name
@@ -86,20 +101,29 @@ function RouteComponent() {
       location.pathname === "/dashboard/settings/projects" ||
       location.pathname === "/dashboard/settings/projects/";
 
-    if (!isProjectsRoot || !projects || projects.length === 0) {
+    if (!isProjectsRoot || manageableProjects.length === 0) {
       return;
     }
 
     void navigate({
       to: "/dashboard/settings/projects/$projectId/general",
-      params: { projectId: projects[0].id },
+      params: { projectId: manageableProjects[0].id },
       replace: true,
     });
-  }, [location.pathname, navigate, projects]);
+  }, [location.pathname, manageableProjects, navigate]);
 
-  const selectedProject = projects?.find(
+  const selectedProject = manageableProjects.find(
     (project) => project.id === selectedProjectId,
   );
+
+  const hasNoManageableProject =
+    projectsQuery.isSuccess && manageableProjects.length === 0;
+  const selectedProjectIsForbidden =
+    projectsQuery.isSuccess && !!selectedProjectId && !selectedProject;
+
+  if (hasNoManageableProject || selectedProjectIsForbidden) {
+    return <ProjectAccessDenied workspaceId={workspace?.id} />;
+  }
 
   return (
     <div className="flex gap-6 h-full">
@@ -129,8 +153,14 @@ function RouteComponent() {
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <Select
-                value={selectedProjectId}
-                onValueChange={(projectId) => {
+                items={projectItems}
+                value={projectItems.find(
+                  (item) => item.value === selectedProjectId,
+                )}
+                itemToStringValue={(item) => item.value}
+                onValueChange={(item) => {
+                  if (!item) return;
+
                   const nextSegment = menuItems.some(
                     (item) => item.segment === selectedSegment,
                   )
@@ -138,7 +168,7 @@ function RouteComponent() {
                     : "general";
 
                   void navigate({
-                    to: `/dashboard/settings/projects/${projectId}/${nextSegment}`,
+                    to: `/dashboard/settings/projects/${item.value}/${nextSegment}`,
                   });
                 }}
               >
@@ -146,28 +176,31 @@ function RouteComponent() {
                   className="h-8 text-[11px] font-normal text-foreground"
                   size="sm"
                 >
-                  <span className="truncate font-normal text-foreground">
-                    {selectedProject?.name ||
-                      (projects?.length
+                  <SelectValue
+                    placeholder={
+                      manageableProjects.length
                         ? t("settings:projectSwitcher.selectProject")
-                        : t("settings:projectSwitcher.noProjects"))}
-                  </span>
+                        : t("settings:projectSwitcher.noProjects")
+                    }
+                  >
+                    {selectedProject?.name}
+                  </SelectValue>
                 </SelectTrigger>
-                <SelectContent
+                <SelectPopup
                   side="bottom"
                   align="start"
                   sideOffset={6}
                   alignItemWithTrigger={false}
                   className="w-(--anchor-width)"
                 >
-                  {projects?.map((project) => (
-                    <SelectItem key={project.id} value={project.id}>
+                  {projectItems.map((item) => (
+                    <SelectItem key={item.value} value={item}>
                       <span className="font-normal text-foreground">
-                        {project.name}
+                        {item.label}
                       </span>
                     </SelectItem>
                   ))}
-                </SelectContent>
+                </SelectPopup>
               </Select>
             </SidebarGroupContent>
           </SidebarGroup>

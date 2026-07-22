@@ -6,6 +6,7 @@ import {
   timeEntryTable,
   userTable,
 } from "../../database/schema";
+import { visibleProjectCondition } from "../../utils/project-visibility";
 import { type Period, resolveDateRange } from "./_date-range";
 
 /**
@@ -15,11 +16,13 @@ import { type Period, resolveDateRange } from "./_date-range";
  */
 async function getWorkspaceTimesheet({
   workspaceId,
+  viewerId,
   period = "this_week",
   from: customFrom,
   to: customTo,
 }: {
   workspaceId: string;
+  viewerId: string;
   period?: Period;
   from?: string;
   to?: string;
@@ -53,6 +56,7 @@ async function getWorkspaceTimesheet({
     .where(
       and(
         eq(projectTable.workspaceId, workspaceId),
+        visibleProjectCondition(viewerId),
         gte(timeEntryTable.startTime, from),
         lte(timeEntryTable.startTime, to),
       ),

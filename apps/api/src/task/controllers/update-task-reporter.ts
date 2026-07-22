@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { taskTable } from "../../database/schema";
+import { assertProjectParticipant } from "../../utils/project-participant";
 
 async function updateTaskReporter({
   id,
@@ -19,6 +20,11 @@ async function updateTaskReporter({
   }
 
   const nextReporterId = reporterId || null;
+  await assertProjectParticipant(
+    existingTask.projectId,
+    nextReporterId,
+    "Reporter",
+  );
   if (existingTask.reporterId === nextReporterId) return existingTask;
 
   const [updatedTask] = await db

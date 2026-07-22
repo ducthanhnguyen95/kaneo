@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
@@ -6,15 +6,18 @@ import db from "../database";
 import {
   columnTable,
   labelTable,
+  projectMemberTable,
   projectTable,
   userTable,
   workspaceTable,
   workspaceUserTable,
 } from "../database/schema";
+import { requireProjectAccess } from "../utils/project-access";
 
 const integration = new Hono<{
   Variables: {
     userId: string;
+    isSystemBot?: boolean;
   };
 }>()
   .get(
@@ -47,17 +50,18 @@ const integration = new Hono<{
         return c.json({ error: "Unauthorized" }, 401);
       }
 
-      const workspaces = await db
-        .select({
-          id: workspaceTable.id,
-          name: workspaceTable.name,
-        })
-        .from(workspaceTable)
-        .innerJoin(
-          workspaceUserTable,
-          eq(workspaceUserTable.workspaceId, workspaceTable.id),
-        )
-        .where(eq(workspaceUserTable.userId, userId));
+      const workspaces = c.get("isSystemBot")
+        ? await db
+            .select({ id: workspaceTable.id, name: workspaceTable.name })
+            .from(workspaceTable)
+        : await db
+            .select({ id: workspaceTable.id, name: workspaceTable.name })
+            .from(workspaceTable)
+            .innerJoin(
+              workspaceUserTable,
+              eq(workspaceUserTable.workspaceId, workspaceTable.id),
+            )
+            .where(eq(workspaceUserTable.userId, userId));
 
       return c.json(workspaces);
     },
@@ -103,6 +107,25 @@ const integration = new Hono<{
       }
       const { workspaceId } = c.req.valid("query") || {};
 
+      if (c.get("isSystemBot")) {
+        const projects = await db
+          .select({
+            id: projectTable.id,
+            name: projectTable.name,
+            workspaceId: projectTable.workspaceId,
+          })
+          .from(projectTable)
+          .where(
+            and(
+              isNull(projectTable.archivedAt),
+              workspaceId
+                ? eq(projectTable.workspaceId, workspaceId)
+                : undefined,
+            ),
+          );
+        return c.json(projects);
+      }
+
       // 1. Get workspace IDs where user is a member
       const userWorkspaces = await db
         .select({ workspaceId: workspaceUserTable.workspaceId })
@@ -129,10 +152,28 @@ const integration = new Hono<{
           workspaceId: projectTable.workspaceId,
         })
         .from(projectTable)
+        .innerJoin(
+          workspaceUserTable,
+          and(
+            eq(workspaceUserTable.workspaceId, projectTable.workspaceId),
+            eq(workspaceUserTable.userId, userId),
+          ),
+        )
+        .leftJoin(
+          projectMemberTable,
+          and(
+            eq(projectMemberTable.projectId, projectTable.id),
+            eq(projectMemberTable.userId, userId),
+          ),
+        )
         .where(
           and(
             inArray(projectTable.workspaceId, activeWorkspaceIds),
             isNull(projectTable.archivedAt),
+            or(
+              inArray(workspaceUserTable.role, ["owner", "admin"]),
+              isNotNull(projectMemberTable.id),
+            ),
           ),
         );
 
@@ -173,39 +214,75 @@ const integration = new Hono<{
         return c.json({ error: "Unauthorized" }, 401);
       }
 
-      const userWorkspaces = await db
-        .select({ workspaceId: workspaceUserTable.workspaceId })
-        .from(workspaceUserTable)
-        .where(eq(workspaceUserTable.userId, userId));
+      const isSystemBot = c.get("isSystemBot") === true;
+      const userWorkspaces = isSystemBot
+        ? await db
+            .select({ workspaceId: workspaceTable.id })
+            .from(workspaceTable)
+        : await db
+            .select({ workspaceId: workspaceUserTable.workspaceId })
+            .from(workspaceUserTable)
+            .where(eq(workspaceUserTable.userId, userId));
 
       const workspaceIds = userWorkspaces.map((w) => w.workspaceId);
       if (workspaceIds.length === 0) {
         return c.json({});
       }
 
-      const projects = await db
-        .select({
-          id: projectTable.id,
-          name: projectTable.name,
-          workspaceId: projectTable.workspaceId,
-        })
-        .from(projectTable)
-        .where(
-          and(
-            inArray(projectTable.workspaceId, workspaceIds),
-            isNull(projectTable.archivedAt),
-          ),
-        );
+      const projects = isSystemBot
+        ? await db
+            .select({
+              id: projectTable.id,
+              name: projectTable.name,
+              workspaceId: projectTable.workspaceId,
+            })
+            .from(projectTable)
+            .where(
+              and(
+                inArray(projectTable.workspaceId, workspaceIds),
+                isNull(projectTable.archivedAt),
+              ),
+            )
+        : await db
+            .select({
+              id: projectTable.id,
+              name: projectTable.name,
+              workspaceId: projectTable.workspaceId,
+            })
+            .from(projectTable)
+            .innerJoin(
+              workspaceUserTable,
+              and(
+                eq(workspaceUserTable.workspaceId, projectTable.workspaceId),
+                eq(workspaceUserTable.userId, userId),
+              ),
+            )
+            .leftJoin(
+              projectMemberTable,
+              and(
+                eq(projectMemberTable.projectId, projectTable.id),
+                eq(projectMemberTable.userId, userId),
+              ),
+            )
+            .where(
+              and(
+                inArray(projectTable.workspaceId, workspaceIds),
+                isNull(projectTable.archivedAt),
+                or(
+                  inArray(workspaceUserTable.role, ["owner", "admin"]),
+                  isNotNull(projectMemberTable.id),
+                ),
+              ),
+            );
 
       const grouped: Record<string, typeof projects> = {};
       for (const wId of workspaceIds) {
         grouped[wId] = [];
       }
       for (const proj of projects) {
-        if (!grouped[proj.workspaceId]) {
-          grouped[proj.workspaceId] = [];
-        }
-        grouped[proj.workspaceId].push(proj);
+        const workspaceProjects = grouped[proj.workspaceId] ?? [];
+        workspaceProjects.push(proj);
+        grouped[proj.workspaceId] = workspaceProjects;
       }
 
       return c.json(grouped);
@@ -245,10 +322,14 @@ const integration = new Hono<{
         return c.json({ error: "Unauthorized" }, 401);
       }
 
-      const userWorkspaces = await db
-        .select({ workspaceId: workspaceUserTable.workspaceId })
-        .from(workspaceUserTable)
-        .where(eq(workspaceUserTable.userId, userId));
+      const userWorkspaces = c.get("isSystemBot")
+        ? await db
+            .select({ workspaceId: workspaceTable.id })
+            .from(workspaceTable)
+        : await db
+            .select({ workspaceId: workspaceUserTable.workspaceId })
+            .from(workspaceUserTable)
+            .where(eq(workspaceUserTable.userId, userId));
 
       const workspaceIds = userWorkspaces.map((w) => w.workspaceId);
       if (workspaceIds.length === 0) {
@@ -279,14 +360,13 @@ const integration = new Hono<{
       }
       for (const label of labels) {
         if (label.workspaceId) {
-          if (!grouped[label.workspaceId]) {
-            grouped[label.workspaceId] = [];
-          }
-          grouped[label.workspaceId].push({
+          const workspaceLabels = grouped[label.workspaceId] ?? [];
+          workspaceLabels.push({
             id: label.id,
             name: label.name,
             color: label.color,
           });
+          grouped[label.workspaceId] = workspaceLabels;
         }
       }
 
@@ -326,20 +406,21 @@ const integration = new Hono<{
       }
       const { workspaceId } = c.req.valid("param");
 
-      // Verify user membership in workspace
-      const [membership] = await db
-        .select()
-        .from(workspaceUserTable)
-        .where(
-          and(
-            eq(workspaceUserTable.workspaceId, workspaceId),
-            eq(workspaceUserTable.userId, userId),
-          ),
-        )
-        .limit(1);
+      if (!c.get("isSystemBot")) {
+        const [membership] = await db
+          .select({ id: workspaceUserTable.id })
+          .from(workspaceUserTable)
+          .where(
+            and(
+              eq(workspaceUserTable.workspaceId, workspaceId),
+              eq(workspaceUserTable.userId, userId),
+            ),
+          )
+          .limit(1);
 
-      if (!membership) {
-        return c.json({ error: "Forbidden" }, 403);
+        if (!membership) {
+          return c.json({ error: "Forbidden" }, 403);
+        }
       }
 
       const labels = await db
@@ -391,32 +472,20 @@ const integration = new Hono<{
         return c.json({ error: "Unauthorized" }, 401);
       }
       const { projectId } = c.req.valid("param");
-
-      // Find the project's workspaceId
-      const [project] = await db
-        .select({ workspaceId: projectTable.workspaceId })
-        .from(projectTable)
-        .where(eq(projectTable.id, projectId))
-        .limit(1);
-
-      if (!project) {
-        return c.json({ error: "Project not found" }, 404);
-      }
-
-      // Verify user membership in the workspace
-      const [membership] = await db
-        .select()
-        .from(workspaceUserTable)
-        .where(
-          and(
-            eq(workspaceUserTable.workspaceId, project.workspaceId),
-            eq(workspaceUserTable.userId, userId),
-          ),
-        )
-        .limit(1);
-
-      if (!membership) {
-        return c.json({ error: "Forbidden" }, 403);
+      let workspaceId: string;
+      if (c.get("isSystemBot")) {
+        const [projectScope] = await db
+          .select({ workspaceId: projectTable.workspaceId })
+          .from(projectTable)
+          .where(eq(projectTable.id, projectId))
+          .limit(1);
+        if (!projectScope) {
+          return c.json({ error: "Project not found" }, 404);
+        }
+        workspaceId = projectScope.workspaceId;
+      } else {
+        workspaceId = (await requireProjectAccess(userId, projectId))
+          .workspaceId;
       }
 
       const labels = await db
@@ -428,7 +497,7 @@ const integration = new Hono<{
         .from(labelTable)
         .where(
           and(
-            eq(labelTable.workspaceId, project.workspaceId),
+            eq(labelTable.workspaceId, workspaceId),
             isNull(labelTable.taskId),
           ),
         );
@@ -467,32 +536,8 @@ const integration = new Hono<{
         return c.json({ error: "Unauthorized" }, 401);
       }
       const { projectId } = c.req.valid("param");
-
-      // Find the project's workspaceId
-      const [project] = await db
-        .select({ workspaceId: projectTable.workspaceId })
-        .from(projectTable)
-        .where(eq(projectTable.id, projectId))
-        .limit(1);
-
-      if (!project) {
-        return c.json({ error: "Project not found" }, 404);
-      }
-
-      // Verify user membership in the workspace
-      const [membership] = await db
-        .select()
-        .from(workspaceUserTable)
-        .where(
-          and(
-            eq(workspaceUserTable.workspaceId, project.workspaceId),
-            eq(workspaceUserTable.userId, userId),
-          ),
-        )
-        .limit(1);
-
-      if (!membership) {
-        return c.json({ error: "Forbidden" }, 403);
+      if (!c.get("isSystemBot")) {
+        await requireProjectAccess(userId, projectId);
       }
 
       const columns = await db
@@ -615,31 +660,17 @@ const integration = new Hono<{
       if (!userId) {
         return c.json({ error: "Unauthorized" }, 401);
       }
-
-      // 1. Get workspace IDs where user is a member
-      const userWorkspaces = await db
-        .select({ workspaceId: workspaceUserTable.workspaceId })
-        .from(workspaceUserTable)
-        .where(eq(workspaceUserTable.userId, userId));
-
-      const workspaceIds = userWorkspaces.map((w) => w.workspaceId);
-      if (workspaceIds.length === 0) {
-        return c.json({ valid: false });
+      if (!c.get("isSystemBot")) {
+        await requireProjectAccess(userId, projectId);
       }
 
-      // 2. Query project in those workspaces
-      const projects = await db
-        .select({ id: projectTable.id })
+      const [project] = await db
+        .select({ archivedAt: projectTable.archivedAt })
         .from(projectTable)
-        .where(
-          and(
-            eq(projectTable.id, projectId),
-            inArray(projectTable.workspaceId, workspaceIds),
-            isNull(projectTable.archivedAt),
-          ),
-        );
+        .where(eq(projectTable.id, projectId))
+        .limit(1);
 
-      return c.json({ valid: projects.length > 0 });
+      return c.json({ valid: project?.archivedAt === null });
     },
   )
   .get(

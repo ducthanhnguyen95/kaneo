@@ -1,16 +1,10 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { labelTable, projectTable, taskTable } from "../../database/schema";
 import { publishEvent } from "../../events";
-import {
-  removeLabelFromGitea,
-  syncLabelToGitea,
-} from "../../plugins/gitea/utils/sync-label-to-gitea";
-import {
-  removeLabelFromGitHub,
-  syncLabelToGitHub,
-} from "../../plugins/github/utils/sync-label-to-github";
+import { syncLabelToGitea } from "../../plugins/gitea/utils/sync-label-to-gitea";
+import { syncLabelToGitHub } from "../../plugins/github/utils/sync-label-to-github";
 
 async function assignLabelToTask(id: string, taskId: string, userId: string) {
   const label = await db.query.labelTable.findFirst({
@@ -46,40 +40,58 @@ async function assignLabelToTask(id: string, taskId: string, userId: string) {
     });
   }
 
-  const [updatedLabel] = await db
-    .update(labelTable)
-    .set({ taskId })
-    .where(eq(labelTable.id, id))
+  if (label.taskId === taskId) {
+    return label;
+  }
+
+  // A label ID can point either to the workspace catalog row or to another
+  // task's assignment row. Assignments are independent rows, so attaching a
+  // label must clone its value instead of moving the source row to a new task.
+  const [insertedLabel] = await db
+    .insert(labelTable)
+    .values({
+      name: label.name,
+      color: label.color,
+      taskId,
+      workspaceId: task.workspaceId,
+    })
+    .onConflictDoNothing({
+      target: [labelTable.taskId, labelTable.name],
+    })
     .returning();
 
-  if (!updatedLabel) {
+  const assignedLabel =
+    insertedLabel ??
+    (await db.query.labelTable.findFirst({
+      where: and(
+        eq(labelTable.taskId, taskId),
+        eq(labelTable.name, label.name),
+      ),
+    }));
+
+  if (!assignedLabel) {
     throw new HTTPException(500, {
       message: "Failed to attach label to task",
     });
   }
 
-  if (label.taskId && label.taskId !== taskId) {
-    removeLabelFromGitHub(label.taskId, label.name).catch((error) => {
-      console.error("Failed to remove label from GitHub:", error);
-    });
-    removeLabelFromGitea(label.taskId, label.name).catch((error) => {
-      console.error("Failed to remove label from Gitea:", error);
-    });
+  if (!insertedLabel) {
+    return assignedLabel;
   }
 
-  syncLabelToGitHub(taskId, updatedLabel.name, updatedLabel.color).catch(
+  syncLabelToGitHub(taskId, assignedLabel.name, assignedLabel.color).catch(
     (error) => {
       console.error("Failed to sync label to GitHub:", error);
     },
   );
-  syncLabelToGitea(taskId, updatedLabel.name, updatedLabel.color).catch(
+  syncLabelToGitea(taskId, assignedLabel.name, assignedLabel.color).catch(
     (error) => {
       console.error("Failed to sync label to Gitea:", error);
     },
   );
 
   await publishEvent("task.label_assigned", {
-    label: updatedLabel,
+    label: assignedLabel,
     task,
     projectId: task.projectId,
     taskId: task.id,
@@ -87,7 +99,7 @@ async function assignLabelToTask(id: string, taskId: string, userId: string) {
     type: "label_assigned",
   });
 
-  return updatedLabel;
+  return assignedLabel;
 }
 
 export default assignLabelToTask;

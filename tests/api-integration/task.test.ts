@@ -10,6 +10,30 @@ import {
   createWorkspaceMember,
 } from "./helpers/fixtures";
 
+async function createUserInWorkspace(workspaceId: string, name: string) {
+  const userId = `user-${randomUUID()}`;
+  const [user] = await db
+    .insert(schema.userTable)
+    .values({
+      id: userId,
+      email: `${userId}@example.com`,
+      emailVerified: true,
+      name,
+    })
+    .returning();
+
+  if (!user) throw new Error("Failed to create test user");
+
+  await db.insert(schema.workspaceUserTable).values({
+    workspaceId,
+    userId: user.id,
+    role: "member",
+    joinedAt: new Date(),
+  });
+
+  return user;
+}
+
 describe("API integration: task creation", () => {
   beforeEach(async () => {
     await resetTestDatabase();
@@ -275,5 +299,444 @@ describe("API integration: task creation", () => {
       columnId: null,
       position: 1,
     });
+  });
+});
+
+describe("API integration: project-scoped task references", () => {
+  beforeEach(async () => {
+    await resetTestDatabase();
+  });
+
+  it("rejects a sprint from another project when creating a task", async () => {
+    const member = await createWorkspaceMember();
+    const [{ project: sourceProject }, { project: otherProject }] =
+      await Promise.all([
+        createProjectFixture({
+          workspaceId: member.workspace.id,
+          name: "Source",
+        }),
+        createProjectFixture({
+          workspaceId: member.workspace.id,
+          name: "Other",
+        }),
+      ]);
+    const [otherSprint] = await db
+      .insert(schema.sprintTable)
+      .values({
+        projectId: otherProject.id,
+        name: "Other project sprint",
+      })
+      .returning();
+
+    if (!otherSprint) throw new Error("Failed to create sprint fixture");
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const response = await app.request(`/api/task/${sourceProject.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "Cross-project sprint",
+        description: "Must not be created",
+        priority: "low",
+        status: "to-do",
+        sprintId: otherSprint.id,
+      }),
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.text()).resolves.toBe(
+      "Sprint does not exist or belongs to another project",
+    );
+    await expect(
+      db.query.taskTable.findFirst({
+        where: and(
+          eq(schema.taskTable.projectId, sourceProject.id),
+          eq(schema.taskTable.title, "Cross-project sprint"),
+        ),
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("rejects cross-project parent and sprint references on full update", async () => {
+    const member = await createWorkspaceMember();
+    const [{ project: sourceProject }, { project: otherProject }] =
+      await Promise.all([
+        createProjectFixture({
+          workspaceId: member.workspace.id,
+          name: "Source",
+        }),
+        createProjectFixture({
+          workspaceId: member.workspace.id,
+          name: "Other",
+        }),
+      ]);
+
+    const [task] = await db
+      .insert(schema.taskTable)
+      .values({
+        projectId: sourceProject.id,
+        title: "Task to update",
+        status: "to-do",
+        priority: "low",
+        type: "task",
+        number: 1,
+        position: 1,
+      })
+      .returning();
+    const [otherParent] = await db
+      .insert(schema.taskTable)
+      .values({
+        projectId: otherProject.id,
+        title: "Other project epic",
+        status: "to-do",
+        priority: "low",
+        type: "epic",
+        number: 1,
+        position: 1,
+      })
+      .returning();
+    const [otherSprint] = await db
+      .insert(schema.sprintTable)
+      .values({
+        projectId: otherProject.id,
+        name: "Other project sprint",
+      })
+      .returning();
+
+    if (!task || !otherParent || !otherSprint) {
+      throw new Error("Failed to create cross-project fixtures");
+    }
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const basePayload = {
+      title: task.title,
+      description: "",
+      priority: "low",
+      status: "to-do",
+      projectId: sourceProject.id,
+      position: 1,
+      type: "task",
+    };
+
+    const parentResponse = await app.request(`/api/task/${task.id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...basePayload,
+        parentId: otherParent.id,
+        sprintId: null,
+      }),
+    });
+    expect(parentResponse.status).toBe(400);
+    await expect(parentResponse.text()).resolves.toBe(
+      "Parent task must belong to the same project.",
+    );
+
+    const sprintResponse = await app.request(`/api/task/${task.id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...basePayload,
+        parentId: null,
+        sprintId: otherSprint.id,
+      }),
+    });
+    expect(sprintResponse.status).toBe(400);
+    await expect(sprintResponse.text()).resolves.toBe(
+      "Sprint does not exist or belongs to another project",
+    );
+
+    const persistedTask = await db.query.taskTable.findFirst({
+      where: eq(schema.taskTable.id, task.id),
+    });
+    expect(persistedTask).toMatchObject({
+      projectId: sourceProject.id,
+      parentId: null,
+      sprintId: null,
+    });
+  });
+
+  it("does not move or expose task data without destination access", async () => {
+    const member = await createWorkspaceMember();
+    const { project: sourceProject } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+      name: "Source",
+    });
+    const { project: destinationProject } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+      name: "Private destination",
+    });
+    const destinationPm = await createUserInWorkspace(
+      member.workspace.id,
+      "Destination PM",
+    );
+
+    await db.insert(schema.projectMemberTable).values({
+      projectId: destinationProject.id,
+      userId: destinationPm.id,
+      role: "pm",
+    });
+    await db
+      .delete(schema.projectMemberTable)
+      .where(
+        and(
+          eq(schema.projectMemberTable.projectId, destinationProject.id),
+          eq(schema.projectMemberTable.userId, member.user.id),
+        ),
+      );
+
+    const [task] = await db
+      .insert(schema.taskTable)
+      .values({
+        projectId: sourceProject.id,
+        title: "Secret source task",
+        status: "to-do",
+        priority: "low",
+        number: 1,
+        position: 1,
+      })
+      .returning();
+    if (!task) throw new Error("Failed to create task fixture");
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const response = await app.request(`/api/task/move/${task.id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ destinationProjectId: destinationProject.id }),
+    });
+
+    expect(response.status).toBe(403);
+    const body = await response.text();
+    expect(body).toBe("You do not have permission to access this project");
+    expect(body).not.toContain(task.title);
+
+    const persistedTask = await db.query.taskTable.findFirst({
+      where: eq(schema.taskTable.id, task.id),
+    });
+    expect(persistedTask?.projectId).toBe(sourceProject.id);
+  });
+
+  it("atomically detaches source-only references when moving a task", async () => {
+    const member = await createWorkspaceMember();
+    const { project: sourceProject, columns: sourceColumns } =
+      await createProjectFixture({
+        workspaceId: member.workspace.id,
+        name: "Source",
+      });
+    const { project: destinationProject, columns: destinationColumns } =
+      await createProjectFixture({
+        workspaceId: member.workspace.id,
+        name: "Destination",
+      });
+    const sourceOnlyUser = await createUserInWorkspace(
+      member.workspace.id,
+      "Source-only member",
+    );
+
+    await db.insert(schema.projectMemberTable).values({
+      projectId: sourceProject.id,
+      userId: sourceOnlyUser.id,
+      role: "member",
+    });
+
+    const [sourceSprint] = await db
+      .insert(schema.sprintTable)
+      .values({
+        projectId: sourceProject.id,
+        name: "Source sprint",
+      })
+      .returning();
+    const [parent] = await db
+      .insert(schema.taskTable)
+      .values({
+        projectId: sourceProject.id,
+        title: "Source epic",
+        status: "to-do",
+        columnId: sourceColumns.todo.id,
+        priority: "low",
+        type: "epic",
+        number: 1,
+        position: 1,
+      })
+      .returning();
+
+    if (!sourceSprint || !parent) {
+      throw new Error("Failed to create source fixtures");
+    }
+
+    const [task] = await db
+      .insert(schema.taskTable)
+      .values({
+        projectId: sourceProject.id,
+        title: "Story to move",
+        status: "to-do",
+        columnId: sourceColumns.todo.id,
+        priority: "high",
+        type: "story",
+        parentId: parent.id,
+        sprintId: sourceSprint.id,
+        userId: sourceOnlyUser.id,
+        reporterId: sourceOnlyUser.id,
+        number: 2,
+        position: 2,
+      })
+      .returning();
+    if (!task) throw new Error("Failed to create task fixture");
+
+    const [child, relatedTask] = await db
+      .insert(schema.taskTable)
+      .values([
+        {
+          projectId: sourceProject.id,
+          title: "Child task",
+          status: "to-do",
+          columnId: sourceColumns.todo.id,
+          priority: "low",
+          type: "task",
+          parentId: task.id,
+          number: 3,
+          position: 3,
+        },
+        {
+          projectId: sourceProject.id,
+          title: "Related task",
+          status: "to-do",
+          columnId: sourceColumns.todo.id,
+          priority: "low",
+          type: "task",
+          number: 4,
+          position: 4,
+        },
+      ])
+      .returning();
+
+    if (!child || !relatedTask) {
+      throw new Error("Failed to create related task fixtures");
+    }
+
+    const [relation] = await db
+      .insert(schema.taskRelationTable)
+      .values({
+        sourceTaskId: task.id,
+        targetTaskId: relatedTask.id,
+        relationType: "related",
+      })
+      .returning();
+    await db.insert(schema.taskFollowerTable).values([
+      { taskId: task.id, userId: sourceOnlyUser.id },
+      { taskId: task.id, userId: member.user.id },
+    ]);
+    const [asset] = await db
+      .insert(schema.assetTable)
+      .values({
+        workspaceId: member.workspace.id,
+        projectId: sourceProject.id,
+        taskId: task.id,
+        objectKey: `task-move-${randomUUID()}`,
+        filename: "move.txt",
+        mimeType: "text/plain",
+        size: 4,
+      })
+      .returning();
+    const [sourceIntegration] = await db
+      .insert(schema.integrationTable)
+      .values({
+        projectId: sourceProject.id,
+        type: "github",
+        config: "{}",
+      })
+      .returning();
+    const [externalLink] = sourceIntegration
+      ? await db
+          .insert(schema.externalLinkTable)
+          .values({
+            taskId: task.id,
+            integrationId: sourceIntegration.id,
+            resourceType: "issue",
+            externalId: "42",
+            url: "https://example.com/issues/42",
+          })
+          .returning()
+      : [];
+
+    if (!relation || !asset || !externalLink) {
+      throw new Error("Failed to create task relation fixtures");
+    }
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const response = await app.request(`/api/task/move/${task.id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ destinationProjectId: destinationProject.id }),
+    });
+
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as {
+      task: typeof schema.taskTable.$inferSelect;
+      sourceProjectId: string;
+      destinationProjectId: string;
+    };
+    expect(payload).toMatchObject({
+      sourceProjectId: sourceProject.id,
+      destinationProjectId: destinationProject.id,
+      task: {
+        id: task.id,
+        projectId: destinationProject.id,
+        columnId: destinationColumns.todo.id,
+        parentId: null,
+        sprintId: null,
+        userId: null,
+        reporterId: null,
+      },
+    });
+
+    const [
+      persistedTask,
+      persistedChild,
+      persistedRelation,
+      persistedExternalLink,
+      followers,
+      movedAsset,
+    ] = await Promise.all([
+      db.query.taskTable.findFirst({
+        where: eq(schema.taskTable.id, task.id),
+      }),
+      db.query.taskTable.findFirst({
+        where: eq(schema.taskTable.id, child.id),
+      }),
+      db.query.taskRelationTable.findFirst({
+        where: eq(schema.taskRelationTable.id, relation.id),
+      }),
+      db.query.externalLinkTable.findFirst({
+        where: eq(schema.externalLinkTable.id, externalLink.id),
+      }),
+      db
+        .select({ userId: schema.taskFollowerTable.userId })
+        .from(schema.taskFollowerTable)
+        .where(eq(schema.taskFollowerTable.taskId, task.id)),
+      db.query.assetTable.findFirst({
+        where: eq(schema.assetTable.id, asset.id),
+      }),
+    ]);
+
+    expect(persistedTask).toMatchObject({
+      projectId: destinationProject.id,
+      parentId: null,
+      sprintId: null,
+      userId: null,
+      reporterId: null,
+    });
+    expect(persistedChild).toMatchObject({
+      projectId: sourceProject.id,
+      parentId: null,
+    });
+    expect(persistedRelation).toBeUndefined();
+    expect(persistedExternalLink).toBeUndefined();
+    expect(followers).toEqual([{ userId: member.user.id }]);
+    expect(movedAsset?.projectId).toBe(destinationProject.id);
   });
 });

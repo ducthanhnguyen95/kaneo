@@ -70,7 +70,8 @@
 				"keyHint": "Gebruikt voor ticket-ID's (bijv. {{example}}-123)",
 				"createButton": "Project aanmaken",
 				"successToast": "Project succesvol aangemaakt",
-				"errorToast": "Aanmaken van project mislukt"
+				"errorToast": "Aanmaken van project mislukt",
+				"pmRequiredError": "Het project kon niet worden aangemaakt omdat geen PM kon worden toegewezen. Probeer het opnieuw."
 			},
 			"createWorkspace": {
 				"breadcrumbKaneo": "KANEO",
@@ -1572,7 +1573,8 @@
 				"name": "Naam",
 				"role": "Rol",
 				"joined": "Lid sinds",
-				"actions": "Acties"
+				"actions": "Acties",
+				"projects": "Projecten"
 			},
 			"memberRolePending": "{{role}} (In afwachting)",
 			"ariaCancelInvitation": "Uitnodiging annuleren",
@@ -1585,8 +1587,10 @@
 			"cancelInvitation": "Uitnodiging annuleren",
 			"removeSuccess": "Teamlid succesvol verwijderd",
 			"removeError": "Verwijderen teamlid mislukt",
+			"pmReplacementRequired": "Wijs een andere eigenaar van de werkruimte toe voordat u deze project-PM verwijdert.",
 			"cancelInviteSuccess": "Uitnodiging succesvol geannuleerd",
-			"cancelInviteError": "Annuleren uitnodiging mislukt"
+			"cancelInviteError": "Annuleren uitnodiging mislukt",
+			"projectCountUnavailable": "Het aantal projecten is momenteel niet beschikbaar"
 		},
 		"teams": {
 			"pageTitle": "Teams",
@@ -1656,6 +1660,85 @@
 		},
 		"branding": {
 			"poweredBy": "Mogelijk gemaakt door"
+		}
+	},
+	"projectMembers": {
+		"navigation": {
+			"members": "Leden"
+		},
+		"pageTitle": "Leden van {{project}}",
+		"projectFallback": "dit project",
+		"loading": "Projectleden laden",
+		"roleUpdating": "Rol bijwerken…",
+		"lastPmDescription": "Wijs eerst een andere PM aan voordat u deze projectmanager verwijdert of diens rol wijzigt.",
+		"roles": {
+			"pm": "PM",
+			"member": "Lid"
+		},
+		"table": {
+			"label": "Projectleden",
+			"name": "Naam",
+			"team": "Team",
+			"projectRole": "Projectrol",
+			"actions": "Acties"
+		},
+		"member": {
+			"avatarAlt": "Avatar van {{name}}",
+			"moreTeams": "{{count}} andere teams"
+		},
+		"actions": {
+			"addMembers": "Leden toevoegen",
+			"removeMember": "{{name}} verwijderen",
+			"retry": "Opnieuw proberen",
+			"clearSearch": "Zoekopdracht wissen"
+		},
+		"addDialog": {
+			"title": "Leden aan het project toevoegen",
+			"description": "Kies leden uit de werkruimte. Nieuwe leden krijgen de rol Lid.",
+			"searchLabel": "Leden van de werkruimte zoeken",
+			"searchPlaceholder": "Zoeken op naam of e-mailadres…",
+			"availableMembersLabel": "Beschikbare leden van de werkruimte",
+			"addSelected": "{{count}} leden toevoegen",
+			"loadErrorTitle": "Leden van de werkruimte konden niet worden geladen",
+			"loadErrorDescription": "Controleer uw verbinding en probeer het opnieuw.",
+			"noAvailableTitle": "Iedereen maakt al deel uit van het project",
+			"noAvailableDescription": "Er zijn geen andere leden van de werkruimte beschikbaar om toe te voegen.",
+			"noResultsTitle": "Geen overeenkomende leden",
+			"noResultsDescription": "Geen enkel lid van de werkruimte komt overeen met ‘{{query}}’."
+		},
+		"removeDialog": {
+			"title": "Projectlid verwijderen?",
+			"description": "{{name}} uit {{project}} verwijderen? Deze persoon verliest onmiddellijk de toegang tot het project.",
+			"confirm": "Lid verwijderen"
+		},
+		"onlyPm": {
+			"title": "Nog geen andere leden",
+			"description": "Voeg leden van de werkruimte toe zodra u wilt gaan samenwerken."
+		},
+		"empty": {
+			"title": "Geen projectleden gevonden",
+			"description": "Elk project heeft een PM nodig. Vernieuw de lijst of vraag een beheerder van de werkruimte om hulp."
+		},
+		"error": {
+			"title": "Projectleden konden niet worden geladen",
+			"description": "Controleer uw verbinding of machtigingen en probeer het opnieuw."
+		},
+		"accessDenied": {
+			"title": "U hebt geen toegang tot dit project",
+			"description": "Vraag een projectmanager om u toe te voegen of ga terug naar de projecten waartoe u toegang hebt.",
+			"backToProjects": "Terug naar projecten"
+		},
+		"toast": {
+			"addSuccess": "{{count}} leden aan het project toegevoegd",
+			"addError": "Projectleden konden niet worden toegevoegd",
+			"removeSuccess": "{{name}} uit het project verwijderd",
+			"removeError": "Dit projectlid kon niet worden verwijderd",
+			"roleSuccess": "De rol van {{name}} is gewijzigd in {{role}}",
+			"roleError": "Deze projectrol kon niet worden gewijzigd",
+			"lastPmError": "Wijs eerst een andere PM aan voordat u de laatste PM wijzigt of verwijdert",
+			"membershipImmutableError": "Een projectlidmaatschap kan niet naar een ander project worden verplaatst",
+			"projectNotFoundError": "Dit project bestaat niet meer",
+			"workspaceMismatchError": "Deze persoon is geen lid meer van deze werkruimte"
 		}
 	}
 }

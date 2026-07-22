@@ -257,7 +257,7 @@ slackIntegration
       },
     }),
     validator("param", v.object({ projectId: v.string() })),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
       const integration = await getSlackIntegration(projectId);
@@ -303,7 +303,7 @@ slackIntegration
         dailyDigestDaysOfWeek: v.optional(v.array(v.number())),
       }),
     ),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
       const body = c.req.valid("json");
@@ -399,7 +399,7 @@ slackIntegration
         dailyDigestDaysOfWeek: v.optional(v.array(v.number())),
       }),
     ),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
       const body = c.req.valid("json");
@@ -482,7 +482,7 @@ slackIntegration
       },
     }),
     validator("param", v.object({ projectId: v.string() })),
-    workspaceAccess.fromProject("projectId"),
+    workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
 

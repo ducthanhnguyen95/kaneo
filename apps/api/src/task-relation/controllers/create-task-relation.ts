@@ -41,6 +41,14 @@ async function createTaskRelation({
     throw new HTTPException(404, { message: "Target task not found" });
   }
 
+  // Keep this invariant in the controller as well as the HTTP middleware so
+  // internal callers cannot accidentally create a cross-project data link.
+  if (sourceTask.projectId !== targetTask.projectId) {
+    throw new HTTPException(400, {
+      message: "Task relations must stay within the same project",
+    });
+  }
+
   const existing = await db
     .select({ id: taskRelationTable.id })
     .from(taskRelationTable)

@@ -1,5 +1,6 @@
 import { client } from "@kaneo/libs";
 import type { InferRequestType } from "hono/client";
+import { throwApiRequestError } from "@/lib/api-request-error";
 
 export type CreateProjectRequest = InferRequestType<
   (typeof client)["project"]["$post"]
@@ -16,8 +17,7 @@ async function createProject({
   });
 
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(error);
+    await throwApiRequestError(response, "Failed to create project");
   }
 
   const data = await response.json();

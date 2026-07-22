@@ -2,8 +2,13 @@ import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { labelTable } from "../../database/schema";
+import { requireWorkspaceAdmin } from "../../utils/validate-workspace-access";
 
-async function deleteWorkspaceLabel(id: string) {
+async function deleteWorkspaceLabel(
+  id: string,
+  userId: string,
+  isSystemBot = false,
+) {
   const label = await db.query.labelTable.findFirst({
     where: (label, { eq }) => eq(label.id, id),
   });
@@ -14,15 +19,22 @@ async function deleteWorkspaceLabel(id: string) {
     });
   }
 
-  // Remove the catalog row and every task assignment sharing this label name
-  // so the label disappears from the whole workspace at once.
-  if (!label.workspaceId) {
-    const [deletedLabel] = await db
-      .delete(labelTable)
-      .where(eq(labelTable.id, id))
-      .returning();
+  if (label.taskId) {
+    throw new HTTPException(400, {
+      message: "A workspace label catalog entry is required",
+    });
+  }
 
-    return deletedLabel;
+  if (!label.workspaceId) {
+    throw new HTTPException(400, {
+      message: "Workspace label is missing its workspace",
+    });
+  }
+
+  // This operation removes assignments from every project in the workspace.
+  // Project membership alone is therefore insufficient authorization.
+  if (!isSystemBot) {
+    await requireWorkspaceAdmin(userId, label.workspaceId);
   }
 
   const deleted = await db

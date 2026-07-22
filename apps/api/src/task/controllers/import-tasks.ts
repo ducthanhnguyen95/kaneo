@@ -8,6 +8,7 @@ import {
   taskTable,
 } from "../../database/schema";
 import { publishEvent } from "../../events";
+import { assertProjectParticipant } from "../../utils/project-participant";
 import {
   assertValidTaskDates,
   coercePriority,
@@ -43,6 +44,12 @@ async function importTasks(
 
   let taskNumber = await getNextTaskNumber(projectId);
   const validStatuses = await getValidTaskStatuses(projectId);
+
+  for (const assigneeId of new Set(
+    tasksToImport.map((task) => task.userId).filter(Boolean),
+  )) {
+    await assertProjectParticipant(projectId, assigneeId, "Assignee");
+  }
 
   const results = [];
 

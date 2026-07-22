@@ -1,9 +1,16 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { labelTable } from "../../database/schema";
+import { requireWorkspaceAdmin } from "../../utils/validate-workspace-access";
 
-async function updateLabel(id: string, name: string, color: string) {
+async function updateLabel(
+  id: string,
+  name: string,
+  color: string,
+  userId: string,
+  isSystemBot = false,
+) {
   const label = await db.query.labelTable.findFirst({
     where: (label, { eq }) => eq(label.id, id),
   });
@@ -14,10 +21,25 @@ async function updateLabel(id: string, name: string, color: string) {
     });
   }
 
-  // Labels are denormalized: a label name lives on a workspace catalog row
-  // (taskId null) plus one row per task it is assigned to. Rename/recolor
-  // every row sharing the name so the label stays consistent everywhere.
-  if (!label.workspaceId) {
+  // A task assignment is project-scoped. Updating one assignment must never
+  // mutate matching labels in projects the caller cannot access.
+  if (label.taskId) {
+    if (name !== label.name) {
+      const conflicting = await db.query.labelTable.findFirst({
+        where: and(
+          eq(labelTable.taskId, label.taskId),
+          eq(labelTable.name, name),
+          ne(labelTable.id, id),
+        ),
+      });
+
+      if (conflicting) {
+        throw new HTTPException(409, {
+          message: `A label named "${name}" already exists on this task`,
+        });
+      }
+    }
+
     const [updatedLabel] = await db
       .update(labelTable)
       .set({ name, color })
@@ -25,6 +47,18 @@ async function updateLabel(id: string, name: string, color: string) {
       .returning();
 
     return updatedLabel;
+  }
+
+  if (!label.workspaceId) {
+    throw new HTTPException(400, {
+      message: "Workspace label is missing its workspace",
+    });
+  }
+
+  // Catalog edits intentionally cascade across every matching assignment in
+  // the workspace, so only workspace-wide administrators may perform them.
+  if (!isSystemBot) {
+    await requireWorkspaceAdmin(userId, label.workspaceId);
   }
 
   if (name !== label.name) {

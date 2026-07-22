@@ -3,6 +3,7 @@ import { relations, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   boolean,
+  check,
   foreignKey,
   index,
   integer,
@@ -250,6 +251,32 @@ export const projectTable = pgTable(
   },
   (table) => [
     unique("project_workspace_id_id_unique").on(table.workspaceId, table.id),
+  ],
+);
+
+export const projectMemberTable = pgTable(
+  "project_member",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projectTable.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    role: text("role").default("member").notNull(),
+    joinedAt: timestamp("joined_at", { mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("project_member_project_id_user_id_unique").on(
+      table.projectId,
+      table.userId,
+    ),
+    index("project_member_project_id_idx").on(table.projectId),
+    index("project_member_user_id_idx").on(table.userId),
+    check("project_member_role_check", sql`${table.role} in ('pm', 'member')`),
   ],
 );
 

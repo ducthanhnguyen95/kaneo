@@ -108,6 +108,7 @@ const timeEntry = new Hono<{
       const query = c.req.valid("query") ?? {};
       const result = await getWorkspaceTimesheet({
         workspaceId,
+        viewerId: c.get("userId"),
         period: query.period ?? "this_week",
         from: query.from,
         to: query.to,
@@ -138,7 +139,11 @@ const timeEntry = new Hono<{
     workspaceAccess.fromParam("workspaceId"),
     async (c) => {
       const { workspaceId, userId } = c.req.valid("param");
-      const result = await getEmployeeTimesheet({ workspaceId, userId });
+      const result = await getEmployeeTimesheet({
+        workspaceId,
+        userId,
+        viewerId: c.get("userId"),
+      });
       return c.json(result);
     },
   )

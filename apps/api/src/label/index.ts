@@ -24,6 +24,7 @@ const labelNameSchema = v.pipe(
 const label = new Hono<{
   Variables: {
     userId: string;
+    isSystemBot?: boolean;
   };
 }>()
   .get(
@@ -68,7 +69,11 @@ const label = new Hono<{
     workspaceAccess.fromParam(),
     async (c) => {
       const { workspaceId } = c.req.valid("param");
-      const labels = await getLabelsByWorkspaceId(workspaceId);
+      const labels = await getLabelsByWorkspaceId(
+        workspaceId,
+        c.get("userId"),
+        c.get("isSystemBot") ?? false,
+      );
       return c.json(labels);
     },
   )
@@ -96,7 +101,7 @@ const label = new Hono<{
         taskId: v.optional(v.string()),
       }),
     ),
-    workspaceAccess.fromBody(),
+    workspaceAccess.fromBodyWithOptionalTask(),
     async (c) => {
       const { name, color, workspaceId, taskId } = c.req.valid("json");
       const userId = c.get("userId");
@@ -144,7 +149,7 @@ const label = new Hono<{
     }),
     validator("param", v.object({ id: v.string() })),
     validator("json", v.object({ taskId: v.string() })),
-    workspaceAccess.fromLabel(),
+    workspaceAccess.fromLabelAndTask(),
     async (c) => {
       const { id } = c.req.valid("param");
       const { taskId } = c.req.valid("json");
@@ -204,7 +209,13 @@ const label = new Hono<{
     async (c) => {
       const { id } = c.req.valid("param");
       const { name, color } = c.req.valid("json");
-      const label = await updateLabel(id, name, color);
+      const label = await updateLabel(
+        id,
+        name,
+        color,
+        c.get("userId"),
+        c.get("isSystemBot") ?? false,
+      );
       return c.json(label);
     },
   )
@@ -228,7 +239,11 @@ const label = new Hono<{
     workspaceAccess.fromLabel(),
     async (c) => {
       const { id } = c.req.valid("param");
-      const result = await deleteWorkspaceLabel(id);
+      const result = await deleteWorkspaceLabel(
+        id,
+        c.get("userId"),
+        c.get("isSystemBot") ?? false,
+      );
       return c.json(result);
     },
   )

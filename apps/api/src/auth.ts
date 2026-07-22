@@ -26,6 +26,7 @@ import { publishEvent } from "./events";
 import { checkRegistrationAllowed } from "./utils/check-registration-allowed";
 import { generateDemoName } from "./utils/generate-demo-name";
 import { getGithubSsoOAuthCredentials } from "./utils/github-sso-env";
+import { revokeInaccessibleWorkspaceProjectAccess } from "./utils/offboard-workspace-member";
 
 config();
 
@@ -136,6 +137,11 @@ export const auth = betterAuth({
   trustedOrigins,
   secret: process.env.AUTH_SECRET || "",
   basePath: "/api/auth",
+  // Route database constraint failures through the Hono error boundary so
+  // clients receive stable domain codes instead of an opaque auth error.
+  onAPIError: {
+    throw: true,
+  },
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: {
@@ -398,8 +404,35 @@ export const auth = betterAuth({
           });
         },
       },
+      update: {
+        after: async (member: { workspaceId: string; userId: string }) => {
+          try {
+            await revokeInaccessibleWorkspaceProjectAccess(
+              member.workspaceId,
+              member.userId,
+            );
+          } catch (error) {
+            console.error(
+              "Failed to reconcile project access after workspace role update:",
+              error,
+            );
+          }
+        },
+      },
       delete: {
         after: async (member: any) => {
+          try {
+            await revokeInaccessibleWorkspaceProjectAccess(
+              member.workspaceId,
+              member.userId,
+            );
+          } catch (error) {
+            console.error(
+              "Failed to revoke project access after workspace offboarding:",
+              error,
+            );
+          }
+
           // workspace.member_removed
           publishEvent("workspace.member_removed", {
             workspaceId: member.workspaceId,

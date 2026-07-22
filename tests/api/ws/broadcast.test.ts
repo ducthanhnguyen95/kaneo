@@ -11,6 +11,7 @@ import {
   broadcastToProject,
   initializeWebSocketAdapter,
   removeConnection,
+  revokeProjectUserAccess,
   shutdownWebSocketAdapter,
 } from "../../../apps/api/src/ws/index";
 
@@ -130,6 +131,30 @@ describe("broadcastToProject", () => {
     ).toHaveBeenCalledTimes(1);
 
     removeConnection("proj-1", conn);
+  });
+
+  it("keeps access-revocation messages for different users in one batch", async () => {
+    revokeProjectUserAccess("proj-1", "user-1");
+    revokeProjectUserAccess("proj-1", "user-2");
+
+    // Add connections after the immediate local delivery. The queued adapter
+    // delivery must still retain both targetUserIds for remote instances.
+    const ws1 = makeFakeWs();
+    const ws2 = makeFakeWs();
+    addConnection("proj-1", ws1, "user-1", "init-1");
+    addConnection("proj-1", ws2, "user-2", "init-2");
+
+    await vi.waitFor(
+      () => {
+        expect(
+          (ws1 as { close: ReturnType<typeof vi.fn> }).close,
+        ).toHaveBeenCalledWith(1008, "Project access revoked");
+        expect(
+          (ws2 as { close: ReturnType<typeof vi.fn> }).close,
+        ).toHaveBeenCalledWith(1008, "Project access revoked");
+      },
+      { timeout: 300 },
+    );
   });
 
   it("does not deliver to connections on a different project", async () => {

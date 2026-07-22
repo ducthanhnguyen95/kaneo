@@ -3,6 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { taskTable, userTable } from "../../database/schema";
 import { publishEvent } from "../../events";
+import { assertProjectParticipant } from "../../utils/project-participant";
 import { sendToTaskBot } from "../../utils/task-bot-client";
 
 async function updateTaskAssignee({
@@ -25,6 +26,11 @@ async function updateTaskAssignee({
   }
 
   const nextAssigneeId = userId || null;
+  await assertProjectParticipant(
+    existingTask.projectId,
+    nextAssigneeId,
+    "Assignee",
+  );
   if (existingTask.userId === nextAssigneeId) {
     return existingTask;
   }

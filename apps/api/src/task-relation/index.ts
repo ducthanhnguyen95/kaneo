@@ -1,11 +1,11 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import db from "../database";
-import { projectTable, taskRelationTable, taskTable } from "../database/schema";
-import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
+import { taskRelationTable, taskTable } from "../database/schema";
+import { requireProjectAccess } from "../utils/project-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import createTaskRelation from "./controllers/create-task-relation";
 import deleteTaskRelation from "./controllers/delete-task-relation";
@@ -75,17 +75,25 @@ const taskRelation = new Hono<{
       if (!userId) {
         throw new HTTPException(401, { message: "Unauthorized" });
       }
-      const { sourceTaskId } = c.req.valid("json");
-      const [task] = await db
-        .select({ workspaceId: projectTable.workspaceId })
+      const { sourceTaskId, targetTaskId } = c.req.valid("json");
+      const tasks = await db
+        .select({ id: taskTable.id, projectId: taskTable.projectId })
         .from(taskTable)
-        .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
-        .where(eq(taskTable.id, sourceTaskId))
-        .limit(1);
-      if (!task) {
+        .where(inArray(taskTable.id, [sourceTaskId, targetTaskId]));
+      const sourceTask = tasks.find((task) => task.id === sourceTaskId);
+      const targetTask = tasks.find((task) => task.id === targetTaskId);
+      if (!sourceTask) {
         throw new HTTPException(404, { message: "Source task not found" });
       }
-      await validateWorkspaceAccess(userId, task.workspaceId);
+      if (!targetTask) {
+        throw new HTTPException(404, { message: "Target task not found" });
+      }
+      if (sourceTask.projectId !== targetTask.projectId) {
+        throw new HTTPException(400, {
+          message: "Task relations must stay within the same project",
+        });
+      }
+      await requireProjectAccess(userId, sourceTask.projectId, "view");
       return next();
     },
     async (c) => {
@@ -123,23 +131,26 @@ const taskRelation = new Hono<{
       }
       const { id } = c.req.valid("param");
       const [rel] = await db
-        .select({ sourceTaskId: taskRelationTable.sourceTaskId })
+        .select({
+          sourceTaskId: taskRelationTable.sourceTaskId,
+          targetTaskId: taskRelationTable.targetTaskId,
+        })
         .from(taskRelationTable)
         .where(eq(taskRelationTable.id, id))
         .limit(1);
       if (!rel) {
         throw new HTTPException(404, { message: "Task relation not found" });
       }
-      const [task] = await db
-        .select({ workspaceId: projectTable.workspaceId })
+      const tasks = await db
+        .select({ projectId: taskTable.projectId })
         .from(taskTable)
-        .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
-        .where(eq(taskTable.id, rel.sourceTaskId))
-        .limit(1);
-      if (!task) {
+        .where(inArray(taskTable.id, [rel.sourceTaskId, rel.targetTaskId]));
+      if (tasks.length === 0) {
         throw new HTTPException(404, { message: "Task not found" });
       }
-      await validateWorkspaceAccess(userId, task.workspaceId);
+      for (const projectId of new Set(tasks.map((task) => task.projectId))) {
+        await requireProjectAccess(userId, projectId, "view");
+      }
       return next();
     },
     async (c) => {

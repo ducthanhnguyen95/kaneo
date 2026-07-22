@@ -3,9 +3,11 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { columnTable, taskTable } from "../../database/schema";
 import { publishEvent } from "../../events";
+import { assertProjectParticipant } from "../../utils/project-participant";
 import {
   assertValidTaskDates,
   assertValidTaskHierarchy,
+  assertValidTaskSprint,
   assertValidTaskStatus,
   type TaskType,
 } from "../validate-task-fields";
@@ -36,12 +38,22 @@ async function updateTask(
     });
   }
 
+  if (projectId !== existingTask.projectId) {
+    throw new HTTPException(400, {
+      message: "Use the move task action to change a task's project",
+    });
+  }
+
   await assertValidTaskStatus(status, projectId);
 
   const resolvedType = type !== undefined ? type : existingTask.type;
   const resolvedParentId =
     parentId !== undefined ? parentId : existingTask.parentId;
-  await assertValidTaskHierarchy(resolvedType, resolvedParentId);
+  const resolvedSprintId =
+    sprintId !== undefined ? sprintId : existingTask.sprintId;
+  await assertValidTaskHierarchy(resolvedType, resolvedParentId, projectId);
+  await assertValidTaskSprint(resolvedSprintId, projectId);
+  await assertProjectParticipant(projectId, userId, "Assignee");
   assertValidTaskDates(startDate, dueDate);
 
   const column = await db.query.columnTable.findFirst({

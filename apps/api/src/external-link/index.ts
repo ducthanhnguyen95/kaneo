@@ -46,12 +46,21 @@ const externalLink = new Hono<{
   async (c) => {
     const { taskId } = c.req.valid("param");
 
-    const links = await db.query.externalLinkTable.findMany({
-      where: eq(externalLinkTable.taskId, taskId),
-      with: {
-        integration: true,
-      },
-    });
+    const links = await db
+      .select({
+        id: externalLinkTable.id,
+        taskId: externalLinkTable.taskId,
+        integrationId: externalLinkTable.integrationId,
+        resourceType: externalLinkTable.resourceType,
+        externalId: externalLinkTable.externalId,
+        url: externalLinkTable.url,
+        title: externalLinkTable.title,
+        metadata: externalLinkTable.metadata,
+        createdAt: externalLinkTable.createdAt,
+        updatedAt: externalLinkTable.updatedAt,
+      })
+      .from(externalLinkTable)
+      .where(eq(externalLinkTable.taskId, taskId));
 
     const formattedLinks = links.map((link) => ({
       ...link,
