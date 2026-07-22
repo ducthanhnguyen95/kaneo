@@ -6643,19 +6643,6 @@
 					},
 					"required": ["title", "description", "confirm"]
 				},
-				"onlyPm": {
-					"type": "object",
-					"additionalProperties": false,
-					"properties": {
-						"title": {
-							"type": "string"
-						},
-						"description": {
-							"type": "string"
-						}
-					},
-					"required": ["title", "description"]
-				},
 				"empty": {
 					"type": "object",
 					"additionalProperties": false,
@@ -6744,7 +6731,6 @@
 				"actions",
 				"addDialog",
 				"removeDialog",
-				"onlyPm",
 				"empty",
 				"error",
 				"toast"

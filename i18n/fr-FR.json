@@ -1936,10 +1936,6 @@
 			"description": "Retirer {{name}} de {{project}} ? Cette personne perdra immédiatement l’accès au projet.",
 			"confirm": "Retirer le membre"
 		},
-		"onlyPm": {
-			"title": "Aucun autre membre pour le moment",
-			"description": "Ajoutez des membres de l’espace de travail lorsque vous souhaitez commencer à collaborer."
-		},
 		"empty": {
 			"title": "Aucun membre du projet trouvé",
 			"description": "Chaque projet doit avoir un PM. Actualisez la liste ou demandez de l’aide à un administrateur de l’espace de travail."

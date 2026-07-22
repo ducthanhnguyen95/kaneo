@@ -1938,10 +1938,6 @@
 			"description": "{{name}} aus {{project}} entfernen? Die Person verliert sofort den Zugriff auf das Projekt.",
 			"confirm": "Mitglied entfernen"
 		},
-		"onlyPm": {
-			"title": "Noch keine weiteren Mitglieder",
-			"description": "Fügen Sie Mitglieder des Arbeitsbereichs hinzu, sobald Sie zusammenarbeiten möchten."
-		},
 		"empty": {
 			"title": "Keine Projektmitglieder gefunden",
 			"description": "Jedes Projekt benötigt einen PM. Aktualisieren Sie die Liste oder bitten Sie einen Administrator des Arbeitsbereichs um Hilfe."
