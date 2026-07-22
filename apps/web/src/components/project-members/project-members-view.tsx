@@ -29,7 +29,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Frame, FrameFooter, FramePanel } from "@/components/ui/frame";
+import { Frame, FramePanel } from "@/components/ui/frame";
 import {
   Select,
   SelectItem,
@@ -183,9 +183,6 @@ export default function ProjectMembersView({
   const members = data?.members ?? [];
   const canManage = data?.canManage ?? false;
   const pmCount = data?.pmCount ?? 0;
-  const onlyPmRemains =
-    members.length === 1 && members[0]?.role === "pm" && pmCount === 1;
-
   const handleRoleChange = async (
     member: ProjectMember,
     role: ProjectRole | null,
@@ -440,17 +437,6 @@ export default function ProjectMembersView({
               </Table>
             )}
           </FramePanel>
-
-          {onlyPmRemains ? (
-            <FrameFooter className="flex flex-col gap-1">
-              <p className="text-sm font-medium">
-                {t("projectMembers:onlyPm.title")}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {t("projectMembers:onlyPm.description")}
-              </p>
-            </FrameFooter>
-          ) : null}
         </Frame>
       </div>
 

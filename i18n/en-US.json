@@ -1995,10 +1995,6 @@
 			"description": "Remove {{name}} from {{project}}? They will immediately lose access to the project.",
 			"confirm": "Remove member"
 		},
-		"onlyPm": {
-			"title": "No additional members yet",
-			"description": "Add workspace members when you're ready to collaborate."
-		},
 		"empty": {
 			"title": "No project members found",
 			"description": "Every project needs a PM. Refresh the list or ask a workspace administrator for help."

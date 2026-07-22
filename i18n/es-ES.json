@@ -1710,10 +1710,6 @@
 			"description": "¿Quieres eliminar a {{name}} de {{project}}? Perderá inmediatamente el acceso al proyecto.",
 			"confirm": "Eliminar miembro"
 		},
-		"onlyPm": {
-			"title": "Aún no hay otros miembros",
-			"description": "Añade miembros del espacio de trabajo cuando quieras empezar a colaborar."
-		},
 		"empty": {
 			"title": "No se encontraron miembros del proyecto",
 			"description": "Todo proyecto necesita un PM. Actualiza la lista o pide ayuda a un administrador del espacio de trabajo."

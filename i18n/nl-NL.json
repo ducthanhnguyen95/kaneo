@@ -1711,10 +1711,6 @@
 			"description": "{{name}} uit {{project}} verwijderen? Deze persoon verliest onmiddellijk de toegang tot het project.",
 			"confirm": "Lid verwijderen"
 		},
-		"onlyPm": {
-			"title": "Nog geen andere leden",
-			"description": "Voeg leden van de werkruimte toe zodra u wilt gaan samenwerken."
-		},
 		"empty": {
 			"title": "Geen projectleden gevonden",
 			"description": "Elk project heeft een PM nodig. Vernieuw de lijst of vraag een beheerder van de werkruimte om hulp."
