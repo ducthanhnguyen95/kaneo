@@ -95,6 +95,39 @@ WHERE pm."project_id" = fallback."project_id"
 			AND current_pm."role" = 'pm'
 	);--> statement-breakpoint
 
+-- Serialize all direct membership removals/role changes on the parent project.
+-- The API takes the same lock, while this trigger protects maintenance scripts
+-- and other direct database writers from racing two PM removals.
+CREATE OR REPLACE FUNCTION "lock_project_member_change"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+	IF TG_OP = 'UPDATE' AND NEW."project_id" IS DISTINCT FROM OLD."project_id" THEN
+		RAISE EXCEPTION 'A project membership cannot be moved between projects'
+			USING
+				ERRCODE = 'check_violation',
+				CONSTRAINT = 'project_member_project_immutable';
+	END IF;
+
+	PERFORM 1
+	FROM "project"
+	WHERE "id" = OLD."project_id"
+	FOR UPDATE;
+
+	IF TG_OP = 'DELETE' THEN
+		RETURN OLD;
+	END IF;
+
+	RETURN NEW;
+END;
+$$;--> statement-breakpoint
+
+CREATE TRIGGER "project_member_lock_before_change"
+BEFORE DELETE OR UPDATE OF "project_id", "role" ON "project_member"
+FOR EACH ROW
+EXECUTE FUNCTION "lock_project_member_change"();--> statement-breakpoint
+
 -- Guard direct writes as well as API writes from removing or demoting the last
 -- PM. Project deletion is exempt because the parent project no longer exists.
 CREATE OR REPLACE FUNCTION "enforce_project_has_pm"()
@@ -104,7 +137,7 @@ AS $$
 DECLARE
 	target_project_id text;
 BEGIN
-	target_project_id := COALESCE(NEW."project_id", OLD."project_id");
+	target_project_id := OLD."project_id";
 
 	IF EXISTS (SELECT 1 FROM "project" WHERE "id" = target_project_id)
 		AND NOT EXISTS (
@@ -114,7 +147,9 @@ BEGIN
 		)
 	THEN
 		RAISE EXCEPTION 'Project % must always have at least one PM', target_project_id
-			USING ERRCODE = 'check_violation';
+			USING
+				ERRCODE = 'check_violation',
+				CONSTRAINT = 'project_member_last_pm';
 	END IF;
 
 	IF TG_OP = 'DELETE' THEN
@@ -126,7 +161,7 @@ END;
 $$;--> statement-breakpoint
 
 CREATE TRIGGER "project_member_require_pm_after_change"
-AFTER DELETE OR UPDATE OF "role" ON "project_member"
+AFTER DELETE OR UPDATE OF "project_id", "role" ON "project_member"
 FOR EACH ROW
 EXECUTE FUNCTION "enforce_project_has_pm"();--> statement-breakpoint
 
@@ -161,6 +196,15 @@ BEGIN
 		RETURN OLD;
 	END IF;
 
+	-- Offboarding can touch many memberships. Lock the workspace's projects in
+	-- a stable order so concurrent departures cannot deadlock while promoting
+	-- replacement PMs or deleting memberships.
+	PERFORM p."id"
+	FROM "project" p
+	WHERE p."workspace_id" = OLD."workspace_id"
+	ORDER BY p."id"
+	FOR UPDATE;
+
 	FOR affected_project IN
 		SELECT p."id", p."name", p."workspace_id"
 		FROM "project_member" pm
@@ -182,15 +226,15 @@ BEGIN
 		INNER JOIN "user" u ON u."id" = wm."user_id"
 		WHERE wm."workspace_id" = OLD."workspace_id"
 			AND wm."user_id" <> OLD."user_id"
-		ORDER BY
-			CASE wm."role" WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
-			wm."joined_at" ASC,
-			wm."user_id" ASC
+			AND wm."role" = 'owner'
+		ORDER BY wm."joined_at" ASC, wm."user_id" ASC
 		LIMIT 1;
 
 		IF replacement."user_id" IS NULL THEN
 			RAISE EXCEPTION 'Assign another workspace member before removing the last PM from project %', affected_project."id"
-				USING ERRCODE = 'check_violation';
+				USING
+					ERRCODE = 'check_violation',
+					CONSTRAINT = 'workspace_member_pm_replacement_required';
 		END IF;
 
 		SELECT pm."role"
@@ -287,6 +331,32 @@ BEGIN
 		AND pm."user_id" = OLD."user_id"
 		AND p."workspace_id" = OLD."workspace_id";
 
+	-- Preserve completed work as history, but an offboarded user must not stay
+	-- assigned to active tasks in any project of the workspace (including
+	-- projects they accessed only through an Owner/Admin override).
+	UPDATE "task" t
+	SET "assignee_id" = NULL
+	FROM "project" p
+	WHERE t."project_id" = p."id"
+		AND p."workspace_id" = OLD."workspace_id"
+		AND t."assignee_id" = OLD."user_id"
+		AND t."is_deleted" = false
+		AND t."status" <> 'archived'
+		AND NOT EXISTS (
+			SELECT 1
+			FROM "column" c
+			WHERE c."project_id" = t."project_id"
+				AND c."is_final" = true
+				AND (c."id" = t."column_id" OR c."slug" = t."status")
+		);
+
+	DELETE FROM "task_follower" tf
+	USING "task" t, "project" p
+	WHERE tf."task_id" = t."id"
+		AND t."project_id" = p."id"
+		AND p."workspace_id" = OLD."workspace_id"
+		AND tf."user_id" = OLD."user_id";
+
 	RETURN OLD;
 END;
 $$;--> statement-breakpoint
@@ -295,6 +365,63 @@ CREATE TRIGGER "workspace_member_cleanup_project_memberships"
 BEFORE DELETE ON "workspace_member"
 FOR EACH ROW
 EXECUTE FUNCTION "cleanup_projects_for_workspace_member_delete"();
+--> statement-breakpoint
+
+-- A workspace Owner/Admin may be assigned work in projects without a direct
+-- membership. If that override is removed, clean only the project references
+-- for which the user no longer has direct access.
+CREATE OR REPLACE FUNCTION "cleanup_projects_for_workspace_role_demotion"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+	IF OLD."role" IN ('owner', 'admin')
+		AND NEW."role" NOT IN ('owner', 'admin')
+	THEN
+		UPDATE "task" t
+		SET "assignee_id" = NULL
+		FROM "project" p
+		WHERE t."project_id" = p."id"
+			AND p."workspace_id" = NEW."workspace_id"
+			AND t."assignee_id" = NEW."user_id"
+			AND t."is_deleted" = false
+			AND t."status" <> 'archived'
+			AND NOT EXISTS (
+				SELECT 1
+				FROM "project_member" pm
+				WHERE pm."project_id" = t."project_id"
+					AND pm."user_id" = NEW."user_id"
+			)
+			AND NOT EXISTS (
+				SELECT 1
+				FROM "column" c
+				WHERE c."project_id" = t."project_id"
+					AND c."is_final" = true
+					AND (c."id" = t."column_id" OR c."slug" = t."status")
+			);
+
+		DELETE FROM "task_follower" tf
+		USING "task" t, "project" p
+		WHERE tf."task_id" = t."id"
+			AND t."project_id" = p."id"
+			AND p."workspace_id" = NEW."workspace_id"
+			AND tf."user_id" = NEW."user_id"
+			AND NOT EXISTS (
+				SELECT 1
+				FROM "project_member" pm
+				WHERE pm."project_id" = t."project_id"
+					AND pm."user_id" = NEW."user_id"
+			);
+	END IF;
+
+	RETURN NEW;
+END;
+$$;--> statement-breakpoint
+
+CREATE TRIGGER "workspace_member_cleanup_override_demotion"
+AFTER UPDATE OF "role" ON "workspace_member"
+FOR EACH ROW
+EXECUTE FUNCTION "cleanup_projects_for_workspace_role_demotion"();
 --> statement-breakpoint
 
 -- Keep the cross-table invariant at the database boundary too: a project
@@ -314,7 +441,9 @@ BEGIN
 
 	IF project_workspace_id IS NULL THEN
 		RAISE EXCEPTION 'Project % does not exist', NEW."project_id"
-			USING ERRCODE = 'foreign_key_violation';
+			USING
+				ERRCODE = 'foreign_key_violation',
+				CONSTRAINT = 'project_member_project_exists';
 	END IF;
 
 	IF NOT EXISTS (
@@ -324,7 +453,9 @@ BEGIN
 			AND wm."user_id" = NEW."user_id"
 	) THEN
 		RAISE EXCEPTION 'User % is not a member of project workspace %', NEW."user_id", project_workspace_id
-			USING ERRCODE = 'foreign_key_violation';
+			USING
+				ERRCODE = 'foreign_key_violation',
+				CONSTRAINT = 'project_member_workspace_match';
 	END IF;
 
 	RETURN NEW;
@@ -334,4 +465,35 @@ $$;--> statement-breakpoint
 CREATE TRIGGER "project_member_validate_workspace"
 BEFORE INSERT OR UPDATE OF "project_id", "user_id" ON "project_member"
 FOR EACH ROW
-EXECUTE FUNCTION "validate_project_member_workspace"();
+EXECUTE FUNCTION "validate_project_member_workspace"();--> statement-breakpoint
+
+-- Project creation and its first PM are written in one transaction. A deferred
+-- constraint allows that transaction shape while rejecting a directly-created
+-- project that would commit without any PM.
+CREATE OR REPLACE FUNCTION "enforce_new_project_has_pm"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+	IF EXISTS (SELECT 1 FROM "project" WHERE "id" = NEW."id")
+		AND NOT EXISTS (
+			SELECT 1
+			FROM "project_member"
+			WHERE "project_id" = NEW."id" AND "role" = 'pm'
+		)
+	THEN
+		RAISE EXCEPTION 'Project % must have at least one PM before commit', NEW."id"
+			USING
+				ERRCODE = 'check_violation',
+				CONSTRAINT = 'project_has_pm';
+	END IF;
+
+	RETURN NEW;
+END;
+$$;--> statement-breakpoint
+
+CREATE CONSTRAINT TRIGGER "project_require_pm_after_insert"
+AFTER INSERT ON "project"
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW
+EXECUTE FUNCTION "enforce_new_project_has_pm"();

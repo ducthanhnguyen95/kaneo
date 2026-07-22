@@ -1,3 +1,4 @@
+import { ApiRequestError } from "@/lib/api-request-error";
 import { authClient } from "@/lib/auth-client";
 
 export type DeleteWorkspaceUserRequest = {
@@ -15,7 +16,11 @@ async function deleteWorkspaceUser({
   });
 
   if (error) {
-    throw new Error(error.message || "Failed to remove workspace member");
+    throw new ApiRequestError(
+      typeof error.status === "number" ? error.status : 500,
+      error.code,
+      error.message || "Failed to remove workspace member",
+    );
   }
 
   return data;

@@ -1,5 +1,5 @@
 import { eq, inArray } from "drizzle-orm";
-import db from "../database";
+import type db from "../database";
 import {
   auditLogTable,
   projectTable,

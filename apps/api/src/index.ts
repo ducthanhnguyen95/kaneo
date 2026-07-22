@@ -2,6 +2,7 @@ import { dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import { createNodeWebSocket } from "@hono/node-ws";
+import { APIError } from "better-auth/api";
 import type { Session, User } from "better-auth/types";
 import { eq, isNull } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -56,6 +57,10 @@ import taskRelation from "./task-relation";
 import team from "./team";
 import telegramIntegration from "./telegram-integration";
 import timeEntry from "./time-entry";
+import {
+  ApiDomainError,
+  getDatabaseDomainError,
+} from "./utils/api-domain-error";
 import {
   authenticateApiRequest,
   resolveAssetBearerOrCookie,
@@ -139,6 +144,43 @@ function buildContentDisposition(filename: string) {
 
 export function createApp() {
   const app = new Hono<AppVariables>();
+
+  app.onError((error, c) => {
+    const domainError =
+      error instanceof ApiDomainError ? error : getDatabaseDomainError(error);
+
+    if (domainError) {
+      return c.json(
+        { code: domainError.code, message: domainError.message },
+        domainError.status,
+      );
+    }
+
+    if (error instanceof APIError) {
+      const headers = new Headers(error.headers);
+      headers.set("content-type", "application/json; charset=UTF-8");
+      return new Response(
+        JSON.stringify(
+          error.body ?? {
+            code: "AUTH_ERROR",
+            message: error.message || "Authentication request failed",
+          },
+        ),
+        { status: error.statusCode, headers },
+      );
+    }
+
+    if (error instanceof HTTPException) {
+      return error.getResponse();
+    }
+
+    console.error("Unhandled API error:", error);
+    return c.json(
+      { code: "INTERNAL_SERVER_ERROR", message: "Internal Server Error" },
+      500,
+    );
+  });
+
   const nodeWs = createNodeWebSocket({ app });
   const { upgradeWebSocket, injectWebSocket } = nodeWs;
   const corsOriginSource = [

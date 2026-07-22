@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import useCancelInvitation from "@/hooks/mutations/workspace-user/use-cancel-invitation";
 import useDeleteWorkspaceUser from "@/hooks/mutations/workspace-user/use-delete-workspace-user";
+import { getApiErrorTranslationKey } from "@/lib/api-request-error";
 import { formatDateMedium } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { Route } from "@/routes/_layout/_authenticated/dashboard/workspace/$workspaceId/members";
@@ -68,10 +69,13 @@ function MembersTable({
       });
       toast.success(t("team:membersTable.removeSuccess"));
     } catch (error) {
+      const errorKey = getApiErrorTranslationKey(error);
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t("team:membersTable.removeError"),
+        errorKey
+          ? t(errorKey)
+          : error instanceof Error
+            ? error.message
+            : t("team:membersTable.removeError"),
       );
     } finally {
       setMemberToDelete(null);

@@ -30,6 +30,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import useAddProjectMembers from "@/hooks/mutations/project-member/use-add-project-members";
 import useGetAvailableProjectMembers from "@/hooks/queries/project-member/use-get-available-project-members";
+import { getApiErrorTranslationKey } from "@/lib/api-request-error";
 import { getAvatarFallback } from "@/lib/avatar";
 import { filterAvailableProjectMembers } from "@/lib/project-members";
 import { toast } from "@/lib/toast";
@@ -111,8 +112,10 @@ export default function AddProjectMembersDialog({
       );
       resetDialog();
       onOpenChange(false);
-    } catch {
-      toast.error(t("projectMembers:toast.addError"));
+    } catch (error) {
+      toast.error(
+        t(getApiErrorTranslationKey(error) ?? "projectMembers:toast.addError"),
+      );
     }
   };
 

@@ -56,6 +56,7 @@ import {
 import { ProjectMemberRequestError } from "@/fetchers/project-member/project-member-request-error";
 import useRemoveProjectMember from "@/hooks/mutations/project-member/use-remove-project-member";
 import useUpdateProjectMemberRole from "@/hooks/mutations/project-member/use-update-project-member-role";
+import { getApiErrorTranslationKey } from "@/lib/api-request-error";
 import { getAvatarFallback } from "@/lib/avatar";
 import { toast } from "@/lib/toast";
 import type {
@@ -83,7 +84,10 @@ const memberSkeletonRowKeys = [
 ];
 
 function isLastPmError(error: unknown) {
-  return error instanceof ProjectMemberRequestError && error.status === 409;
+  return (
+    error instanceof ProjectMemberRequestError &&
+    (error.code === "PROJECT_LAST_PM" || (!error.code && error.status === 409))
+  );
 }
 
 function MemberTeams({ member }: { member: ProjectMember }) {
@@ -118,7 +122,10 @@ function LoadingMembersTable({ canManage = true }: { canManage?: boolean }) {
   const columnCount = canManage ? 4 : 3;
 
   return (
-    <Table aria-label={t("projectMembers:loading")} className="table-fixed">
+    <Table
+      aria-label={t("projectMembers:loading")}
+      className="min-w-[45rem] table-fixed"
+    >
       <TableHeader>
         <TableRow>
           {memberSkeletonColumnKeys.slice(0, columnCount).map((key) => (
@@ -205,10 +212,11 @@ export default function ProjectMembersView({
         }),
       );
     } catch (error) {
+      const errorKey = getApiErrorTranslationKey(error);
       toast.error(
         isLastPmError(error)
           ? t("projectMembers:toast.lastPmError")
-          : t("projectMembers:toast.roleError"),
+          : t(errorKey ?? "projectMembers:toast.roleError"),
       );
     }
   };
@@ -217,7 +225,7 @@ export default function ProjectMembersView({
     if (!memberToRemove) return;
 
     try {
-      await removeMemberMutation.mutateAsync({
+      const result = await removeMemberMutation.mutateAsync({
         projectId,
         userId: memberToRemove.userId,
       });
@@ -229,17 +237,18 @@ export default function ProjectMembersView({
       const removedCurrentUser = memberToRemove.userId === currentUser?.id;
       setMemberToRemove(null);
 
-      if (removedCurrentUser) {
+      if (removedCurrentUser && result.accessRevoked) {
         await navigate({
           to: "/dashboard/workspace/$workspaceId",
           params: { workspaceId },
         });
       }
     } catch (error) {
+      const errorKey = getApiErrorTranslationKey(error);
       toast.error(
         isLastPmError(error)
           ? t("projectMembers:toast.lastPmError")
-          : t("projectMembers:toast.removeError"),
+          : t(errorKey ?? "projectMembers:toast.removeError"),
       );
     }
   };
@@ -257,7 +266,7 @@ export default function ProjectMembersView({
             </FrameDescription>
           </FrameHeader>
 
-          <FramePanel className="overflow-hidden p-0">
+          <FramePanel className="overflow-x-auto p-0">
             {isLoading ? (
               <LoadingMembersTable />
             ) : isError ? (
@@ -304,7 +313,7 @@ export default function ProjectMembersView({
               </Empty>
             ) : (
               <Table
-                className="table-fixed"
+                className="min-w-[45rem] table-fixed"
                 aria-label={t("projectMembers:table.label")}
               >
                 <TableHeader>

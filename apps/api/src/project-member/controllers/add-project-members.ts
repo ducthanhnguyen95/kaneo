@@ -7,6 +7,7 @@ import {
   projectTable,
   workspaceUserTable,
 } from "../../database/schema";
+import { ApiDomainError } from "../../utils/api-domain-error";
 import { requireProjectAccess } from "../../utils/project-access";
 import { insertProjectMemberAudit } from "../audit";
 import { listProjectMemberViews } from "../service";
@@ -50,9 +51,7 @@ async function addProjectMembers(
     );
 
     if (invalidUserIds.length > 0) {
-      throw new HTTPException(400, {
-        message: "Every project member must belong to the project's workspace",
-      });
+      throw new ApiDomainError("PROJECT_MEMBER_WORKSPACE_MISMATCH");
     }
 
     const addedMemberships = await tx

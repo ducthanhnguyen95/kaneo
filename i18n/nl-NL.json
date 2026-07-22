@@ -70,7 +70,8 @@
 				"keyHint": "Gebruikt voor ticket-ID's (bijv. {{example}}-123)",
 				"createButton": "Project aanmaken",
 				"successToast": "Project succesvol aangemaakt",
-				"errorToast": "Aanmaken van project mislukt"
+				"errorToast": "Aanmaken van project mislukt",
+				"pmRequiredError": "Het project kon niet worden aangemaakt omdat geen PM kon worden toegewezen. Probeer het opnieuw."
 			},
 			"createWorkspace": {
 				"breadcrumbKaneo": "KANEO",
@@ -1586,6 +1587,7 @@
 			"cancelInvitation": "Uitnodiging annuleren",
 			"removeSuccess": "Teamlid succesvol verwijderd",
 			"removeError": "Verwijderen teamlid mislukt",
+			"pmReplacementRequired": "Wijs een andere eigenaar van de werkruimte toe voordat u deze project-PM verwijdert.",
 			"cancelInviteSuccess": "Uitnodiging succesvol geannuleerd",
 			"cancelInviteError": "Annuleren uitnodiging mislukt",
 			"projectCountUnavailable": "Het aantal projecten is momenteel niet beschikbaar"
@@ -1735,7 +1737,10 @@
 			"removeError": "Dit projectlid kon niet worden verwijderd",
 			"roleSuccess": "De rol van {{name}} is gewijzigd in {{role}}",
 			"roleError": "Deze projectrol kon niet worden gewijzigd",
-			"lastPmError": "Wijs eerst een andere PM aan voordat u de laatste PM wijzigt of verwijdert"
+			"lastPmError": "Wijs eerst een andere PM aan voordat u de laatste PM wijzigt of verwijdert",
+			"membershipImmutableError": "Een projectlidmaatschap kan niet naar een ander project worden verplaatst",
+			"projectNotFoundError": "Dit project bestaat niet meer",
+			"workspaceMismatchError": "Deze persoon is geen lid meer van deze werkruimte"
 		}
 	}
 }

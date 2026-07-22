@@ -10,6 +10,7 @@ import {
   userTable,
   workspaceUserTable,
 } from "../../database/schema";
+import { ApiDomainError } from "../../utils/api-domain-error";
 import {
   type ProjectRole,
   requireProjectAccess,
@@ -71,9 +72,7 @@ async function removeProjectMember(
         );
 
       if ((result?.value ?? 0) <= 1) {
-        throw new HTTPException(409, {
-          message: "Assign another PM before removing the last PM",
-        });
+        throw new ApiDomainError("PROJECT_LAST_PM");
       }
     }
 

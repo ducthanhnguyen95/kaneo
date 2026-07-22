@@ -73,7 +73,8 @@
 				"keyHint": "Used for ticket IDs (e.g., {{example}}-123)",
 				"createButton": "Create Project",
 				"successToast": "Project created successfully",
-				"errorToast": "Failed to create project"
+				"errorToast": "Failed to create project",
+				"pmRequiredError": "Couldn't create the project because no PM could be assigned. Please try again."
 			},
 			"createWorkspace": {
 				"breadcrumbKaneo": "KANEO",
@@ -1901,6 +1902,7 @@
 			"cancelInvitation": "Cancel Invitation",
 			"removeSuccess": "Team member removed successfully",
 			"removeError": "Failed to remove team member",
+			"pmReplacementRequired": "Assign another workspace owner before removing this project PM.",
 			"cancelInviteSuccess": "Invitation cancelled successfully",
 			"cancelInviteError": "Failed to cancel invitation"
 		},
@@ -2019,7 +2021,10 @@
 			"removeError": "Couldn't remove this project member",
 			"roleSuccess": "Changed {{name}}'s role to {{role}}",
 			"roleError": "Couldn't change this project role",
-			"lastPmError": "Assign another PM before changing or removing the last PM"
+			"lastPmError": "Assign another PM before changing or removing the last PM",
+			"membershipImmutableError": "A project membership cannot be moved to another project",
+			"projectNotFoundError": "This project no longer exists",
+			"workspaceMismatchError": "This person is no longer a member of this workspace"
 		}
 	},
 	"publicProject": {

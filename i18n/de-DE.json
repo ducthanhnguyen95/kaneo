@@ -71,7 +71,8 @@
 				"keyHint": "Wird für Ticket-IDs verwendet (z. B. {{example}}-123)",
 				"createButton": "Projekt erstellen",
 				"successToast": "Projekt erfolgreich erstellt",
-				"errorToast": "Projekt konnte nicht erstellt werden"
+				"errorToast": "Projekt konnte nicht erstellt werden",
+				"pmRequiredError": "Das Projekt konnte nicht erstellt werden, weil kein PM zugewiesen werden konnte. Versuchen Sie es erneut."
 			},
 			"createWorkspace": {
 				"breadcrumbKaneo": "KANEO",
@@ -1813,6 +1814,7 @@
 			"cancelInvitation": "Einladung abbrechen",
 			"removeSuccess": "Teammitglied erfolgreich entfernt",
 			"removeError": "Teammitglied konnte nicht entfernt werden",
+			"pmReplacementRequired": "Weisen Sie einen weiteren Workspace-Inhaber zu, bevor Sie diesen Projekt-PM entfernen.",
 			"cancelInviteSuccess": "Einladung erfolgreich abgebrochen",
 			"cancelInviteError": "Einladung konnte nicht abgebrochen werden",
 			"projectCountUnavailable": "Die Anzahl der Projekte ist derzeit nicht verfügbar"
@@ -1962,7 +1964,10 @@
 			"removeError": "Dieses Projektmitglied konnte nicht entfernt werden",
 			"roleSuccess": "Rolle von {{name}} in {{role}} geändert",
 			"roleError": "Diese Projektrolle konnte nicht geändert werden",
-			"lastPmError": "Weisen Sie zuerst eine weitere Person als PM zu, bevor Sie den letzten PM ändern oder entfernen"
+			"lastPmError": "Weisen Sie zuerst eine weitere Person als PM zu, bevor Sie den letzten PM ändern oder entfernen",
+			"membershipImmutableError": "Eine Projektmitgliedschaft kann nicht in ein anderes Projekt verschoben werden",
+			"projectNotFoundError": "Dieses Projekt ist nicht mehr vorhanden",
+			"workspaceMismatchError": "Diese Person ist nicht mehr Mitglied dieses Workspace"
 		}
 	}
 }

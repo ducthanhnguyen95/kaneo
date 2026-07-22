@@ -63,68 +63,72 @@ export async function createProjectFixture({
   icon?: string;
   slug?: string;
 }) {
-  const [project] = await db
-    .insert(schema.projectTable)
-    .values({
-      workspaceId,
-      name,
-      icon,
-      slug,
-    })
-    .returning();
+  return db.transaction(async (tx) => {
+    const [project] = await tx
+      .insert(schema.projectTable)
+      .values({
+        workspaceId,
+        name,
+        icon,
+        slug,
+      })
+      .returning();
 
-  const [creator] = await db
-    .select({ userId: schema.workspaceUserTable.userId })
-    .from(schema.workspaceUserTable)
-    .where(eq(schema.workspaceUserTable.workspaceId, workspaceId))
-    .limit(1);
+    const [creator] = await tx
+      .select({ userId: schema.workspaceUserTable.userId })
+      .from(schema.workspaceUserTable)
+      .where(eq(schema.workspaceUserTable.workspaceId, workspaceId))
+      .limit(1);
 
-  if (creator) {
-    await db.insert(schema.projectMemberTable).values({
+    if (!creator) {
+      throw new Error("A project fixture requires a workspace member");
+    }
+
+    await tx.insert(schema.projectMemberTable).values({
       projectId: project.id,
       userId: creator.userId,
       role: "pm",
     });
-  }
 
-  const insertedColumns: (typeof schema.columnTable.$inferSelect)[] = [];
+    const insertedColumns: (typeof schema.columnTable.$inferSelect)[] = [];
 
-  for (const col of DEFAULT_PROJECT_COLUMNS) {
-    const [inserted] = await db
-      .insert(schema.columnTable)
-      .values({
-        projectId: project.id,
-        name: col.name,
-        slug: col.slug,
-        position: col.position,
-        isFinal: col.isFinal,
-      })
-      .returning();
-    if (inserted) {
-      insertedColumns.push(inserted);
+    for (const col of DEFAULT_PROJECT_COLUMNS) {
+      const [inserted] = await tx
+        .insert(schema.columnTable)
+        .values({
+          projectId: project.id,
+          name: col.name,
+          slug: col.slug,
+          position: col.position,
+          isFinal: col.isFinal,
+        })
+        .returning();
+      if (inserted) {
+        insertedColumns.push(inserted);
+      }
     }
-  }
 
-  const columnsBySlug = new Map(
-    insertedColumns.map((column) => [column.slug, column]),
-  );
+    const columnsBySlug = new Map(
+      insertedColumns.map((column) => [column.slug, column]),
+    );
 
-  const todo = columnsBySlug.get("to-do");
-  const inProgress = columnsBySlug.get("in-progress");
-  const inReview = columnsBySlug.get("in-review");
-  const done = columnsBySlug.get("done");
+    const todo = columnsBySlug.get("to-do");
+    const inProgress = columnsBySlug.get("in-progress");
+    const inReview = columnsBySlug.get("in-review");
+    const done = columnsBySlug.get("done");
 
-  if (!todo || !inProgress || !inReview || !done) {
-    throw new Error("Failed to seed default project columns");
-  }
+    if (!todo || !inProgress || !inReview || !done) {
+      throw new Error("Failed to seed default project columns");
+    }
 
-  return {
-    project,
-    columns: {
-      todo,
-      inProgress,
-      inReview,
-      done,
-    },
-  };
+    return {
+      project,
+      columns: {
+        todo,
+        inProgress,
+        inReview,
+        done,
+      },
+    };
+  });
 }

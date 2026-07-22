@@ -254,6 +254,9 @@
 								},
 								"errorToast": {
 									"type": "string"
+								},
+								"pmRequiredError": {
+									"type": "string"
 								}
 							},
 							"required": [
@@ -268,7 +271,8 @@
 								"keyHint",
 								"createButton",
 								"successToast",
-								"errorToast"
+								"errorToast",
+								"pmRequiredError"
 							]
 						},
 						"createWorkspace": {
@@ -6437,6 +6441,9 @@
 						"removeError": {
 							"type": "string"
 						},
+						"pmReplacementRequired": {
+							"type": "string"
+						},
 						"cancelInviteSuccess": {
 							"type": "string"
 						},
@@ -6460,6 +6467,7 @@
 						"cancelInvitation",
 						"removeSuccess",
 						"removeError",
+						"pmReplacementRequired",
 						"cancelInviteSuccess",
 						"cancelInviteError"
 					]
@@ -6704,6 +6712,15 @@
 						},
 						"lastPmError": {
 							"type": "string"
+						},
+						"membershipImmutableError": {
+							"type": "string"
+						},
+						"projectNotFoundError": {
+							"type": "string"
+						},
+						"workspaceMismatchError": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -6713,7 +6730,10 @@
 						"removeError",
 						"roleSuccess",
 						"roleError",
-						"lastPmError"
+						"lastPmError",
+						"membershipImmutableError",
+						"projectNotFoundError",
+						"workspaceMismatchError"
 					]
 				}
 			},

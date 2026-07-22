@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { ApiRequestError } from "@/lib/api-request-error";
 import { authClient } from "@/lib/auth-client";
 import queryClient from "@/query-client";
 
@@ -16,7 +17,11 @@ function useDeleteWorkspaceUser() {
       });
 
       if (error) {
-        throw new Error(error.message || "Failed to remove workspace member");
+        throw new ApiRequestError(
+          typeof error.status === "number" ? error.status : 500,
+          error.code,
+          error.message || "Failed to remove workspace member",
+        );
       }
 
       return data;

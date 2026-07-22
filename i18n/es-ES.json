@@ -70,7 +70,8 @@
 				"keyHint": "Empleado en los ids de los tickets, por ejemplo {{identificador}}-123)",
 				"createButton": "Crear proyecto",
 				"successToast": "Proyecto creado satisfactoriamente",
-				"errorToast": "Hubo un error al crear el proyecto"
+				"errorToast": "Hubo un error al crear el proyecto",
+				"pmRequiredError": "No se pudo crear el proyecto porque no se pudo asignar un PM. Inténtalo de nuevo."
 			},
 			"createWorkspace": {
 				"breadcrumbKaneo": "KANEO",
@@ -1585,6 +1586,7 @@
 			"cancelInvitation": "Cancelar invitación",
 			"removeSuccess": "Miembro eliminado del equipo correctamente",
 			"removeError": "Error al eliminar miembro del equipo",
+			"pmReplacementRequired": "Asigna otro propietario del espacio de trabajo antes de eliminar a este PM del proyecto.",
 			"cancelInviteSuccess": "Invitación cancelada correctamente",
 			"cancelInviteError": "Error al cancelar invitación",
 			"projectCountUnavailable": "El número de proyectos no está disponible en este momento"
@@ -1734,7 +1736,10 @@
 			"removeError": "No se pudo eliminar a este miembro del proyecto",
 			"roleSuccess": "El rol de {{name}} cambió a {{role}}",
 			"roleError": "No se pudo cambiar este rol del proyecto",
-			"lastPmError": "Asigna primero otro PM antes de cambiar o eliminar al último PM"
+			"lastPmError": "Asigna primero otro PM antes de cambiar o eliminar al último PM",
+			"membershipImmutableError": "La pertenencia a un proyecto no se puede mover a otro proyecto",
+			"projectNotFoundError": "Este proyecto ya no existe",
+			"workspaceMismatchError": "Esta persona ya no pertenece a este espacio de trabajo"
 		}
 	}
 }

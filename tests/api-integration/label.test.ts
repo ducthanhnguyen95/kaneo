@@ -33,23 +33,25 @@ async function addWorkspaceUser(workspaceId: string, role = "member") {
 }
 
 async function createHiddenProject(workspaceId: string, pmUserId: string) {
-  const [project] = await db
-    .insert(schema.projectTable)
-    .values({
-      workspaceId,
-      name: "Hidden Label Project",
-      icon: "Folder",
-      slug: `hidden-label-project-${randomUUID()}`,
-    })
-    .returning();
+  return db.transaction(async (tx) => {
+    const [project] = await tx
+      .insert(schema.projectTable)
+      .values({
+        workspaceId,
+        name: "Hidden Label Project",
+        icon: "Folder",
+        slug: `hidden-label-project-${randomUUID()}`,
+      })
+      .returning();
 
-  await db.insert(schema.projectMemberTable).values({
-    projectId: project.id,
-    userId: pmUserId,
-    role: "pm",
+    await tx.insert(schema.projectMemberTable).values({
+      projectId: project.id,
+      userId: pmUserId,
+      role: "pm",
+    });
+
+    return project;
   });
-
-  return project;
 }
 
 async function createTask(projectId: string, title: string, number: number) {

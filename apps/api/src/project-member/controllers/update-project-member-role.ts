@@ -2,6 +2,7 @@ import { and, count, eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { projectMemberTable, projectTable } from "../../database/schema";
+import { ApiDomainError } from "../../utils/api-domain-error";
 import {
   type ProjectRole,
   requireProjectAccess,
@@ -57,9 +58,7 @@ async function updateProjectMemberRole(
         );
 
       if ((result?.value ?? 0) <= 1) {
-        throw new HTTPException(409, {
-          message: "Assign another PM before changing the last PM's role",
-        });
+        throw new ApiDomainError("PROJECT_LAST_PM");
       }
     }
 
