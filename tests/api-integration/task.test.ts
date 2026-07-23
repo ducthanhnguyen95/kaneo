@@ -378,6 +378,44 @@ describe("API integration: task listing", () => {
       number: 12,
     });
   });
+
+  it("includes the project slug in the Epic hierarchy response", async () => {
+    const member = await createWorkspaceMember();
+    const { project, columns } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+      slug: "delivery",
+    });
+    const [epic] = await db
+      .insert(schema.taskTable)
+      .values({
+        projectId: project.id,
+        title: "Checkout epic",
+        status: "to-do",
+        columnId: columns.todo.id,
+        priority: "high",
+        type: "epic",
+        number: 12,
+        position: 1,
+      })
+      .returning();
+
+    if (!epic) throw new Error("Failed to create Epic fixture");
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const response = await app.request(`/api/task/epics/${project.id}`);
+
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as {
+      projectSlug: string;
+      data: Array<{ id: string; number: number | null }>;
+    };
+
+    expect(payload.projectSlug).toBe("delivery");
+    expect(payload.data).toContainEqual(
+      expect.objectContaining({ id: epic.id, number: 12 }),
+    );
+  });
 });
 
 describe("API integration: project-scoped task references", () => {
