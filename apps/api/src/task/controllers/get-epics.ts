@@ -170,7 +170,7 @@ async function getEpics(projectId: string) {
     calcProgress(root);
   }
 
-  return { data: roots, columns };
+  return { data: roots, columns, projectSlug: project.slug };
 }
 
 export default getEpics;

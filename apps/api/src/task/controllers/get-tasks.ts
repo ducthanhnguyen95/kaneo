@@ -178,6 +178,38 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
     : await query;
 
   const taskIds = paginatedTasks.map((task) => task.id);
+  const parentIds = Array.from(
+    new Set(
+      paginatedTasks
+        .map((task) => task.parentId)
+        .filter((parentId): parentId is string => parentId !== null),
+    ),
+  );
+
+  const parentsData =
+    parentIds.length > 0
+      ? await db
+          .select({
+            id: taskTable.id,
+            title: taskTable.title,
+            type: taskTable.type,
+            number: taskTable.number,
+          })
+          .from(taskTable)
+          .where(
+            and(
+              inArray(taskTable.id, parentIds),
+              eq(taskTable.isDeleted, false),
+            ),
+          )
+      : [];
+
+  const parentById = new Map(
+    parentsData.map((parent) => [
+      parent.id,
+      { ...parent, type: parent.type as TaskType },
+    ]),
+  );
 
   const labelsData =
     taskIds.length > 0
@@ -248,6 +280,14 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
     .where(eq(columnTable.projectId, projectId))
     .orderBy(asc(columnTable.position));
 
+  const enrichTask = (task: (typeof paginatedTasks)[number]) => ({
+    ...task,
+    type: task.type as TaskType,
+    parent: task.parentId ? (parentById.get(task.parentId) ?? null) : null,
+    labels: taskLabelsMap.get(task.id) || [],
+    externalLinks: taskExternalLinksMap.get(task.id) || [],
+  });
+
   const columns = projectColumns.map((column) => ({
     id: column.slug,
     slug: column.slug,
@@ -255,31 +295,16 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
     isFinal: column.isFinal,
     tasks: paginatedTasks
       .filter((task) => task.status === column.slug)
-      .map((task) => ({
-        ...task,
-        type: task.type as TaskType,
-        labels: taskLabelsMap.get(task.id) || [],
-        externalLinks: taskExternalLinksMap.get(task.id) || [],
-      })),
+      .map(enrichTask),
   }));
 
   const archivedTasks = paginatedTasks
     .filter((task) => task.status === "archived")
-    .map((task) => ({
-      ...task,
-      type: task.type as TaskType,
-      labels: taskLabelsMap.get(task.id) || [],
-      externalLinks: taskExternalLinksMap.get(task.id) || [],
-    }));
+    .map(enrichTask);
 
   const plannedTasks = paginatedTasks
     .filter((task) => task.status === "planned")
-    .map((task) => ({
-      ...task,
-      type: task.type as TaskType,
-      labels: taskLabelsMap.get(task.id) || [],
-      externalLinks: taskExternalLinksMap.get(task.id) || [],
-    }));
+    .map(enrichTask);
 
   return {
     data: {

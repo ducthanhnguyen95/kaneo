@@ -6,6 +6,7 @@ import {
   Calendar,
   CalendarClock,
   CalendarX,
+  CornerUpLeft,
   GitMerge,
   GitPullRequest,
 } from "lucide-react";
@@ -229,6 +230,22 @@ function TaskCard({ task }: TaskCardProps) {
                     </span>
                   </div>
                 )}
+              </div>
+            )}
+
+            {task.parent && (
+              <div
+                className="mb-1.5 flex min-w-0 items-center gap-1 pr-6 text-[11px] text-muted-foreground"
+                title={`${t("tasks:properties.parent")}: ${task.parent.title}`}
+              >
+                <CornerUpLeft className="size-3 shrink-0" aria-hidden="true" />
+                <span className="sr-only">{t("tasks:properties.parent")}:</span>
+                {task.parent.number != null && project?.slug && (
+                  <span className="shrink-0 font-mono">
+                    {project.slug}-{task.parent.number}
+                  </span>
+                )}
+                <span className="truncate">{task.parent.title}</span>
               </div>
             )}
 

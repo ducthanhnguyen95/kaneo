@@ -35,7 +35,6 @@ import { cn } from "@/lib/cn";
 import { getPriorityIcon } from "@/lib/priority";
 import { toast } from "@/lib/toast";
 import queryClient from "@/query-client";
-import useProjectStore from "@/store/project";
 import type { TaskType } from "@/types/task";
 import TaskTypeBadge from "../task/task-type-badge";
 
@@ -510,8 +509,6 @@ export default function EpicsView({
   const epicInputRef = useRef<HTMLInputElement>(null);
   const isSubmittingRef = useRef(false);
   const createTask = useCreateTask();
-  const { project } = useProjectStore();
-  const projectSlug = project?.slug ?? "";
 
   const handleSelectTask = useCallback(
     (taskId: string) => {
@@ -531,9 +528,10 @@ export default function EpicsView({
   }, [isCreatingEpic]);
 
   const epicsData = data as
-    | { data?: EpicNode[]; columns?: ColumnMeta[] }
+    | { data?: EpicNode[]; columns?: ColumnMeta[]; projectSlug?: string }
     | undefined;
   const epics: EpicNode[] = epicsData?.data ?? [];
+  const projectSlug = epicsData?.projectSlug ?? "";
   const columnMap = new Map<string, ColumnMeta>(
     (epicsData?.columns ?? []).map((c) => [c.slug, c]),
   );

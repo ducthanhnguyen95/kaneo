@@ -302,6 +302,122 @@ describe("API integration: task creation", () => {
   });
 });
 
+describe("API integration: task listing", () => {
+  beforeEach(async () => {
+    await resetTestDatabase();
+  });
+
+  it("includes direct parent details for Kanban cards", async () => {
+    const member = await createWorkspaceMember();
+    const { project, columns } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+      slug: "delivery",
+    });
+
+    const [parent] = await db
+      .insert(schema.taskTable)
+      .values({
+        projectId: project.id,
+        title: "Checkout epic",
+        status: "to-do",
+        columnId: columns.todo.id,
+        priority: "high",
+        type: "epic",
+        number: 12,
+        position: 1,
+      })
+      .returning();
+
+    if (!parent) throw new Error("Failed to create parent task fixture");
+
+    const [child] = await db
+      .insert(schema.taskTable)
+      .values({
+        projectId: project.id,
+        title: "Validate payment details",
+        status: "to-do",
+        columnId: columns.todo.id,
+        priority: "medium",
+        type: "story",
+        parentId: parent.id,
+        number: 13,
+        position: 2,
+      })
+      .returning();
+
+    if (!child) throw new Error("Failed to create child task fixture");
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const response = await app.request(`/api/task/tasks/${project.id}`);
+
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as {
+      data: {
+        columns: Array<{
+          tasks: Array<{
+            id: string;
+            parent: {
+              id: string;
+              title: string;
+              type: string;
+              number: number | null;
+            } | null;
+          }>;
+        }>;
+      };
+    };
+    const listedChild = payload.data.columns
+      .flatMap((column) => column.tasks)
+      .find((task) => task.id === child.id);
+
+    expect(listedChild?.parent).toEqual({
+      id: parent.id,
+      title: "Checkout epic",
+      type: "epic",
+      number: 12,
+    });
+  });
+
+  it("includes the project slug in the Epic hierarchy response", async () => {
+    const member = await createWorkspaceMember();
+    const { project, columns } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+      slug: "delivery",
+    });
+    const [epic] = await db
+      .insert(schema.taskTable)
+      .values({
+        projectId: project.id,
+        title: "Checkout epic",
+        status: "to-do",
+        columnId: columns.todo.id,
+        priority: "high",
+        type: "epic",
+        number: 12,
+        position: 1,
+      })
+      .returning();
+
+    if (!epic) throw new Error("Failed to create Epic fixture");
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+    const response = await app.request(`/api/task/epics/${project.id}`);
+
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as {
+      projectSlug: string;
+      data: Array<{ id: string; number: number | null }>;
+    };
+
+    expect(payload.projectSlug).toBe("delivery");
+    expect(payload.data).toContainEqual(
+      expect.objectContaining({ id: epic.id, number: 12 }),
+    );
+  });
+});
+
 describe("API integration: project-scoped task references", () => {
   beforeEach(async () => {
     await resetTestDatabase();
