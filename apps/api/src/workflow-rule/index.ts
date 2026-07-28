@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
@@ -55,18 +56,26 @@ const workflowRule = new Hono<{
       v.object({
         integrationType: v.string(),
         eventType: v.string(),
-        columnId: v.string(),
+        columnId: v.optional(v.string()),
+        statusId: v.optional(v.string()),
       }),
     ),
     workspaceAccess.fromProject("projectId", "manage"),
     async (c) => {
       const { projectId } = c.req.valid("param");
-      const { integrationType, eventType, columnId } = c.req.valid("json");
+      const { integrationType, eventType, columnId, statusId } =
+        c.req.valid("json");
+      const targetStatusId = statusId || columnId;
+      if (!targetStatusId) {
+        throw new HTTPException(400, {
+          message: "statusId or columnId is required",
+        });
+      }
       const result = await upsertWorkflowRule({
         projectId,
         integrationType,
         eventType,
-        columnId,
+        statusId: targetStatusId,
       });
       return c.json(result);
     },

@@ -2,10 +2,15 @@ import type { InferSelectModel } from "drizzle-orm";
 import { and, eq } from "drizzle-orm";
 import db from "../../../database";
 import {
-  columnTable,
   integrationTable,
+  projectTable,
   taskTable,
+  workflowStatusTable,
 } from "../../../database/schema";
+import {
+  assertValidTaskStatus,
+  VIRTUAL_STATUSES,
+} from "../../../task/validate-task-fields";
 
 export type TaskRow = InferSelectModel<typeof taskTable>;
 
@@ -42,27 +47,27 @@ export async function updateTaskStatus(
     return { applied: false };
   }
 
-  let columnId: string | null = null;
+  const resolvedStatusId = await assertValidTaskStatus(
+    newStatus,
+    task.projectId,
+    task.type,
+  );
+  const isVirtual = VIRTUAL_STATUSES.includes(resolvedStatusId as any);
+  const statusDbId = isVirtual ? null : resolvedStatusId;
 
-  const column = await db.query.columnTable.findFirst({
-    where: and(
-      eq(columnTable.projectId, task.projectId),
-      eq(columnTable.slug, newStatus),
-    ),
-  });
-
-  if (column) {
-    columnId = column.id;
-  } else if (!NON_COLUMN_STATUSES.has(newStatus)) {
-    console.warn(
-      `[GitHub] Skipping status update for task ${taskId}: column "${newStatus}" not found in project ${task.projectId}`,
-    );
-    return { applied: false };
+  let statusName = newStatus;
+  if (!isVirtual) {
+    const statusRow = await db.query.workflowStatusTable.findFirst({
+      where: eq(workflowStatusTable.id, resolvedStatusId),
+    });
+    if (statusRow) {
+      statusName = statusRow.name;
+    }
   }
 
   await db
     .update(taskTable)
-    .set({ status: newStatus, columnId })
+    .set({ status: statusName, statusId: statusDbId, columnId: null })
     .where(eq(taskTable.id, taskId));
 
   const after = await db.query.taskTable.findFirst({
@@ -78,34 +83,40 @@ export async function updateTaskStatus(
 
 export async function isTaskInFinalState(task: {
   projectId: string;
+  type: string;
+  statusId: string | null;
   status: string;
-  columnId: string | null;
 }): Promise<boolean> {
-  if (task.columnId) {
-    const columnById = await db.query.columnTable.findFirst({
-      where: and(
-        eq(columnTable.id, task.columnId),
-        eq(columnTable.projectId, task.projectId),
-      ),
+  let statusRow = null;
+  if (task.statusId) {
+    statusRow = await db.query.workflowStatusTable.findFirst({
+      where: eq(workflowStatusTable.id, task.statusId),
     });
+  } else {
+    const [project] = await db
+      .select()
+      .from(projectTable)
+      .where(eq(projectTable.id, task.projectId))
+      .limit(1);
 
-    if (columnById) {
-      return columnById.isFinal;
+    if (project) {
+      statusRow = await db.query.workflowStatusTable.findFirst({
+        where: and(
+          eq(workflowStatusTable.type, task.type),
+          eq(workflowStatusTable.name, task.status),
+          project.applyWorkflowScheme
+            ? eq(workflowStatusTable.workspaceId, project.workspaceId)
+            : eq(workflowStatusTable.projectId, task.projectId),
+        ),
+      });
     }
   }
 
-  const columnByStatus = await db.query.columnTable.findFirst({
-    where: and(
-      eq(columnTable.projectId, task.projectId),
-      eq(columnTable.slug, task.status),
-    ),
-  });
-
-  if (columnByStatus) {
-    return columnByStatus.isFinal;
+  if (statusRow) {
+    return statusRow.category === "done";
   }
 
-  return task.status === "done";
+  return task.status === "done" || task.status === "archived";
 }
 
 export async function getIntegrationWithProject(integrationId: string) {

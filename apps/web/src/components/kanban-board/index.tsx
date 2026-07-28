@@ -16,8 +16,9 @@ import {
 } from "@dnd-kit/core";
 import { useNavigate } from "@tanstack/react-router";
 import { produce } from "immer";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSyncTaskPositions } from "@/hooks/mutations/task/use-sync-task-positions";
+import { useGetProjectWorkflow } from "@/hooks/queries/workflow-status/use-get-project-workflow";
 import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import useBulkSelectionStore from "@/store/bulk-selection";
 import useProjectStore from "@/store/project";
@@ -321,6 +322,55 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
     setProject(updatedProject);
   };
 
+  const { data: workflowData } = useGetProjectWorkflow(project?.id || "");
+
+  const activeTask =
+    activeId && project?.columns
+      ? project.columns
+          .flatMap((col) => col.tasks)
+          .find((task) => task.id === activeId)
+      : null;
+
+  const statusPositionsForActiveTask = useMemo(() => {
+    if (!activeTask || !workflowData?.statuses) return null;
+    const taskType = activeTask.type || "task";
+    const statusesForType = (
+      workflowData.statuses as Array<{
+        type: string;
+        name: string;
+        position: number;
+      }>
+    ).filter((s) => s.type === taskType);
+    if (statusesForType.length === 0) return null;
+
+    const map = new Map<string, number>();
+    for (const s of statusesForType) {
+      map.set(s.name.trim().toLowerCase(), s.position);
+    }
+    return map;
+  }, [activeTask, workflowData]);
+
+  const displayedColumns = useMemo(() => {
+    if (!project?.columns) return [];
+    if (!statusPositionsForActiveTask) return project.columns;
+
+    const filtered = project.columns.filter((col) =>
+      statusPositionsForActiveTask.has(col.name.trim().toLowerCase()),
+    );
+
+    if (filtered.length > 0) {
+      return [...filtered].sort((a, b) => {
+        const posA =
+          statusPositionsForActiveTask.get(a.name.trim().toLowerCase()) ?? 0;
+        const posB =
+          statusPositionsForActiveTask.get(b.name.trim().toLowerCase()) ?? 0;
+        return posA - posB;
+      });
+    }
+
+    return project.columns;
+  }, [project?.columns, statusPositionsForActiveTask]);
+
   if (!project || !project?.columns) {
     return (
       <div className="flex h-full w-full flex-col bg-linear-to-b from-muted/25 to-background">
@@ -369,12 +419,6 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
     );
   }
 
-  const activeTask = activeId
-    ? project.columns
-        .flatMap((col) => col.tasks)
-        .find((task) => task.id === activeId)
-    : null;
-
   return (
     <DndContext
       sensors={sensors}
@@ -391,7 +435,7 @@ function KanbanBoard({ project, disableDragDrop = false }: KanbanBoardProps) {
       <div className="flex h-full w-full flex-col bg-linear-to-b from-muted/20 to-background">
         <div className="min-h-0 flex-1 overflow-x-auto [-webkit-overflow-scrolling:touch]">
           <div className="flex h-full min-w-max gap-4 px-4 py-4 transition-all duration-200 ease-out md:px-5">
-            {project.columns?.map((column) => (
+            {displayedColumns.map((column) => (
               <div
                 key={column.id}
                 className="h-full max-w-96 min-w-80 shrink-0 flex-1"

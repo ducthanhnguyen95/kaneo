@@ -40,6 +40,7 @@ import jiraIntegration from "./jira-integration";
 import label from "./label";
 import mcpRoutes, { mcpWellKnownRoutes } from "./mcp";
 import { migrateColumns } from "./migrations/column-migration";
+import { migrateLegacyProjectWorkflows } from "./migrations/workflow-status-migration";
 import notification from "./notification";
 import notificationPreferences from "./notification-preferences";
 import oauth from "./oauth";
@@ -85,6 +86,7 @@ import { requireProjectAccess } from "./utils/project-access";
 import { isSystemServiceRouteAllowed } from "./utils/system-service-access";
 import { validateWorkspaceAccess } from "./utils/validate-workspace-access";
 import workflowRule from "./workflow-rule";
+import workflowStatus from "./workflow-status";
 import workspace from "./workspace";
 import {
   addConnection,
@@ -587,6 +589,7 @@ export function createApp() {
   const sprintApi = api.route("/sprint", sprint);
   const externalLinkApi = api.route("/external-link", externalLink);
   const workflowRuleApi = api.route("/workflow-rule", workflowRule);
+  const workflowStatusApi = api.route("/workflow-status", workflowStatus);
   const invitationApi = api.route("/invitation", invitation);
   const teamApi = api.route("/team", team);
   const workspaceApi = api.route("/workspace", workspace);
@@ -740,6 +743,7 @@ export async function runStartupTasks() {
   await migrateNotificationPreferencesSchema();
   await migrateGitHubIntegration();
   await migrateColumns();
+  await migrateLegacyProjectWorkflows();
 
   initializePlugins();
   initializeScheduler();

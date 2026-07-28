@@ -1,29 +1,48 @@
 import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { columnTable, workflowRuleTable } from "../../database/schema";
+import {
+  projectTable,
+  workflowRuleTable,
+  workflowStatusTable,
+} from "../../database/schema";
 
 async function upsertWorkflowRule({
   projectId,
   integrationType,
   eventType,
-  columnId,
+  statusId,
 }: {
   projectId: string;
   integrationType: string;
   eventType: string;
-  columnId: string;
+  statusId: string;
 }) {
-  const targetColumn = await db.query.columnTable.findFirst({
+  const [project] = await db
+    .select()
+    .from(projectTable)
+    .where(eq(projectTable.id, projectId))
+    .limit(1);
+
+  if (!project) {
+    throw new HTTPException(404, {
+      message: "Project not found",
+    });
+  }
+
+  const targetStatus = await db.query.workflowStatusTable.findFirst({
     where: and(
-      eq(columnTable.id, columnId),
-      eq(columnTable.projectId, projectId),
+      eq(workflowStatusTable.id, statusId),
+      project.applyWorkflowScheme
+        ? eq(workflowStatusTable.workspaceId, project.workspaceId)
+        : eq(workflowStatusTable.projectId, projectId),
     ),
   });
 
-  if (!targetColumn) {
+  if (!targetStatus) {
     throw new HTTPException(400, {
-      message: "Column does not belong to the provided project",
+      message:
+        "Status does not belong to the provided project/workspace workflow scheme",
     });
   }
 
@@ -38,7 +57,7 @@ async function upsertWorkflowRule({
   if (existing) {
     const [updated] = await db
       .update(workflowRuleTable)
-      .set({ columnId })
+      .set({ statusId, columnId: null })
       .where(eq(workflowRuleTable.id, existing.id))
       .returning();
 
@@ -57,7 +76,8 @@ async function upsertWorkflowRule({
       projectId,
       integrationType,
       eventType,
-      columnId,
+      statusId,
+      columnId: null,
     })
     .returning();
 

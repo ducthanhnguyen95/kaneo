@@ -3,13 +3,13 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
   assetTable,
-  columnTable,
   externalLinkTable,
   projectMemberTable,
   projectTable,
   taskFollowerTable,
   taskRelationTable,
   taskTable,
+  workflowStatusTable,
   workspaceUserTable,
 } from "../../database/schema";
 import { publishEvent } from "../../events";
@@ -25,50 +25,94 @@ function isSameProjectMove(
   return sourceProjectId === destinationProjectId;
 }
 
+async function getProjectWorkflowStatuses(projectId: string, type: string) {
+  const [project] = await db
+    .select()
+    .from(projectTable)
+    .where(eq(projectTable.id, projectId))
+    .limit(1);
+
+  if (!project) return [];
+
+  if (project.applyWorkflowScheme) {
+    return db
+      .select()
+      .from(workflowStatusTable)
+      .where(
+        and(
+          eq(workflowStatusTable.scope, "workspace"),
+          eq(workflowStatusTable.workspaceId, project.workspaceId),
+          eq(workflowStatusTable.type, type),
+        ),
+      )
+      .orderBy(asc(workflowStatusTable.position));
+  }
+  return db
+    .select()
+    .from(workflowStatusTable)
+    .where(
+      and(
+        eq(workflowStatusTable.scope, "project"),
+        eq(workflowStatusTable.projectId, projectId),
+        eq(workflowStatusTable.type, type),
+      ),
+    )
+    .orderBy(asc(workflowStatusTable.position));
+}
+
 async function resolveDestinationStatus(
-  dbOrTx: DbOrTx,
+  _dbOrTx: DbOrTx,
   destinationProjectId: string,
-  currentStatus: string,
+  taskType: string,
+  currentStatusName: string,
   requestedStatus?: string,
 ) {
-  const destinationColumns = await dbOrTx
-    .select({
-      id: columnTable.id,
-      slug: columnTable.slug,
-      position: columnTable.position,
-    })
-    .from(columnTable)
-    .where(eq(columnTable.projectId, destinationProjectId))
-    .orderBy(asc(columnTable.position));
+  const destinationStatuses = await getProjectWorkflowStatuses(
+    destinationProjectId,
+    taskType,
+  );
 
-  if (destinationColumns.length === 0) {
+  if (destinationStatuses.length === 0) {
     throw new HTTPException(400, {
-      message: "Destination project does not have a workflow",
+      message: `Destination project does not have a workflow for type '${taskType}'`,
     });
   }
 
-  const requestedColumn = requestedStatus
-    ? destinationColumns.find((column) => column.slug === requestedStatus)
+  const requestedStatusRow = requestedStatus
+    ? destinationStatuses.find(
+        (s) =>
+          s.id === requestedStatus ||
+          s.name.trim().toLowerCase() === requestedStatus.trim().toLowerCase(),
+      )
     : null;
 
-  if (requestedStatus && !requestedColumn) {
+  if (requestedStatus && !requestedStatusRow) {
     throw new HTTPException(400, {
       message: "Selected status is not valid for the destination project",
     });
   }
 
-  const matchingCurrentColumn = destinationColumns.find(
-    (column) => column.slug === currentStatus,
+  const matchingCurrentStatus = destinationStatuses.find(
+    (s) =>
+      s.name.trim().toLowerCase() === currentStatusName.trim().toLowerCase(),
   );
 
-  const fallbackColumn = destinationColumns[0];
-  if (!fallbackColumn) {
-    throw new HTTPException(400, {
-      message: "Destination project does not have a workflow",
-    });
-  }
+  return requestedStatusRow ?? matchingCurrentStatus ?? destinationStatuses[0];
+}
 
-  return requestedColumn ?? matchingCurrentColumn ?? fallbackColumn;
+async function getNextTaskPosition(
+  dbOrTx: DbOrTx,
+  projectId: string,
+  statusId: string,
+) {
+  const [maxPositionResult] = await dbOrTx
+    .select({ maxPosition: max(taskTable.position) })
+    .from(taskTable)
+    .where(
+      and(eq(taskTable.projectId, projectId), eq(taskTable.statusId, statusId)),
+    );
+
+  return (maxPositionResult?.maxPosition ?? 0) + 1;
 }
 
 async function getAllowedDestinationParticipants(
@@ -112,26 +156,6 @@ async function getAllowedDestinationParticipants(
       )
       .map(({ userId }) => userId),
   );
-}
-
-async function getNextTaskPosition(
-  dbOrTx: DbOrTx,
-  projectId: string,
-  status: string,
-  columnId: string,
-) {
-  const [maxPositionResult] = await dbOrTx
-    .select({ maxPosition: max(taskTable.position) })
-    .from(taskTable)
-    .where(
-      and(
-        eq(taskTable.projectId, projectId),
-        eq(taskTable.status, status),
-        eq(taskTable.columnId, columnId),
-      ),
-    );
-
-  return (maxPositionResult?.maxPosition ?? 0) + 1;
 }
 
 async function moveTask({
@@ -245,21 +269,17 @@ async function moveTask({
       });
     }
 
-    const resolvedColumn = await resolveDestinationStatus(
+    const resolvedStatus = await resolveDestinationStatus(
       tx,
       destinationProjectId,
+      lockedTask.type,
       lockedTask.status,
       destinationStatus,
     );
 
     const [nextTaskNumber, nextPosition] = await Promise.all([
       getNextTaskNumber(destinationProjectId, tx),
-      getNextTaskPosition(
-        tx,
-        destinationProjectId,
-        resolvedColumn.slug,
-        resolvedColumn.id,
-      ),
+      getNextTaskPosition(tx, destinationProjectId, resolvedStatus.id),
     ]);
 
     const invalidFollowerIds = followers
@@ -310,8 +330,9 @@ async function moveTask({
       .update(taskTable)
       .set({
         projectId: destinationProjectId,
-        status: resolvedColumn.slug,
-        columnId: resolvedColumn.id,
+        status: resolvedStatus.name,
+        statusId: resolvedStatus.id,
+        columnId: null,
         number: nextTaskNumber + 1,
         position: nextPosition,
         parentId: null,
@@ -349,7 +370,7 @@ async function moveTask({
       movedTask: updatedTask,
       sourceProject,
       destinationProject,
-      newStatus: resolvedColumn.slug,
+      resolvedStatus,
     };
   });
 
@@ -362,7 +383,7 @@ async function moveTask({
     toProjectId: result.destinationProject.id,
     toProjectName: result.destinationProject.name,
     oldStatus: existingTask.status,
-    newStatus: result.newStatus,
+    newStatus: result.resolvedStatus.name,
   });
 
   return {

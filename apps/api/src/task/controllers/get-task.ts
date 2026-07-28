@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
@@ -7,6 +7,7 @@ import {
   taskFollowerTable,
   taskTable,
   userTable,
+  workflowStatusTable,
 } from "../../database/schema";
 import type { TaskType } from "../validate-task-fields";
 
@@ -59,7 +60,11 @@ async function getTask(taskId: string) {
       title: taskTable.title,
       number: taskTable.number,
       description: taskTable.description,
-      status: taskTable.status,
+      status:
+        sql<string>`COALESCE(${workflowStatusTable.name}, ${taskTable.status})`.as(
+          "status",
+        ),
+      statusId: taskTable.statusId,
       priority: taskTable.priority,
       startDate: taskTable.startDate,
       dueDate: taskTable.dueDate,
@@ -83,6 +88,10 @@ async function getTask(taskId: string) {
     .leftJoin(userTable, eq(taskTable.userId, userTable.id))
     .leftJoin(projectTable, eq(taskTable.projectId, projectTable.id))
     .leftJoin(sprintTable, eq(taskTable.sprintId, sprintTable.id))
+    .leftJoin(
+      workflowStatusTable,
+      eq(taskTable.statusId, workflowStatusTable.id),
+    )
     .where(and(eq(taskTable.id, taskId), eq(taskTable.isDeleted, false)))
     .limit(1);
 

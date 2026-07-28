@@ -34,6 +34,7 @@ import {
   userTableRelations,
   verificationTableRelations,
   workflowRuleTableRelations,
+  workflowStatusTableRelations,
   workspaceTableRelations,
   workspaceUserTableRelations,
 } from "./relations";
@@ -72,6 +73,7 @@ import {
   userTable,
   verificationTable,
   workflowRuleTable,
+  workflowStatusTable,
   workspaceTable,
   workspaceUserTable,
 } from "./schema";
@@ -118,6 +120,7 @@ export const schema = {
   userNotificationWorkspaceRuleTable,
   verificationTable,
   workflowRuleTable,
+  workflowStatusTable,
   workspaceTable,
   workspaceUserTable,
   auditLogTable,
@@ -126,6 +129,7 @@ export const schema = {
   activityTableRelations,
   apikeyTableRelations,
   columnTableRelations,
+  workflowStatusTableRelations,
   commentTableRelations,
   externalLinkTableRelations,
   githubIntegrationTableRelations,

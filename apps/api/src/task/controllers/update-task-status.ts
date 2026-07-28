@@ -1,9 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { columnTable, taskTable } from "../../database/schema";
+import { taskTable, workflowStatusTable } from "../../database/schema";
 import { publishEvent } from "../../events";
-import { assertValidTaskStatus } from "../validate-task-fields";
+import {
+  assertValidTaskStatus,
+  VIRTUAL_STATUSES,
+} from "../validate-task-fields";
 
 async function updateTaskStatus({
   id,
@@ -24,18 +27,32 @@ async function updateTaskStatus({
     });
   }
 
-  await assertValidTaskStatus(status, existingTask.projectId);
+  const resolvedStatusId = await assertValidTaskStatus(
+    status,
+    existingTask.projectId,
+    existingTask.type,
+  );
 
-  const column = await db.query.columnTable.findFirst({
-    where: and(
-      eq(columnTable.projectId, existingTask.projectId),
-      eq(columnTable.slug, status),
-    ),
-  });
+  const isVirtual = VIRTUAL_STATUSES.includes(resolvedStatusId as any);
+  const statusDbId = isVirtual ? null : resolvedStatusId;
+
+  let statusName = status;
+  if (!isVirtual) {
+    const statusRow = await db.query.workflowStatusTable.findFirst({
+      where: eq(workflowStatusTable.id, resolvedStatusId),
+    });
+    if (statusRow) {
+      statusName = statusRow.name;
+    }
+  }
 
   const [updatedTask] = await db
     .update(taskTable)
-    .set({ status, columnId: column?.id ?? null })
+    .set({
+      status: statusName,
+      statusId: statusDbId,
+      columnId: null,
+    })
     .where(eq(taskTable.id, id))
     .returning();
 
@@ -50,7 +67,7 @@ async function updateTaskStatus({
     projectId: updatedTask.projectId,
     userId: currentUserId,
     oldStatus: existingTask.status,
-    newStatus: status,
+    newStatus: statusName,
     title: updatedTask.title,
     assigneeId: updatedTask.userId,
     type: "status_changed",

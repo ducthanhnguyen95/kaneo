@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { columnTable, taskTable } from "../../database/schema";
+import { taskTable, workflowStatusTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { assertProjectParticipant } from "../../utils/project-participant";
 import {
@@ -10,6 +10,7 @@ import {
   assertValidTaskSprint,
   assertValidTaskStatus,
   type TaskType,
+  VIRTUAL_STATUSES,
 } from "../validate-task-fields";
 
 async function updateTask(
@@ -51,24 +52,37 @@ async function updateTask(
     parentId !== undefined ? parentId : existingTask.parentId;
   const resolvedSprintId =
     sprintId !== undefined ? sprintId : existingTask.sprintId;
+
+  const resolvedStatusId = await assertValidTaskStatus(
+    status,
+    projectId,
+    resolvedType,
+  );
   await assertValidTaskHierarchy(resolvedType, resolvedParentId, projectId);
   await assertValidTaskSprint(resolvedSprintId, projectId);
   await assertProjectParticipant(projectId, userId, "Assignee");
   assertValidTaskDates(startDate, dueDate);
 
-  const column = await db.query.columnTable.findFirst({
-    where: and(
-      eq(columnTable.projectId, projectId),
-      eq(columnTable.slug, status),
-    ),
-  });
+  const isVirtual = VIRTUAL_STATUSES.includes(resolvedStatusId as any);
+  const statusDbId = isVirtual ? null : resolvedStatusId;
+
+  let statusName = status;
+  if (!isVirtual) {
+    const statusRow = await db.query.workflowStatusTable.findFirst({
+      where: eq(workflowStatusTable.id, resolvedStatusId),
+    });
+    if (statusRow) {
+      statusName = statusRow.name;
+    }
+  }
 
   const [updatedTask] = await db
     .update(taskTable)
     .set({
       title,
-      status,
-      columnId: column?.id ?? null,
+      status: statusName,
+      statusId: statusDbId,
+      columnId: null,
       startDate: startDate || null,
       dueDate: dueDate || null,
       projectId,

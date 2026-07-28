@@ -57,6 +57,7 @@ type Task = {
   } | null;
   projectId: string;
   columnId?: string | null;
+  statusId?: string | null;
   sprintId?: string | null;
   sprintName?: string | null;
   labels?: TaskLabel[];

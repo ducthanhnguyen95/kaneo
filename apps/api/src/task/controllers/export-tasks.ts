@@ -1,7 +1,12 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { projectTable, taskTable, userTable } from "../../database/schema";
+import {
+  projectTable,
+  taskTable,
+  userTable,
+  workflowStatusTable,
+} from "../../database/schema";
 
 async function exportTasks(projectId: string) {
   const project = await db.query.projectTable.findFirst({
@@ -20,7 +25,10 @@ async function exportTasks(projectId: string) {
       title: taskTable.title,
       number: taskTable.number,
       description: taskTable.description,
-      status: taskTable.status,
+      status:
+        sql<string>`COALESCE(${workflowStatusTable.name}, ${taskTable.status})`.as(
+          "status",
+        ),
       priority: taskTable.priority,
       startDate: taskTable.startDate,
       dueDate: taskTable.dueDate,
@@ -32,6 +40,10 @@ async function exportTasks(projectId: string) {
     })
     .from(taskTable)
     .leftJoin(userTable, eq(taskTable.userId, userTable.id))
+    .leftJoin(
+      workflowStatusTable,
+      eq(taskTable.statusId, workflowStatusTable.id),
+    )
     .where(eq(taskTable.projectId, projectId))
     .orderBy(taskTable.position);
 

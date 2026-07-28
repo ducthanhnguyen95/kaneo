@@ -4,7 +4,7 @@ import {
   Outlet,
   useLocation,
 } from "@tanstack/react-router";
-import { History, Settings } from "lucide-react";
+import { GitBranch, History, Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,11 @@ function RouteComponent() {
             title: "Audit Logs",
             url: "/dashboard/settings/workspace/audit-logs",
             icon: History,
+          },
+          {
+            title: "Workflow Schemes",
+            url: "/dashboard/settings/workspace/workflow-schemes",
+            icon: GitBranch,
           },
         ]
       : []),

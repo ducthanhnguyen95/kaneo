@@ -45,7 +45,8 @@ export function useProjectWebSocket(projectId: string) {
             message.type === "TASK_LABEL_UPDATED" ||
             message.type === "TASK_MOVED" ||
             message.type === "TASK_RELATION_UPDATED" ||
-            message.type === "COMMENT_UPDATED"
+            message.type === "COMMENT_UPDATED" ||
+            message.type === "WORKFLOW_UPDATED"
           ) {
             queryClient.invalidateQueries({
               queryKey: ["tasks", message.projectId],
@@ -53,6 +54,18 @@ export function useProjectWebSocket(projectId: string) {
             queryClient.invalidateQueries({
               queryKey: ["epics", message.projectId],
             });
+
+            if (message.type === "WORKFLOW_UPDATED") {
+              queryClient.invalidateQueries({
+                queryKey: ["columns", message.projectId],
+              });
+              queryClient.invalidateQueries({
+                queryKey: ["project-workflow", message.projectId],
+              });
+              queryClient.invalidateQueries({
+                queryKey: ["workspace-workflow"],
+              });
+            }
 
             if (message.type === "TASK_RELATION_UPDATED") {
               if (message.sourceTaskId) {
