@@ -75,6 +75,7 @@ function getEntityType(action: string): string {
   if (action.startsWith("column.")) return "column";
   if (action.startsWith("task.")) return "task";
   if (action.startsWith("sprint")) return "sprint";
+  if (action.startsWith("label.")) return "label";
   return "unknown";
 }
 
@@ -213,6 +214,59 @@ async function logSystemEvent(eventType: string, data: any) {
           newValue: data.newProgress || null,
         },
       ];
+    } else if (eventType === "task.parent_changed") {
+      finalChanges = [
+        {
+          field: "parentId",
+          oldValue: data.oldParentTitle || data.oldParentId || null,
+          newValue: data.newParentTitle || data.newParentId || null,
+        },
+      ];
+    } else if (eventType === "task.sprint_changed") {
+      finalChanges = [
+        {
+          field: "sprintId",
+          oldValue: data.oldSprintName || data.oldSprintId || null,
+          newValue: data.newSprintName || data.newSprintId || null,
+        },
+      ];
+    } else if (eventType === "workspace.member_invited") {
+      finalChanges = [
+        {
+          field: "email",
+          oldValue: null,
+          newValue: data.snapshot?.email || data.email || null,
+        },
+        {
+          field: "role",
+          oldValue: null,
+          newValue: data.snapshot?.role || data.role || null,
+        },
+      ];
+    } else if (eventType === "workspace.member_joined") {
+      finalChanges = [
+        {
+          field: "role",
+          oldValue: null,
+          newValue: data.snapshot?.role || null,
+        },
+      ];
+    } else if (eventType === "workspace.member_removed") {
+      finalChanges = [
+        {
+          field: "role",
+          oldValue: data.snapshot?.role || null,
+          newValue: null,
+        },
+      ];
+    } else if (eventType === "workspace.member_updated") {
+      finalChanges = [
+        {
+          field: "role",
+          oldValue: null,
+          newValue: data.snapshot?.role || null,
+        },
+      ];
     }
   }
 
@@ -252,6 +306,8 @@ const MUTATION_EVENTS = [
   "workspace.member_invited",
   "workspace.member_joined",
   "workspace.member_removed",
+  "workspace.member_updated",
+  "workspace.member_invited_cancelled",
 
   // Project mutations
   "project.created",
@@ -286,7 +342,17 @@ const MUTATION_EVENTS = [
   "task.title_changed",
   "task.estimated_time_changed",
   "task.progress_changed",
-  "task.time_logged",
+  "task.parent_changed",
+  "task.sprint_changed",
+  "task.label_assigned",
+  "task.label_unassigned",
+  "task.label_created",
+  "task.label_deleted",
+
+  // Label mutations
+  "label.created",
+  "label.updated",
+  "label.deleted",
 ];
 
 for (const eventName of MUTATION_EVENTS) {

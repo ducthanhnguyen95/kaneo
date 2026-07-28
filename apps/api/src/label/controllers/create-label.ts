@@ -91,6 +91,16 @@ async function createLabel(
     throw new Error("Failed to create or resolve label");
   }
 
+  if (inserted) {
+    await publishEvent("label.created", {
+      workspaceId,
+      userId,
+      entityId: label.id,
+      entityName: label.name,
+      snapshot: label,
+    });
+  }
+
   return label;
 }
 

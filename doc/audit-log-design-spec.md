@@ -61,7 +61,9 @@ Hệ thống hiện tại đã phát sự kiện đầy đủ cho **Task** và *
 | | Xóa | **Thiếu** | `workspace.deleted` | Khi xóa Workspace |
 | | Mời thành viên | **Thiếu** | `workspace.member_invited` | Sau khi gửi email mời thành viên |
 | | Nhận lời mời | **Thiếu** | `workspace.member_joined` | Khi thành viên bấm chấp nhận lời mời tham gia |
+| | Thay đổi vai trò | **Thiếu** | `workspace.member_updated` | Khi thay đổi vai trò thành viên trong Workspace |
 | | Xóa thành viên | **Thiếu** | `workspace.member_removed` | Khi xóa thành viên khỏi Workspace |
+| | Hủy lời mời | **Thiếu** | `workspace.member_invited_cancelled` | Khi hủy/thu hồi lời mời thành viên |
 | **Project** | Tạo mới | **Thiếu** | `project.created` | `apps/api/src/project/controllers/create-project.ts` |
 | | Cập nhật | **Thiếu** | `project.updated` | `apps/api/src/project/controllers/update-project.ts` |
 | | Lưu trữ | **Thiếu** | `project.archived` | `apps/api/src/project/controllers/archive-project.ts` |
@@ -71,6 +73,15 @@ Hệ thống hiện tại đã phát sự kiện đầy đủ cho **Task** và *
 | | Cập nhật tên | **Thiếu** | `column.updated` | `apps/api/src/column/controllers/update-column.ts` |
 | | Sắp xếp vị trí | **Thiếu** | `column.reordered` | `apps/api/src/column/controllers/reorder-columns.ts` |
 | | Xóa bỏ | **Thiếu** | `column.deleted` | `apps/api/src/column/controllers/delete-column.ts` |
+| **Label** | Tạo mới | **Đã bổ sung** | `label.created` | `apps/api/src/label/controllers/create-label.ts` |
+| | Cập nhật | **Đã bổ sung** | `label.updated` | `apps/api/src/label/controllers/update-label.ts` |
+| | Xóa bỏ | **Đã bổ sung** | `label.deleted` | `apps/api/src/label/controllers/delete-workspace-label.ts` |
+| | Gán nhãn cho task | **Đã bổ sung** | `task.label_assigned` | `apps/api/src/label/controllers/assign-label-to-task.ts` |
+| | Gỡ nhãn khỏi task | **Đã bổ sung** | `task.label_unassigned` | `apps/api/src/label/controllers/unassign-label-from-task.ts` |
+| **Task / Ticket**| Thêm/Sửa/Xoá Parent | **Đã bổ sung** | `task.parent_changed` | `apps/api/src/task/controllers/update-task.ts` |
+| | Thay đổi Sprint | **Đã bổ sung** | `task.sprint_changed` | `apps/api/src/task/controllers/update-task.ts` |
+
+*Lưu ý: Thao tác Log time (ghi nhận thời gian làm việc) không được lưu trữ trong Audit Log.*
 
 ---
 

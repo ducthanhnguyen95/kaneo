@@ -423,6 +423,14 @@ export const auth = betterAuth({
               error,
             );
           }
+
+          // workspace.member_updated
+          publishEvent("workspace.member_updated", {
+            workspaceId: member.workspaceId,
+            entityId: (member as any).id,
+            entityName: member.userId,
+            snapshot: member,
+          });
         },
       },
       delete: {
@@ -454,6 +462,17 @@ export const auth = betterAuth({
         after: async (invitation: any) => {
           // workspace.member_invited
           publishEvent("workspace.member_invited", {
+            workspaceId: invitation.workspaceId,
+            entityId: invitation.id,
+            entityName: invitation.email,
+            snapshot: invitation,
+          });
+        },
+      },
+      delete: {
+        after: async (invitation: any) => {
+          // workspace.member_invited_cancelled
+          publishEvent("workspace.member_invited_cancelled", {
             workspaceId: invitation.workspaceId,
             entityId: invitation.id,
             entityName: invitation.email,
