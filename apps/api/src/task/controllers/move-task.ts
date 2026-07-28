@@ -3,6 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
   assetTable,
+  columnTable,
   externalLinkTable,
   projectMemberTable,
   projectTable,
@@ -14,6 +15,7 @@ import {
 } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { requireProjectAccess } from "../../utils/project-access";
+import { normalizeStatusString } from "../validate-task-fields";
 import getNextTaskNumber from "./get-next-task-number";
 
 type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -326,13 +328,26 @@ async function moveTask({
       .delete(externalLinkTable)
       .where(eq(externalLinkTable.taskId, taskId));
 
+    const destColumns = await tx
+      .select()
+      .from(columnTable)
+      .where(eq(columnTable.projectId, destinationProjectId));
+    const matchingCol = destColumns.find(
+      (col) =>
+        normalizeStatusString(col.name) ===
+          normalizeStatusString(resolvedStatus.name) ||
+        normalizeStatusString(col.slug) ===
+          normalizeStatusString(resolvedStatus.name),
+    );
+    const resolvedColumnId = matchingCol?.id ?? null;
+
     const [updatedTask] = await tx
       .update(taskTable)
       .set({
         projectId: destinationProjectId,
         status: resolvedStatus.name,
         statusId: resolvedStatus.id,
-        columnId: null,
+        columnId: resolvedColumnId,
         number: nextTaskNumber + 1,
         position: nextPosition,
         parentId: null,

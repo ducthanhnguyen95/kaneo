@@ -405,13 +405,7 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
           (task.statusId && st.ids.includes(task.statusId)) ||
           normalizeStatusString(task.status) === normalizeStatusString(st.name),
       )
-      // .map(enrichTask)
-      .map((task) => ({
-        ...task,
-        type: task.type as TaskType,
-        labels: taskLabelsMap.get(task.id) || [],
-        externalLinks: taskExternalLinksMap.get(task.id) || [],
-      })),
+      .map(enrichTask),
   }));
 
   const archivedTasks = paginatedTasks

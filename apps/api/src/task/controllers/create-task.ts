@@ -2,6 +2,7 @@ import { and, eq, inArray, max } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
+  columnTable,
   labelTable,
   projectTable,
   taskFollowerTable,
@@ -18,6 +19,7 @@ import {
   assertValidTaskHierarchy,
   assertValidTaskSprint,
   assertValidTaskStatus,
+  normalizeStatusString,
   type TaskType,
   VIRTUAL_STATUSES,
 } from "../validate-task-fields";
@@ -152,6 +154,18 @@ async function createTask({
 
   const nextPosition = (maxPositionResult?.maxPosition ?? 0) + 1;
 
+  // Resolve matching columnId
+  const columnsList = await db
+    .select()
+    .from(columnTable)
+    .where(eq(columnTable.projectId, projectId));
+  const matchingColumn = columnsList.find(
+    (col) =>
+      normalizeStatusString(col.name) === normalizeStatusString(statusName) ||
+      normalizeStatusString(col.slug) === normalizeStatusString(statusName),
+  );
+  const resolvedColumnId = matchingColumn?.id ?? null;
+
   let createdTask: typeof taskTable.$inferSelect | undefined;
   const MAX_RETRIES = 5;
 
@@ -167,7 +181,7 @@ async function createTask({
           title: title || "",
           status: statusName,
           statusId: statusDbId,
-          columnId: null,
+          columnId: resolvedColumnId,
           startDate: startDate || null,
           dueDate: dueDate || null,
           description: description || "",

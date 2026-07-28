@@ -3,6 +3,8 @@ import { eq } from "drizzle-orm";
 import db, { schema } from "../../../apps/api/src/database";
 import { DEFAULT_PROJECT_COLUMNS } from "../../../apps/api/src/project/controllers/create-project";
 
+import { ensureWorkspaceWorkflowDefaults } from "../../../apps/api/src/workflow-status/controllers/seed-workspace-defaults";
+
 export type SeededMemberContext = {
   user: typeof schema.userTable.$inferSelect;
   workspace: typeof schema.workspaceTable.$inferSelect;
@@ -38,6 +40,8 @@ export async function createWorkspaceMember(
       slug: `workspace-${randomUUID()}`,
     })
     .returning();
+
+  await ensureWorkspaceWorkflowDefaults(workspace.id);
 
   const [membership] = await db
     .insert(schema.workspaceUserTable)

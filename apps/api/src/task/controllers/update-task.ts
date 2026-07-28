@@ -1,7 +1,11 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { taskTable, workflowStatusTable } from "../../database/schema";
+import {
+  columnTable,
+  taskTable,
+  workflowStatusTable,
+} from "../../database/schema";
 import { publishEvent } from "../../events";
 import { assertProjectParticipant } from "../../utils/project-participant";
 import {
@@ -9,6 +13,7 @@ import {
   assertValidTaskHierarchy,
   assertValidTaskSprint,
   assertValidTaskStatus,
+  normalizeStatusString,
   type TaskType,
   VIRTUAL_STATUSES,
 } from "../validate-task-fields";
@@ -76,13 +81,25 @@ async function updateTask(
     }
   }
 
+  // Resolve matching columnId
+  const columnsList = await db
+    .select()
+    .from(columnTable)
+    .where(eq(columnTable.projectId, projectId));
+  const matchingColumn = columnsList.find(
+    (col) =>
+      normalizeStatusString(col.name) === normalizeStatusString(statusName) ||
+      normalizeStatusString(col.slug) === normalizeStatusString(statusName),
+  );
+  const resolvedColumnId = matchingColumn?.id ?? null;
+
   const [updatedTask] = await db
     .update(taskTable)
     .set({
       title,
       status: statusName,
       statusId: statusDbId,
-      columnId: null,
+      columnId: resolvedColumnId,
       startDate: startDate || null,
       dueDate: dueDate || null,
       projectId,
