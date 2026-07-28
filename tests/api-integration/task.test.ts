@@ -73,12 +73,26 @@ describe("API integration: task creation", () => {
       slug: "delivery",
     });
 
+    const [todoStatus] = await db
+      .select({ id: schema.workflowStatusTable.id })
+      .from(schema.workflowStatusTable)
+      .where(
+        and(
+          eq(schema.workflowStatusTable.scope, "workspace"),
+          eq(schema.workflowStatusTable.workspaceId, member.workspace.id),
+          eq(schema.workflowStatusTable.name, "To Do"),
+          eq(schema.workflowStatusTable.type, "task"),
+        ),
+      )
+      .limit(1);
+
     await db.insert(schema.taskTable).values({
       projectId: project.id,
       userId: member.user.id,
       title: "Existing task",
       description: "Already there",
-      status: "to-do",
+      status: "To Do",
+      statusId: todoStatus.id,
       columnId: columns.todo.id,
       priority: "medium",
       number: 1,
@@ -121,7 +135,7 @@ describe("API integration: task creation", () => {
       title: "Ship integration flow",
       description: "Cover the first create-task path",
       priority: "high",
-      status: "to-do",
+      status: "To Do",
       userId: member.user.id,
       number: 2,
       position: 2,
@@ -139,7 +153,7 @@ describe("API integration: task creation", () => {
       userId: member.user.id,
       title: "Ship integration flow",
       priority: "high",
-      status: "to-do",
+      status: "To Do",
       number: 2,
       position: 2,
     });
@@ -243,7 +257,7 @@ describe("API integration: task creation", () => {
       id: payload.id,
       userId: null,
       columnId: columns.inProgress.id,
-      status: "in-progress",
+      status: "In Progress",
     });
     expect(persistedTask?.startDate?.toISOString()).toBe(
       "2026-04-01T09:00:00.000Z",

@@ -1,6 +1,11 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import db from "../../database";
-import { projectTable, taskTable, userTable } from "../../database/schema";
+import {
+  projectTable,
+  taskTable,
+  userTable,
+  workflowStatusTable,
+} from "../../database/schema";
 import { visibleProjectCondition } from "../../utils/project-visibility";
 import type { TaskType } from "../validate-task-fields";
 
@@ -21,7 +26,12 @@ async function getMyTasks({
   ];
 
   if (!includeCompleted) {
-    conditions.push(ne(taskTable.status, "done"));
+    conditions.push(
+      ne(
+        sql<string>`COALESCE(${workflowStatusTable.category}, ${taskTable.status})`,
+        "done",
+      ),
+    );
   }
 
   const tasks = await db
@@ -30,7 +40,10 @@ async function getMyTasks({
       title: taskTable.title,
       number: taskTable.number,
       description: taskTable.description,
-      status: taskTable.status,
+      status:
+        sql<string>`COALESCE(${workflowStatusTable.name}, ${taskTable.status})`.as(
+          "status",
+        ),
       priority: taskTable.priority,
       startDate: taskTable.startDate,
       dueDate: taskTable.dueDate,
@@ -47,6 +60,10 @@ async function getMyTasks({
     .from(taskTable)
     .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
     .leftJoin(userTable, eq(taskTable.userId, userTable.id))
+    .leftJoin(
+      workflowStatusTable,
+      eq(taskTable.statusId, workflowStatusTable.id),
+    )
     .where(and(...conditions))
     .orderBy(taskTable.createdAt);
 

@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import db from "../../database";
-import { columnTable, workflowRuleTable } from "../../database/schema";
+import { workflowRuleTable, workflowStatusTable } from "../../database/schema";
 
 async function getWorkflowRules(projectId: string) {
   const rules = await db
@@ -9,14 +9,17 @@ async function getWorkflowRules(projectId: string) {
       projectId: workflowRuleTable.projectId,
       integrationType: workflowRuleTable.integrationType,
       eventType: workflowRuleTable.eventType,
-      columnId: workflowRuleTable.columnId,
-      columnName: columnTable.name,
-      columnSlug: columnTable.slug,
+      columnId: workflowRuleTable.statusId,
+      columnName: workflowStatusTable.name,
+      columnSlug: workflowStatusTable.name,
       createdAt: workflowRuleTable.createdAt,
       updatedAt: workflowRuleTable.updatedAt,
     })
     .from(workflowRuleTable)
-    .leftJoin(columnTable, eq(workflowRuleTable.columnId, columnTable.id))
+    .leftJoin(
+      workflowStatusTable,
+      eq(workflowRuleTable.statusId, workflowStatusTable.id),
+    )
     .where(eq(workflowRuleTable.projectId, projectId));
 
   return rules;

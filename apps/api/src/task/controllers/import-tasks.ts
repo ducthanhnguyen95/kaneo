@@ -2,18 +2,20 @@ import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
-  columnTable,
   projectTable,
   taskFollowerTable,
   taskTable,
+  workflowStatusTable,
 } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { assertProjectParticipant } from "../../utils/project-participant";
 import {
   assertValidTaskDates,
+  assertValidTaskStatus,
   coercePriority,
   coerceStatus,
   getValidTaskStatuses,
+  VIRTUAL_STATUSES,
 } from "../validate-task-fields";
 import getNextTaskNumber from "./get-next-task-number";
 
@@ -69,12 +71,23 @@ async function importTasks(
       const dueDate = taskData.dueDate ? new Date(taskData.dueDate) : null;
       assertValidTaskDates(startDate, dueDate);
 
-      const column = await db.query.columnTable.findFirst({
-        where: and(
-          eq(columnTable.projectId, projectId),
-          eq(columnTable.slug, status),
-        ),
-      });
+      const resolvedStatusId = await assertValidTaskStatus(
+        status,
+        projectId,
+        "task",
+      );
+      const isVirtual = VIRTUAL_STATUSES.includes(resolvedStatusId as any);
+      const statusDbId = isVirtual ? null : resolvedStatusId;
+
+      let statusName = status;
+      if (!isVirtual) {
+        const statusRow = await db.query.workflowStatusTable.findFirst({
+          where: eq(workflowStatusTable.id, resolvedStatusId),
+        });
+        if (statusRow) {
+          statusName = statusRow.name;
+        }
+      }
 
       const [createdTask] = await db
         .insert(taskTable)
@@ -83,8 +96,9 @@ async function importTasks(
           userId: taskData.userId || null,
           reporterId: currentUserId || null,
           title: taskData.title,
-          status,
-          columnId: column?.id ?? null,
+          status: statusName,
+          statusId: statusDbId,
+          columnId: null,
           startDate,
           dueDate,
           description: taskData.description || "",

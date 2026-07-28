@@ -248,6 +248,9 @@ export const projectTable = pgTable(
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     isPublic: boolean("is_public").default(false),
     archivedAt: timestamp("archived_at", { mode: "date" }),
+    applyWorkflowScheme: boolean("apply_workflow_scheme")
+      .default(true)
+      .notNull(),
   },
   (table) => [
     unique("project_workspace_id_id_unique").on(table.workspaceId, table.id),
@@ -335,6 +338,39 @@ export const columnTable = pgTable(
   (table) => [index("column_projectId_idx").on(table.projectId)],
 );
 
+export const workflowStatusTable = pgTable(
+  "workflow_status",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    scope: text("scope").notNull(), // 'workspace' | 'project'
+    workspaceId: text("workspace_id").references(() => workspaceTable.id, {
+      onDelete: "cascade",
+      onUpdate: "cascade",
+    }),
+    projectId: text("project_id").references(() => projectTable.id, {
+      onDelete: "cascade",
+      onUpdate: "cascade",
+    }),
+    type: text("type").notNull(), // 'epic', 'story', 'task', 'bug', 'change_request', 'uat_bug', 'other', 'subtask'
+    name: text("name").notNull(),
+    category: text("category").notNull(), // 'todo', 'in_progress', 'done'
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("wf_status_workspace_idx").on(table.workspaceId),
+    index("wf_status_project_idx").on(table.projectId),
+  ],
+);
+
+export const workflow_status = workflowStatusTable;
+
 export const workflowRuleTable = pgTable(
   "workflow_rule",
   {
@@ -349,12 +385,14 @@ export const workflowRuleTable = pgTable(
       }),
     integrationType: text("integration_type").notNull(),
     eventType: text("event_type").notNull(),
-    columnId: text("column_id")
-      .notNull()
-      .references(() => columnTable.id, {
-        onDelete: "cascade",
-        onUpdate: "cascade",
-      }),
+    columnId: text("column_id").references(() => columnTable.id, {
+      onDelete: "cascade",
+      onUpdate: "cascade",
+    }),
+    statusId: text("status_id").references(() => workflowStatusTable.id, {
+      onDelete: "cascade",
+      onUpdate: "cascade",
+    }),
     createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date" })
       .defaultNow()
@@ -391,6 +429,10 @@ export const taskTable = pgTable(
     status: text("status").notNull().default("to-do"),
     columnId: text("column_id").references(() => columnTable.id, {
       onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    statusId: text("status_id").references(() => workflowStatusTable.id, {
+      onDelete: "restrict",
       onUpdate: "cascade",
     }),
     priority: text("priority").default("low"),

@@ -27,6 +27,7 @@ import { checkRegistrationAllowed } from "./utils/check-registration-allowed";
 import { generateDemoName } from "./utils/generate-demo-name";
 import { getGithubSsoOAuthCredentials } from "./utils/github-sso-env";
 import { revokeInaccessibleWorkspaceProjectAccess } from "./utils/offboard-workspace-member";
+import { ensureWorkspaceWorkflowDefaults } from "./workflow-status/controllers/seed-workspace-defaults";
 
 config();
 
@@ -274,6 +275,11 @@ export const auth = betterAuth({
       allowUserToCreateOrganization: true,
       organizationHooks: {
         afterCreateOrganization: async ({ organization, user }) => {
+          try {
+            await ensureWorkspaceWorkflowDefaults(organization.id);
+          } catch (err) {
+            console.error("Failed to seed workspace workflow defaults:", err);
+          }
           publishEvent("workspace.created", {
             workspaceId: organization.id,
             workspaceName: organization.name,

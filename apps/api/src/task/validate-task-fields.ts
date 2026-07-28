@@ -1,8 +1,13 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
 import db from "../database";
-import { columnTable, sprintTable, taskTable } from "../database/schema";
+import {
+  projectTable,
+  sprintTable,
+  taskTable,
+  workflowStatusTable,
+} from "../database/schema";
 
 // Title is a required field: reject empty or whitespace-only values and
 // normalize by trimming so callers always persist a meaningful title.
@@ -52,6 +57,13 @@ export const VALID_PRIORITIES = [
 
 export const VIRTUAL_STATUSES = ["planned", "archived"] as const;
 
+export function normalizeStatusString(str: string): string {
+  return str
+    .trim()
+    .toLowerCase()
+    .replace(/[-_\s]+/g, "");
+}
+
 export function assertValidPriority(priority: string): void {
   if (!(VALID_PRIORITIES as readonly string[]).includes(priority)) {
     throw new HTTPException(400, {
@@ -62,27 +74,101 @@ export function assertValidPriority(priority: string): void {
 
 export async function getValidTaskStatuses(
   projectId: string,
+  type?: string,
 ): Promise<string[]> {
-  const columns = await db
-    .select({ slug: columnTable.slug })
-    .from(columnTable)
-    .where(eq(columnTable.projectId, projectId))
-    .orderBy(asc(columnTable.position));
+  const [project] = await db
+    .select()
+    .from(projectTable)
+    .where(eq(projectTable.id, projectId))
+    .limit(1);
 
-  return [...columns.map((c) => c.slug), ...VIRTUAL_STATUSES];
+  if (!project) return [...VIRTUAL_STATUSES];
+
+  let statuses = [];
+  if (project.applyWorkflowScheme) {
+    statuses = await db
+      .select({ name: workflowStatusTable.name })
+      .from(workflowStatusTable)
+      .where(
+        and(
+          eq(workflowStatusTable.scope, "workspace"),
+          eq(workflowStatusTable.workspaceId, project.workspaceId),
+          type ? eq(workflowStatusTable.type, type) : undefined,
+        ),
+      );
+  } else {
+    statuses = await db
+      .select({ name: workflowStatusTable.name })
+      .from(workflowStatusTable)
+      .where(
+        and(
+          eq(workflowStatusTable.scope, "project"),
+          eq(workflowStatusTable.projectId, projectId),
+          type ? eq(workflowStatusTable.type, type) : undefined,
+        ),
+      );
+  }
+
+  const names = Array.from(new Set(statuses.map((s) => s.name)));
+  return [...names, ...VIRTUAL_STATUSES];
 }
 
 export async function assertValidTaskStatus(
   status: string,
   projectId: string,
-): Promise<void> {
-  const validStatuses = await getValidTaskStatuses(projectId);
+  type?: string,
+): Promise<string> {
+  const [project] = await db
+    .select()
+    .from(projectTable)
+    .where(eq(projectTable.id, projectId))
+    .limit(1);
 
-  if (!validStatuses.includes(status)) {
+  if (!project) {
+    throw new HTTPException(404, { message: "Project not found" });
+  }
+
+  let statuses = [];
+  if (project.applyWorkflowScheme) {
+    statuses = await db
+      .select()
+      .from(workflowStatusTable)
+      .where(
+        and(
+          eq(workflowStatusTable.scope, "workspace"),
+          eq(workflowStatusTable.workspaceId, project.workspaceId),
+          type ? eq(workflowStatusTable.type, type) : undefined,
+        ),
+      );
+  } else {
+    statuses = await db
+      .select()
+      .from(workflowStatusTable)
+      .where(
+        and(
+          eq(workflowStatusTable.scope, "project"),
+          eq(workflowStatusTable.projectId, projectId),
+          type ? eq(workflowStatusTable.type, type) : undefined,
+        ),
+      );
+  }
+
+  const found = statuses.find(
+    (s) =>
+      s.id === status ||
+      normalizeStatusString(s.name) === normalizeStatusString(status),
+  );
+
+  if (!found) {
+    if (VIRTUAL_STATUSES.includes(status as any)) {
+      return status;
+    }
     throw new HTTPException(400, {
-      message: `Invalid status "${status}". Valid statuses for this project: ${validStatuses.join(", ")}`,
+      message: `Invalid status "${status}". Valid statuses for this project: ${statuses.map((s) => s.name).join(", ")}`,
     });
   }
+
+  return found.id;
 }
 
 /**
@@ -113,6 +199,13 @@ export function coerceStatus(
   status: string,
   validStatuses: string[],
 ): { status: string; warning?: string } {
+  const normInput = normalizeStatusString(status);
+  const matched = validStatuses.find(
+    (vs) => normalizeStatusString(vs) === normInput,
+  );
+  if (matched) {
+    return { status: matched };
+  }
   if (validStatuses.includes(status)) {
     return { status };
   }

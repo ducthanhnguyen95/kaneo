@@ -1,8 +1,16 @@
 import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { columnTable, sprintTable, taskTable } from "../../database/schema";
+import {
+  sprintTable,
+  taskTable,
+  workflowStatusTable,
+} from "../../database/schema";
 import { publishEvent } from "../../events";
+import {
+  assertValidTaskStatus,
+  VIRTUAL_STATUSES,
+} from "../validate-task-fields";
 
 async function updateTaskSprint({
   id,
@@ -44,20 +52,34 @@ async function updateTaskSprint({
   if (sprintId) {
     // Khi gán từ Backlog vào Sprint: Tự động đổi trạng thái từ planned sang to-do
     if (oldStatus === "planned") {
-      newStatus = "to-do";
-      updates.status = "to-do";
-      const column = await db.query.columnTable.findFirst({
-        where: and(
-          eq(columnTable.projectId, existingTask.projectId),
-          eq(columnTable.slug, "to-do"),
-        ),
-      });
-      updates.columnId = column?.id ?? null;
+      const resolvedStatusId = await assertValidTaskStatus(
+        "to-do",
+        existingTask.projectId,
+        existingTask.type,
+      );
+      const isVirtual = VIRTUAL_STATUSES.includes(resolvedStatusId as any);
+      const statusDbId = isVirtual ? null : resolvedStatusId;
+
+      let statusName = "to-do";
+      if (!isVirtual) {
+        const statusRow = await db.query.workflowStatusTable.findFirst({
+          where: eq(workflowStatusTable.id, resolvedStatusId),
+        });
+        if (statusRow) {
+          statusName = statusRow.name;
+        }
+      }
+
+      newStatus = statusName;
+      updates.status = statusName;
+      updates.statusId = statusDbId;
+      updates.columnId = null;
     }
   } else {
     // Khi gỡ khỏi Sprint về Backlog: Tự động đổi trạng thái về planned
     newStatus = "planned";
     updates.status = "planned";
+    updates.statusId = null;
     updates.columnId = null;
   }
 

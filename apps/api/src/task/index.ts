@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { describeRoute, resolver, validator } from "hono-openapi";
@@ -8,6 +8,7 @@ import {
   assetTable,
   projectTable,
   taskTable,
+  workflowStatusTable,
   workspaceTable,
 } from "../database/schema";
 import { publishEvent } from "../events";
@@ -1014,8 +1015,18 @@ const task = new Hono<{
 
       if (surface !== "description") {
         const [task] = await db
-          .select({ title: taskTable.title, status: taskTable.status })
+          .select({
+            title: taskTable.title,
+            status:
+              sql<string>`COALESCE(${workflowStatusTable.name}, ${taskTable.status})`.as(
+                "status",
+              ),
+          })
           .from(taskTable)
+          .leftJoin(
+            workflowStatusTable,
+            eq(taskTable.statusId, workflowStatusTable.id),
+          )
           .where(eq(taskTable.id, taskContext.taskId))
           .limit(1);
 

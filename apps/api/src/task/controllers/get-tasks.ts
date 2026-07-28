@@ -14,14 +14,14 @@ import {
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
-  columnTable,
   externalLinkTable,
   labelTable,
   projectTable,
   taskTable,
   userTable,
+  workflowStatusTable,
 } from "../../database/schema";
-import type { TaskType } from "../validate-task-fields";
+import { normalizeStatusString, type TaskType } from "../validate-task-fields";
 
 type GetTasksOptions = {
   assigneeId?: string;
@@ -90,7 +90,9 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
   ];
 
   if (options.status) {
-    conditions.push(eq(taskTable.status, options.status));
+    conditions.push(
+      sql`LOWER(REGEXP_REPLACE(COALESCE(${workflowStatusTable.name}, ${taskTable.status}), '[-_\s]+', '', 'g')) = LOWER(REGEXP_REPLACE(${options.status}, '[-_\s]+', '', 'g'))`,
+    );
   }
 
   if (options.priority) {
@@ -140,6 +142,10 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
   const [taskCount] = await db
     .select({ count: sql<number>`count(*)` })
     .from(taskTable)
+    .leftJoin(
+      workflowStatusTable,
+      eq(taskTable.statusId, workflowStatusTable.id),
+    )
     .where(whereClause);
 
   const total = Number(taskCount?.count ?? 0);
@@ -149,7 +155,11 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
     title: taskTable.title,
     number: taskTable.number,
     description: taskTable.description,
-    status: taskTable.status,
+    status:
+      sql<string>`COALESCE(${workflowStatusTable.name}, ${taskTable.status})`.as(
+        "status",
+      ),
+    statusId: taskTable.statusId,
     priority: taskTable.priority,
     startDate: taskTable.startDate,
     dueDate: taskTable.dueDate,
@@ -170,6 +180,10 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
     .from(taskTable)
     .leftJoin(userTable, eq(taskTable.userId, userTable.id))
     .leftJoin(projectTable, eq(taskTable.projectId, projectTable.id))
+    .leftJoin(
+      workflowStatusTable,
+      eq(taskTable.statusId, workflowStatusTable.id),
+    )
     .where(whereClause)
     .orderBy(orderByClause);
 
@@ -274,11 +288,56 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
     });
   }
 
-  const projectColumns = await db
-    .select()
-    .from(columnTable)
-    .where(eq(columnTable.projectId, projectId))
-    .orderBy(asc(columnTable.position));
+  let projectStatuses = [];
+  if (project.applyWorkflowScheme) {
+    projectStatuses = await db
+      .select()
+      .from(workflowStatusTable)
+      .where(
+        and(
+          eq(workflowStatusTable.scope, "workspace"),
+          eq(workflowStatusTable.workspaceId, project.workspaceId),
+        ),
+      );
+  } else {
+    projectStatuses = await db
+      .select()
+      .from(workflowStatusTable)
+      .where(
+        and(
+          eq(workflowStatusTable.scope, "project"),
+          eq(workflowStatusTable.projectId, projectId),
+        ),
+      );
+  }
+
+  const getCategoryGroup = (
+    category: string,
+  ): "todo" | "in_progress" | "done" => {
+    const norm = category
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_-]+/g, "");
+    if (
+      norm === "todo" ||
+      norm === "backlog" ||
+      norm === "planned" ||
+      norm === "to_do"
+    ) {
+      return "todo";
+    }
+    if (
+      norm === "done" ||
+      norm === "completed" ||
+      norm === "resolved" ||
+      norm === "closed" ||
+      norm === "finished" ||
+      norm === "archived"
+    ) {
+      return "done";
+    }
+    return "in_progress";
+  };
 
   const enrichTask = (task: (typeof paginatedTasks)[number]) => ({
     ...task,
@@ -288,13 +347,64 @@ async function getTasks(projectId: string, options: GetTasksOptions = {}) {
     externalLinks: taskExternalLinksMap.get(task.id) || [],
   });
 
-  const columns = projectColumns.map((column) => ({
-    id: column.slug,
-    slug: column.slug,
-    name: column.name,
-    isFinal: column.isFinal,
+  const statusGroups = new Map<
+    string,
+    {
+      name: string;
+      category: string;
+      positions: number[];
+      ids: string[];
+    }
+  >();
+
+  for (const st of projectStatuses) {
+    const normName = st.name.trim().toLowerCase();
+    if (!statusGroups.has(normName)) {
+      statusGroups.set(normName, {
+        name: st.name,
+        category: st.category,
+        positions: [],
+        ids: [],
+      });
+    }
+    const group = statusGroups.get(normName);
+    if (group) {
+      group.positions.push(st.position);
+      group.ids.push(st.id);
+    }
+  }
+
+  const uniqueStatuses = Array.from(statusGroups.values()).map((group) => {
+    const sum = group.positions.reduce((sumVal, pos) => sumVal + pos, 0);
+    const avgPosition = sum / group.positions.length;
+    return {
+      name: group.name,
+      category: group.category,
+      avgPosition,
+      ids: group.ids,
+    };
+  });
+
+  const categoryOrder = { todo: 0, in_progress: 1, done: 2 };
+  uniqueStatuses.sort((a, b) => {
+    const catA = categoryOrder[getCategoryGroup(a.category)] ?? 0;
+    const catB = categoryOrder[getCategoryGroup(b.category)] ?? 0;
+    if (catA !== catB) return catA - catB;
+    if (a.avgPosition !== b.avgPosition) return a.avgPosition - b.avgPosition;
+    return a.name.localeCompare(b.name);
+  });
+
+  const columns = uniqueStatuses.map((st) => ({
+    id: st.name,
+    slug: st.name,
+    name: st.name,
+    isFinal: getCategoryGroup(st.category) === "done",
     tasks: paginatedTasks
-      .filter((task) => task.status === column.slug)
+      .filter(
+        (task) =>
+          (task.statusId && st.ids.includes(task.statusId)) ||
+          normalizeStatusString(task.status) === normalizeStatusString(st.name),
+      )
       .map(enrichTask),
   }));
 

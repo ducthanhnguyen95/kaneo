@@ -34,6 +34,7 @@ import {
   userTable,
   verificationTable,
   workflowRuleTable,
+  workflowStatusTable,
   workspaceTable,
   workspaceUserTable,
 } from "./schema";
@@ -163,6 +164,22 @@ export const columnTableRelations = relations(columnTable, ({ one, many }) => ({
   workflowRules: many(workflowRuleTable),
 }));
 
+export const workflowStatusTableRelations = relations(
+  workflowStatusTable,
+  ({ one, many }) => ({
+    workspace: one(workspaceTable, {
+      fields: [workflowStatusTable.workspaceId],
+      references: [workspaceTable.id],
+    }),
+    project: one(projectTable, {
+      fields: [workflowStatusTable.projectId],
+      references: [projectTable.id],
+    }),
+    tasks: many(taskTable),
+    workflowRules: many(workflowRuleTable),
+  }),
+);
+
 export const workflowRuleTableRelations = relations(
   workflowRuleTable,
   ({ one }) => ({
@@ -173,6 +190,10 @@ export const workflowRuleTableRelations = relations(
     column: one(columnTable, {
       fields: [workflowRuleTable.columnId],
       references: [columnTable.id],
+    }),
+    status: one(workflowStatusTable, {
+      fields: [workflowRuleTable.statusId],
+      references: [workflowStatusTable.id],
     }),
   }),
 );
@@ -189,6 +210,10 @@ export const taskTableRelations = relations(taskTable, ({ one, many }) => ({
   column: one(columnTable, {
     fields: [taskTable.columnId],
     references: [columnTable.id],
+  }),
+  status: one(workflowStatusTable, {
+    fields: [taskTable.statusId],
+    references: [workflowStatusTable.id],
   }),
   parentTask: one(taskTable, {
     fields: [taskTable.parentId],

@@ -2,10 +2,11 @@ import { and, eq, inArray } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
-  columnTable,
   labelTable,
   projectTable,
   taskTable,
+  workflowStatusTable,
+  workspaceUserTable,
 } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { requireProjectAccess } from "../../utils/project-access";
@@ -14,6 +15,7 @@ import {
   assertValidPriority,
   assertValidTaskDates,
   assertValidTaskStatus,
+  VIRTUAL_STATUSES,
 } from "../validate-task-fields";
 
 type BulkOperation =
@@ -42,6 +44,7 @@ async function bulkUpdateTasks({
       projectId: taskTable.projectId,
       workspaceId: projectTable.workspaceId,
       startDate: taskTable.startDate,
+      type: taskTable.type,
     })
     .from(taskTable)
     .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
@@ -91,32 +94,43 @@ async function bulkUpdateTasks({
         throw new HTTPException(400, { message: "Status value is required" });
       }
       for (const projectId of projectIds) {
-        await assertValidTaskStatus(value, projectId);
+        const projectTasks = tasks.filter((t) => t.projectId === projectId);
 
-        const column = await db.query.columnTable.findFirst({
-          where: and(
-            eq(columnTable.projectId, projectId),
-            eq(columnTable.slug, value),
-          ),
-        });
+        for (const task of projectTasks) {
+          const resolvedStatusId = await assertValidTaskStatus(
+            value,
+            projectId,
+            task.type,
+          );
+          const isVirtual = VIRTUAL_STATUSES.includes(resolvedStatusId as any);
+          const statusDbId = isVirtual ? null : resolvedStatusId;
 
-        const projectTaskIds = tasks
-          .filter((t) => t.projectId === projectId)
-          .map((t) => t.id);
+          let statusName = value;
+          if (!isVirtual) {
+            const statusRow = await db.query.workflowStatusTable.findFirst({
+              where: eq(workflowStatusTable.id, resolvedStatusId),
+            });
+            if (statusRow) {
+              statusName = statusRow.name;
+            }
+          }
 
-        const result = await db
-          .update(taskTable)
-          .set({ status: value, columnId: column?.id ?? null })
-          .where(inArray(taskTable.id, projectTaskIds));
+          await db
+            .update(taskTable)
+            .set({
+              status: statusName,
+              statusId: statusDbId,
+              columnId: null,
+            })
+            .where(eq(taskTable.id, task.id));
 
-        updatedCount += result.rowCount ?? projectTaskIds.length;
+          updatedCount++;
 
-        for (const taskId of projectTaskIds) {
           await publishEvent("task.status_changed", {
-            taskId,
+            taskId: task.id,
             projectId,
             userId,
-            newStatus: value,
+            newStatus: statusName,
             type: "status_changed",
           });
         }

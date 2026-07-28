@@ -10,6 +10,7 @@ import {
 import { ShortcutNumber } from "@/components/ui/shortcut-number";
 import { useUpdateTaskStatus } from "@/hooks/mutations/task/use-update-task-status";
 import { useGetColumns } from "@/hooks/queries/column/use-get-columns";
+import { useGetProjectWorkflow } from "@/hooks/queries/workflow-status/use-get-project-workflow";
 import { useNumberedShortcuts } from "@/hooks/use-numbered-shortcuts";
 import { getColumnIcon } from "@/lib/column";
 import { getStatusDisplayLabel } from "@/lib/i18n/domain";
@@ -28,11 +29,37 @@ export default function TaskStatusPopover({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const { data: columns = [] } = useGetColumns(task.projectId);
-  const statusOptions = columns.map((col) => ({
-    value: col.slug,
-    label: col.name,
-    isFinal: col.isFinal,
-  }));
+  const { data: workflowData } = useGetProjectWorkflow(task.projectId);
+
+  const statusOptions = useMemo(() => {
+    if (!columns || columns.length === 0) return [];
+    if (!workflowData?.statuses) {
+      return columns.map((col) => ({
+        value: col.slug,
+        label: col.name,
+        isFinal: col.isFinal,
+      }));
+    }
+
+    const taskType = task.type || "task";
+    const validStatusesForType = new Set(
+      (workflowData.statuses as Array<{ type: string; name: string }>)
+        .filter((s) => s.type === taskType)
+        .map((s) => s.name.trim().toLowerCase()),
+    );
+
+    const filtered = columns.filter((col) =>
+      validStatusesForType.has(col.name.trim().toLowerCase()),
+    );
+
+    const result = filtered.length > 0 ? filtered : columns;
+    return result.map((col) => ({
+      value: col.slug,
+      label: col.name,
+      isFinal: col.isFinal,
+    }));
+  }, [columns, workflowData, task.type]);
+
   const { mutateAsync: updateTaskStatus } = useUpdateTaskStatus();
 
   const handleStatusChange = useCallback(

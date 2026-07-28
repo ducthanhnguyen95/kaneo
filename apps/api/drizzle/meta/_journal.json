@@ -323,6 +323,20 @@
 			"when": 1784625753678,
 			"tag": "0045_clumsy_purifiers",
 			"breakpoints": true
+		},
+		{
+			"idx": 46,
+			"version": "7",
+			"when": 1784703732923,
+			"tag": "0046_cold_shinobi_shaw",
+			"breakpoints": true
+		},
+		{
+			"idx": 47,
+			"version": "7",
+			"when": 1785120294073,
+			"tag": "0047_fearless_orphan",
+			"breakpoints": true
 		}
 	]
 }

@@ -285,6 +285,19 @@ subscribeToEvent<{
   );
 });
 
+subscribeToEvent<{
+  projectId: string;
+  initiatorId?: string;
+}>("project.workflow_updated", async (data) => {
+  const { projectId } = data;
+  if (!projectId) return;
+
+  broadcastToProject(projectId, {
+    type: "WORKFLOW_UPDATED",
+    projectId,
+  });
+});
+
 for (const eventName of taskUpdateEvents) {
   subscribeToEvent<TaskEvent>(eventName, async (data) => {
     const { projectId, initiatorId } = data;

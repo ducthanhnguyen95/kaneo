@@ -8,6 +8,7 @@ import {
   taskFollowerTable,
   taskTable,
   userTable,
+  workflowStatusTable,
 } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { requireProjectAccess } from "../../utils/project-access";
@@ -18,7 +19,9 @@ import {
   assertValidTaskHierarchy,
   assertValidTaskSprint,
   assertValidTaskStatus,
+  normalizeStatusString,
   type TaskType,
+  VIRTUAL_STATUSES,
 } from "../validate-task-fields";
 import getNextTaskNumber from "./get-next-task-number";
 
@@ -56,7 +59,11 @@ async function createTask({
   const resolvedType = type || "task";
   const isSystemService = currentUserId === "system-bot";
 
-  await assertValidTaskStatus(resolvedStatus, projectId);
+  const resolvedStatusId = await assertValidTaskStatus(
+    resolvedStatus,
+    projectId,
+    resolvedType,
+  );
   await assertValidTaskHierarchy(resolvedType, parentId, projectId);
   await assertValidTaskSprint(sprintId, projectId);
   await assertProjectParticipant(projectId, userId, "Assignee");
@@ -119,12 +126,19 @@ async function createTask({
     .from(userTable)
     .where(eq(userTable.id, userId ?? ""));
 
-  const column = await db.query.columnTable.findFirst({
-    where: and(
-      eq(columnTable.projectId, projectId),
-      eq(columnTable.slug, resolvedStatus),
-    ),
-  });
+  const isVirtual = VIRTUAL_STATUSES.includes(resolvedStatusId as any);
+  const statusDbId = isVirtual ? null : resolvedStatusId;
+
+  // Resolve status name string if resolvedStatusId is a UUID
+  let statusName = resolvedStatus;
+  if (!isVirtual) {
+    const statusRow = await db.query.workflowStatusTable.findFirst({
+      where: eq(workflowStatusTable.id, resolvedStatusId),
+    });
+    if (statusRow) {
+      statusName = statusRow.name;
+    }
+  }
 
   const [maxPositionResult] = await db
     .select({ maxPosition: max(taskTable.position) })
@@ -132,13 +146,25 @@ async function createTask({
     .where(
       and(
         eq(taskTable.projectId, projectId),
-        column?.id
-          ? eq(taskTable.columnId, column.id)
-          : eq(taskTable.status, resolvedStatus),
+        statusDbId
+          ? eq(taskTable.statusId, statusDbId)
+          : eq(taskTable.status, statusName),
       ),
     );
 
   const nextPosition = (maxPositionResult?.maxPosition ?? 0) + 1;
+
+  // Resolve matching columnId
+  const columnsList = await db
+    .select()
+    .from(columnTable)
+    .where(eq(columnTable.projectId, projectId));
+  const matchingColumn = columnsList.find(
+    (col) =>
+      normalizeStatusString(col.name) === normalizeStatusString(statusName) ||
+      normalizeStatusString(col.slug) === normalizeStatusString(statusName),
+  );
+  const resolvedColumnId = matchingColumn?.id ?? null;
 
   let createdTask: typeof taskTable.$inferSelect | undefined;
   const MAX_RETRIES = 5;
@@ -153,8 +179,9 @@ async function createTask({
           userId: userId || null,
           reporterId: isSystemService ? null : currentUserId,
           title: title || "",
-          status: resolvedStatus,
-          columnId: column?.id ?? null,
+          status: statusName,
+          statusId: statusDbId,
+          columnId: resolvedColumnId,
           startDate: startDate || null,
           dueDate: dueDate || null,
           description: description || "",
