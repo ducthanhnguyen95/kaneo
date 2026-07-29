@@ -1,5 +1,4 @@
 import { useNavigate } from "@tanstack/react-router";
-import { X } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -280,32 +279,6 @@ export default function TaskCardContextMenuContent({
               className="w-full bg-popover!"
             />
           </div>
-          {task.dueDate && (
-            <>
-              <ContextMenuSeparator />
-              <ContextMenuItem
-                className="gap-2 text-muted-foreground"
-                onClick={async () => {
-                  try {
-                    await updateTaskDueDate({
-                      ...task,
-                      dueDate: null,
-                    });
-                    toast.success(t("tasks:dueDate.clearSuccess"));
-                  } catch (error) {
-                    toast.error(
-                      error instanceof Error
-                        ? error.message
-                        : t("tasks:dueDate.clearError"),
-                    );
-                  }
-                }}
-              >
-                <X className="h-4 w-4" />
-                <span>{t("tasks:dueDate.clear")}</span>
-              </ContextMenuItem>
-            </>
-          )}
         </ContextMenuSubContent>
       </ContextMenuSub>
 

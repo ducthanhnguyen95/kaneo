@@ -399,17 +399,6 @@ function BacklogBulkToolbar() {
                 onSelect={handleBulkDueDate}
                 className="w-full bg-popover"
               />
-              <div className="p-0 border-t border-border">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start gap-2 text-muted-foreground hover:text-foreground rounded-none"
-                  onClick={() => handleBulkDueDate(undefined)}
-                >
-                  <X className="h-4 w-4" />
-                  {t("tasks:dueDate.clear")}
-                </Button>
-              </div>
             </PopoverContent>
           </Popover>
         </ToolbarGroup>

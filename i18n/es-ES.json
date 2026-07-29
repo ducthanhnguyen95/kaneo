@@ -3,6 +3,8 @@
 		"appName": "Kaneo",
 		"actions": {
 			"cancel": "Cancelar",
+			"today": "Hoy",
+			"clear": "Borrar",
 			"close": "Cerrar",
 			"clearAll": "Limpiar todo",
 			"delete": "Borrar",
@@ -98,8 +100,6 @@
 				"statusFallback": "En progreso",
 				"startDate": "Fecha de inicio",
 				"dueDate": "Fecha de vencimiento",
-				"clearStartDate": "Borrar fecha de inicio",
-				"clearDueDate": "Borrar fecha de vencimiento",
 				"assign": "Asignar",
 				"assignUnassigned": "Sin asignar",
 				"assignUnassignedTitle": "Sin asignar",
@@ -1237,13 +1237,11 @@
 			},
 			"dueDate": {
 				"updateSuccess": "La fecha de vencimiento de la tarea se ha actualizado correctamente",
-				"updateError": "Error al actualizar la fehca de vencimiento de la tarea",
-				"clear": "Eliminar fecha"
+				"updateError": "Error al actualizar la fehca de vencimiento de la tarea"
 			},
 			"startDate": {
 				"updateSuccess": "La fecha de inicio de la tarea se ha actualizado correctamente",
-				"updateError": "Error al actualizar la fecha de inicio de la tarea",
-				"clear": "Eliminar fecha de inicio"
+				"updateError": "Error al actualizar la fecha de inicio de la tarea"
 			},
 			"labels": {
 				"searchPlaceholder": "Buscar etiquetas...",
@@ -1419,11 +1417,8 @@
 		},
 		"dueDate": {
 			"label": "Fecha de vencimiento",
-			"clear": "Eliminar fecha",
 			"updateSuccess": "Fecha de vencimiento actualizada correctamente",
-			"updateError": "Error al actualizar fecha de vencimiento",
-			"clearSuccess": "Fecha de vencimiento eliminada correctamente",
-			"clearError": "Error al eliminar fecha de vencimiento"
+			"updateError": "Error al actualizar fecha de vencimiento"
 		},
 		"labels": {
 			"label": "Etiquetas",
