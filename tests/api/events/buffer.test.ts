@@ -76,7 +76,7 @@ describe("Notification Buffering & Flush System", () => {
       newTitle: "Modified Title",
     });
 
-    const buffer = taskUpdateBuffers.get("task-1");
+    const buffer = taskUpdateBuffers.get("task-1_user-1");
     expect(buffer).toBeDefined();
     expect(buffer?.projectId).toBe("proj-1");
     expect(buffer?.userId).toBe("user-1");
@@ -110,7 +110,7 @@ describe("Notification Buffering & Flush System", () => {
     });
 
     // Since trimmed values are identical, no buffer is created or key is deleted
-    expect(taskUpdateBuffers.get("task-1")).toBeUndefined();
+    expect(taskUpdateBuffers.get("task-1_user-1")).toBeUndefined();
   });
 
   it("should delete the buffer completely if all accumulated changes cancel out", async () => {
@@ -122,7 +122,7 @@ describe("Notification Buffering & Flush System", () => {
       newTitle: "Changed Title",
     });
 
-    expect(taskUpdateBuffers.get("task-1")).toBeDefined();
+    expect(taskUpdateBuffers.get("task-1_user-1")).toBeDefined();
 
     // Change title back to the original value
     await publishEvent("task.title_changed", {
@@ -133,7 +133,7 @@ describe("Notification Buffering & Flush System", () => {
       newTitle: "Original Title",
     });
 
-    expect(taskUpdateBuffers.get("task-1")).toBeUndefined();
+    expect(taskUpdateBuffers.get("task-1_user-1")).toBeUndefined();
   });
 
   it("should buffer status and assignee changes correctly", async () => {
@@ -146,7 +146,7 @@ describe("Notification Buffering & Flush System", () => {
       title: "Task 1",
     });
 
-    const buffer = taskUpdateBuffers.get("task-1");
+    const buffer = taskUpdateBuffers.get("task-1_user-1");
     expect(buffer?.statusChange).toEqual({
       oldStatus: "todo",
       newStatus: "in-progress",
@@ -198,7 +198,7 @@ describe("Notification Buffering & Flush System", () => {
     expect(sent).toBe(true);
 
     // After flush, buffer should be cleaned up
-    expect(taskUpdateBuffers.get("task-1")).toBeUndefined();
+    expect(taskUpdateBuffers.get("task-1_user-1")).toBeUndefined();
 
     // Verify webhook client invocations
     expect(mockSendToTaskBot).toHaveBeenCalledTimes(3);
