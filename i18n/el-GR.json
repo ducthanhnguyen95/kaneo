@@ -1582,13 +1582,15 @@
 			"allAssignees": "Όλοι οι ανατεθειμένοι",
 			"allDueDates": "Όλες οι ημερομηνίες λήξης",
 			"allLabels": "Όλες οι ετικέτες",
+			"allTypes": "Όλοι οι τύποι",
 			"selectedCount": "{{count}} επιλεγμένα",
 			"subjects": {
 				"status": "Κατάσταση",
 				"priority": "Προτεραιότητα",
 				"assignee": "Ανατεθειμένος",
 				"dueDate": "Ημερομηνία λήξης",
-				"labels": "Ετικέτες"
+				"labels": "Ετικέτες",
+				"type": "Τύποι ζητημάτων"
 			},
 			"operators": {
 				"isAnyOf": "είναι ένα από",

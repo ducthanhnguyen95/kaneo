@@ -1584,13 +1584,15 @@
 			"allAssignees": "Alle Zugewiesenen",
 			"allDueDates": "Alle Fälligkeitsdaten",
 			"allLabels": "Alle Labels",
+			"allTypes": "Alle Typen",
 			"selectedCount": "{{count}} ausgewählt",
 			"subjects": {
 				"status": "Status",
 				"priority": "Priorität",
 				"assignee": "Zugewiesen",
 				"dueDate": "Fälligkeitsdatum",
-				"labels": "Labels"
+				"labels": "Labels",
+				"type": "Vorgangstypen"
 			},
 			"operators": {
 				"isAnyOf": "ist einer von",

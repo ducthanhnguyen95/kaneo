@@ -11,6 +11,7 @@ export type BoardFilters = {
   dueDate: string[] | null;
   labels: string[] | null;
   sprint: string[] | null;
+  type: string[] | null;
 };
 
 export const DUE_DATE_FILTER_VALUES = {
@@ -26,6 +27,7 @@ const DEFAULT_FILTERS: BoardFilters = {
   dueDate: null,
   labels: null,
   sprint: null,
+  type: null,
 };
 
 const FILTER_KEYS: Array<keyof BoardFilters> = [
@@ -35,6 +37,7 @@ const FILTER_KEYS: Array<keyof BoardFilters> = [
   "dueDate",
   "labels",
   "sprint",
+  "type",
 ];
 
 function normalizeFilters(raw: unknown): BoardFilters {

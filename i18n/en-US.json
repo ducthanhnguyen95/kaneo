@@ -1643,13 +1643,15 @@
 			"allAssignees": "All assignees",
 			"allDueDates": "All due dates",
 			"allLabels": "All labels",
+			"allTypes": "All types",
 			"selectedCount": "{{count}} selected",
 			"subjects": {
 				"status": "Status",
 				"priority": "Priority",
 				"assignee": "Assignee",
 				"dueDate": "Due date",
-				"labels": "Labels"
+				"labels": "Labels",
+				"type": "Issue types"
 			},
 			"operators": {
 				"isAnyOf": "is any of",

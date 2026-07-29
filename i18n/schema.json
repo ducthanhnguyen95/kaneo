@@ -5548,6 +5548,9 @@
 						"allLabels": {
 							"type": "string"
 						},
+						"allTypes": {
+							"type": "string"
+						},
 						"selectedCount": {
 							"type": "string"
 						},
@@ -5569,6 +5572,9 @@
 								},
 								"labels": {
 									"type": "string"
+								},
+								"type": {
+									"type": "string"
 								}
 							},
 							"required": [
@@ -5576,7 +5582,8 @@
 								"priority",
 								"assignee",
 								"dueDate",
-								"labels"
+								"labels",
+								"type"
 							]
 						},
 						"operators": {

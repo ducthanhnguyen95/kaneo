@@ -1357,13 +1357,15 @@
 			"allAssignees": "Alle personen",
 			"allDueDates": "Alle einddatums",
 			"allLabels": "Alle labels",
+			"allTypes": "Alle typen",
 			"selectedCount": "{{count}} geselecteerd",
 			"subjects": {
 				"status": "Status",
 				"priority": "Prioriteit",
 				"assignee": "Toegewezen persoon",
 				"dueDate": "Einddatum",
-				"labels": "Labels"
+				"labels": "Labels",
+				"type": "Issuetypen"
 			},
 			"operators": {
 				"isAnyOf": "is een van",

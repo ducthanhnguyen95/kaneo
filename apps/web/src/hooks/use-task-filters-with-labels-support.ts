@@ -13,6 +13,7 @@ const DEFAULT_FILTERS: BoardFilters = {
   dueDate: null,
   labels: null,
   sprint: null,
+  type: null,
 };
 
 const FILTER_KEYS: Array<keyof BoardFilters> = [
@@ -22,6 +23,7 @@ const FILTER_KEYS: Array<keyof BoardFilters> = [
   "dueDate",
   "labels",
   "sprint",
+  "type",
 ];
 
 function normalizeFilters(raw: unknown, defaultSprintId: string): BoardFilters {
@@ -131,6 +133,14 @@ export function useTaskFiltersWithLabelsSupport(
           filters.assignee &&
           filters.assignee.length > 0 &&
           !filters.assignee.includes(task.userId ?? "")
+        ) {
+          return false;
+        }
+
+        if (
+          filters.type &&
+          filters.type.length > 0 &&
+          !filters.type.includes(task.type)
         ) {
           return false;
         }

@@ -1582,13 +1582,15 @@
 			"allAssignees": "Tous les assignés",
 			"allDueDates": "Toutes les dates d'échéance",
 			"allLabels": "Tous les labels",
+			"allTypes": "Tous les types",
 			"selectedCount": "{{count}} sélectionné",
 			"subjects": {
 				"status": "Statut",
 				"priority": "Priorité",
 				"assignee": "Assigné",
 				"dueDate": "Date d'échéance",
-				"labels": "Labels"
+				"labels": "Labels",
+				"type": "Types de tickets"
 			},
 			"operators": {
 				"isAnyOf": "est l'un des",

@@ -1582,13 +1582,15 @@
 			"allAssignees": "Сите доделени",
 			"allDueDates": "Сите крајни рокови",
 			"allLabels": "Сите етикети",
+			"allTypes": "Сите типови",
 			"selectedCount": "{{count}} избрани",
 			"subjects": {
 				"status": "Статус",
 				"priority": "Приоритет",
 				"assignee": "Доделен",
 				"dueDate": "Краен рок",
-				"labels": "Етикети"
+				"labels": "Етикети",
+				"type": "Типови на задачи"
 			},
 			"operators": {
 				"isAnyOf": "е било кој од",

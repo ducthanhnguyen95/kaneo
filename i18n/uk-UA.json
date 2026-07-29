@@ -1579,13 +1579,15 @@
 			"allAssignees": "Усі виконавці",
 			"allDueDates": "Усі дати завершення",
 			"allLabels": "Усі мітки",
+			"allTypes": "Усі типи",
 			"selectedCount": "{{count}} обрано",
 			"subjects": {
 				"status": "Статус",
 				"priority": "Пріоритет",
 				"assignee": "Виконавець",
 				"dueDate": "Дата завершення",
-				"labels": "Мітки"
+				"labels": "Мітки",
+				"type": "Типи задач"
 			},
 			"operators": {
 				"isAnyOf": "є будь-яким з",

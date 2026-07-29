@@ -221,6 +221,7 @@ function RouteComponent() {
     dueDate: null as string[] | null,
     labels: null as string[] | null,
     sprint: null as string[] | null,
+    type: null as string[] | null,
   });
 
   const updateFilter = (key: string, value: string[] | null) => {
@@ -246,6 +247,7 @@ function RouteComponent() {
       dueDate: null,
       labels: null,
       sprint: null,
+      type: null,
     });
   };
 
@@ -295,6 +297,14 @@ function RouteComponent() {
           filters.assignee &&
           filters.assignee.length > 0 &&
           !filters.assignee.includes(task.userId ?? "")
+        ) {
+          return false;
+        }
+
+        if (
+          filters.type &&
+          filters.type.length > 0 &&
+          !filters.type.includes(task.type)
         ) {
           return false;
         }

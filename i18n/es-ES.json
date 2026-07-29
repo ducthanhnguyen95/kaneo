@@ -1356,13 +1356,15 @@
 			"allAssignees": "Todos los asignados",
 			"allDueDates": "Todas las fechas de vencimiento",
 			"allLabels": "Todas las etiquetas",
+			"allTypes": "Todos los tipos",
 			"selectedCount": "{{count}} selecionadas",
 			"subjects": {
 				"status": "Estado",
 				"priority": "Prioridad",
 				"assignee": "Asignado",
 				"dueDate": "Fecha de vencimiento",
-				"labels": "Etiquetas"
+				"labels": "Etiquetas",
+				"type": "Tipos de incidencia"
 			},
 			"operators": {
 				"isAnyOf": "es alguno de",
