@@ -222,7 +222,8 @@ subscribeToEvent<{
   }
 
   try {
-    const existingBuffer = taskUpdateBuffers.get(data.taskId);
+    const bufferKey = `${data.taskId}_${data.userId}`;
+    const existingBuffer = taskUpdateBuffers.get(bufferKey);
     if (existingBuffer) {
       if (existingBuffer.statusChange) {
         existingBuffer.statusChange.newStatus = data.newStatus;
@@ -240,7 +241,7 @@ subscribeToEvent<{
         delete existingBuffer.statusChange;
       }
     } else {
-      taskUpdateBuffers.set(data.taskId, {
+      taskUpdateBuffers.set(bufferKey, {
         projectId: data.projectId,
         userId: data.userId,
         changes: {},
@@ -250,6 +251,7 @@ subscribeToEvent<{
         },
       });
     }
+    setAutoFlushTimeout(data.taskId, data.userId);
   } catch (err) {
     console.error("Lỗi khi xử lý buffer task.status_changed:", err);
   }
@@ -283,7 +285,8 @@ subscribeToEvent<{
       .limit(1);
 
     if (task) {
-      const existingBuffer = taskUpdateBuffers.get(data.taskId);
+      const bufferKey = `${data.taskId}_${data.userId}`;
+      const existingBuffer = taskUpdateBuffers.get(bufferKey);
       const oldId = data.oldAssignee || null;
       const newId = data.newAssigneeId || null;
 
@@ -304,7 +307,7 @@ subscribeToEvent<{
           delete existingBuffer.assigneeChange;
         }
       } else {
-        taskUpdateBuffers.set(data.taskId, {
+        taskUpdateBuffers.set(bufferKey, {
           projectId: task.projectId,
           userId: data.userId,
           changes: {},
@@ -314,6 +317,7 @@ subscribeToEvent<{
           },
         });
       }
+      setAutoFlushTimeout(data.taskId, data.userId);
     }
   } catch (err) {
     console.error("Lỗi khi xử lý buffer task.assignee_changed:", err);
@@ -391,13 +395,54 @@ export interface TaskUpdateBuffer {
   };
 }
 
-export const taskUpdateBuffers = new Map<string, TaskUpdateBuffer>();
+const taskUpdateTimeouts = new Map<string, NodeJS.Timeout>();
 
-export async function flushTaskUpdateBuffer(taskId: string): Promise<boolean> {
-  const buffer = taskUpdateBuffers.get(taskId);
+class TaskUpdateBufferMap extends Map<string, TaskUpdateBuffer> {
+  clear() {
+    super.clear();
+    for (const timeout of taskUpdateTimeouts.values()) {
+      clearTimeout(timeout);
+    }
+    taskUpdateTimeouts.clear();
+  }
+
+  delete(key: string) {
+    const timeout = taskUpdateTimeouts.get(key);
+    if (timeout) {
+      clearTimeout(timeout);
+      taskUpdateTimeouts.delete(key);
+    }
+    return super.delete(key);
+  }
+}
+
+export const taskUpdateBuffers = new TaskUpdateBufferMap();
+
+export async function flushTaskUpdateBuffer(
+  taskId: string,
+  userId?: string,
+): Promise<boolean> {
+  if (userId) {
+    const key = `${taskId}_${userId}`;
+    return await flushBufferByKey(key, taskId);
+  }
+  // Flush all buffers matching the taskId prefix
+  let sent = false;
+  const prefix = `${taskId}_`;
+  for (const key of taskUpdateBuffers.keys()) {
+    if (key.startsWith(prefix) || key === taskId) {
+      const result = await flushBufferByKey(key, taskId);
+      if (result) sent = true;
+    }
+  }
+  return sent;
+}
+
+async function flushBufferByKey(key: string, taskId: string): Promise<boolean> {
+  const buffer = taskUpdateBuffers.get(key);
   if (!buffer) return false;
 
-  taskUpdateBuffers.delete(taskId);
+  taskUpdateBuffers.delete(key);
 
   let sent = false;
 
@@ -447,6 +492,21 @@ export async function flushTaskUpdateBuffer(taskId: string): Promise<boolean> {
   return sent;
 }
 
+function setAutoFlushTimeout(taskId: string, userId: string) {
+  const key = `${taskId}_${userId}`;
+  const existingTimeout = taskUpdateTimeouts.get(key);
+  if (existingTimeout) {
+    clearTimeout(existingTimeout);
+  }
+
+  const timeout = setTimeout(async () => {
+    taskUpdateTimeouts.delete(key);
+    await flushTaskUpdateBuffer(taskId, userId);
+  }, 5000);
+
+  taskUpdateTimeouts.set(key, timeout);
+}
+
 function updateOrCreateBuffer(
   taskId: string,
   projectId: string,
@@ -458,7 +518,8 @@ function updateOrCreateBuffer(
   const oldValTrimmed = (oldValue || "").trim();
   const newValTrimmed = (newValue || "").trim();
 
-  const existingBuffer = taskUpdateBuffers.get(taskId);
+  const bufferKey = `${taskId}_${userId}`;
+  const existingBuffer = taskUpdateBuffers.get(bufferKey);
   if (existingBuffer) {
     if (existingBuffer.changes[key]) {
       existingBuffer.changes[key].newValue = newValue;
@@ -485,11 +546,11 @@ function updateOrCreateBuffer(
       !existingBuffer.statusChange &&
       !existingBuffer.assigneeChange
     ) {
-      taskUpdateBuffers.delete(taskId);
+      taskUpdateBuffers.delete(bufferKey);
     }
   } else {
     if (oldValTrimmed !== newValTrimmed) {
-      taskUpdateBuffers.set(taskId, {
+      taskUpdateBuffers.set(bufferKey, {
         projectId,
         userId,
         changes: {
@@ -500,6 +561,10 @@ function updateOrCreateBuffer(
         },
       });
     }
+  }
+
+  if (taskUpdateBuffers.has(bufferKey)) {
+    setAutoFlushTimeout(taskId, userId);
   }
 }
 

@@ -1174,7 +1174,8 @@ const task = new Hono<{
     workspaceAccess.fromTask(),
     async (c) => {
       const { id } = c.req.valid("param");
-      const sent = await flushTaskUpdateBuffer(id);
+      const userId = c.get("userId");
+      const sent = await flushTaskUpdateBuffer(id, userId);
       return c.json({ success: true, sent });
     },
   )
