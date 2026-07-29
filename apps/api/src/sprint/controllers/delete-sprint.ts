@@ -4,7 +4,7 @@ import db from "../../database";
 import { sprintTable, taskTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 
-async function deleteSprint(id: string) {
+async function deleteSprint(id: string, currentUserId: string) {
   const [existing] = await db
     .select()
     .from(sprintTable)
@@ -44,6 +44,9 @@ async function deleteSprint(id: string) {
   await publishEvent("sprintDeleted", {
     sprintId: existing.id,
     projectId: existing.projectId,
+    name: existing.name,
+    userId: currentUserId,
+    snapshot: existing,
   });
 }
 

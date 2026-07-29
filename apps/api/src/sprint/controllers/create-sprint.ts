@@ -9,7 +9,7 @@ import { publishEvent } from "../../events";
 // BR-03: default name = `${project.name} Sprint ${x}` where x is a per-project
 // counter that only ever increases (kept on project.sprintSeq), so numbers stay
 // unique even after sprints are deleted.
-async function createSprint(projectId: string) {
+async function createSprint(projectId: string, currentUserId: string) {
   const [project] = await db
     .update(projectTable)
     .set({ sprintSeq: sql`${projectTable.sprintSeq} + 1` })
@@ -40,6 +40,8 @@ async function createSprint(projectId: string) {
     sprintId: created.id,
     projectId: created.projectId,
     name: created.name,
+    userId: currentUserId,
+    snapshot: created,
   });
 
   return created;

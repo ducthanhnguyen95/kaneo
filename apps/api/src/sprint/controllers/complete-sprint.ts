@@ -9,6 +9,7 @@ async function completeSprint(
   data: {
     destinationSprintId?: string | null;
   },
+  currentUserId: string,
 ) {
   const [existing] = await db
     .select()
@@ -96,6 +97,9 @@ async function completeSprint(
     sprintId: updated.id,
     projectId: updated.projectId,
     name: updated.name,
+    userId: currentUserId,
+    oldData: existing,
+    newData: updated,
   });
 
   return updated;

@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { labelTable } from "../../database/schema";
+import { publishEvent } from "../../events";
 import { requireWorkspaceAdmin } from "../../utils/validate-workspace-access";
 
 async function deleteWorkspaceLabel(
@@ -46,6 +47,16 @@ async function deleteWorkspaceLabel(
       ),
     )
     .returning();
+
+  if (deleted.length > 0) {
+    await publishEvent("label.deleted", {
+      workspaceId: label.workspaceId,
+      userId,
+      entityId: label.id,
+      entityName: label.name,
+      snapshot: label,
+    });
+  }
 
   return {
     workspaceId: label.workspaceId,

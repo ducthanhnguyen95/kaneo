@@ -143,7 +143,16 @@ function AuditLogsRouteComponent() {
 
   // Helper to generate human-readable English sentences from action types
   const getActionSentence = (log: AuditLogEntry) => {
-    const target = log.entityName ? `"${log.entityName}"` : "";
+    const formatNameInQuotes = (name?: string | null) => {
+      if (!name) return "";
+      if (name.length > 30) {
+        return `"${name.substring(0, 30)}..."`;
+      }
+      return `"${name}"`;
+    };
+
+    const target = formatNameInQuotes(log.entityName);
+
     switch (log.action) {
       // Workspace
       case "workspace.created":
@@ -153,11 +162,15 @@ function AuditLogsRouteComponent() {
       case "workspace.deleted":
         return `Deleted workspace ${target}`;
       case "workspace.member_invited":
-        return `Invited member "${log.entityName || log.userEmail}"`;
+        return `Invited member ${formatNameInQuotes(log.entityName || log.userEmail)}`;
       case "workspace.member_joined":
-        return `Member "${log.userName || log.entityName}" joined the workspace`;
+        return `Member ${formatNameInQuotes(log.userName || log.entityName)} joined the workspace`;
       case "workspace.member_removed":
-        return `Removed member "${log.userName || log.entityName}" from the workspace`;
+        return `Removed member ${formatNameInQuotes(log.userName || log.entityName)} from the workspace`;
+      case "workspace.member_updated":
+        return `Updated role of member ${formatNameInQuotes(log.userName || log.entityName)}`;
+      case "workspace.member_invited_cancelled":
+        return `Cancelled invitation for ${formatNameInQuotes(log.entityName)}`;
 
       // Project
       case "project.created":
@@ -214,6 +227,26 @@ function AuditLogsRouteComponent() {
         return `Updated progress of task ${target}`;
       case "task.time_logged":
         return `Logged work time for task ${target}`;
+      case "task.parent_changed":
+        return `Changed parent of task ${target}`;
+      case "task.sprint_changed":
+        return `Changed sprint of task ${target}`;
+      case "task.label_assigned":
+        return `Assigned label to task ${target}`;
+      case "task.label_unassigned":
+        return `Removed label from task ${target}`;
+      case "task.label_created":
+        return `Created task label ${target}`;
+      case "task.label_deleted":
+        return `Deleted task label ${target}`;
+
+      // Label
+      case "label.created":
+        return `Created label ${target}`;
+      case "label.updated":
+        return `Updated label ${target}`;
+      case "label.deleted":
+        return `Deleted label ${target}`;
 
       default:
         return `Performed "${log.action}" on ${log.entityType} ${target}`;
@@ -223,14 +256,16 @@ function AuditLogsRouteComponent() {
   // Helper to resolve action color variant
   const getActionBadge = (action: string) => {
     const isCreate =
-      action.includes("created") ||
-      action.includes("Created") ||
-      action.includes("invited");
+      (action.includes("created") ||
+        action.includes("Created") ||
+        action.includes("invited")) &&
+      !action.includes("cancelled");
     const isDelete =
       action.includes("deleted") ||
       action.includes("Deleted") ||
       action.includes("removed") ||
-      action.includes("archived");
+      action.includes("archived") ||
+      action.includes("cancelled");
 
     if (isCreate) {
       return (

@@ -3,6 +3,8 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
   columnTable,
+  projectTable,
+  sprintTable,
   taskTable,
   workflowStatusTable,
 } from "../../database/schema";
@@ -247,6 +249,79 @@ async function updateTask(
     : "";
   if (oldDueDate !== newDueDate) {
     changes.dueDate = { oldValue: oldDueDate, newValue: newDueDate };
+  }
+
+  const [project] = await db
+    .select({ workspaceId: projectTable.workspaceId })
+    .from(projectTable)
+    .where(eq(projectTable.id, projectId))
+    .limit(1);
+  const workspaceId = project?.workspaceId;
+
+  if (existingTask.parentId !== updatedTask.parentId) {
+    let oldParentTitle = null;
+    if (existingTask.parentId) {
+      const [oldParent] = await db
+        .select({ title: taskTable.title })
+        .from(taskTable)
+        .where(eq(taskTable.id, existingTask.parentId))
+        .limit(1);
+      oldParentTitle = oldParent?.title || null;
+    }
+    let newParentTitle = null;
+    if (updatedTask.parentId) {
+      const [newParent] = await db
+        .select({ title: taskTable.title })
+        .from(taskTable)
+        .where(eq(taskTable.id, updatedTask.parentId))
+        .limit(1);
+      newParentTitle = newParent?.title || null;
+    }
+    await publishEvent("task.parent_changed", {
+      workspaceId,
+      projectId,
+      userId: currentUserId,
+      taskId: updatedTask.id,
+      entityId: updatedTask.id,
+      entityName: updatedTask.title,
+      oldParentId: existingTask.parentId,
+      newParentId: updatedTask.parentId,
+      oldParentTitle,
+      newParentTitle,
+    });
+  }
+
+  if (existingTask.sprintId !== updatedTask.sprintId) {
+    let oldSprintName = null;
+    if (existingTask.sprintId) {
+      const [oldSprint] = await db
+        .select({ name: sprintTable.name })
+        .from(sprintTable)
+        .where(eq(sprintTable.id, existingTask.sprintId))
+        .limit(1);
+      oldSprintName = oldSprint?.name || null;
+    }
+    let newSprintName = null;
+    if (updatedTask.sprintId) {
+      const [newSprint] = await db
+        .select({ name: sprintTable.name })
+        .from(sprintTable)
+        .where(eq(sprintTable.id, updatedTask.sprintId))
+        .limit(1);
+      newSprintName = newSprint?.name || null;
+    }
+    await publishEvent("task.sprint_changed", {
+      workspaceId,
+      projectId,
+      userId: currentUserId,
+      taskId: updatedTask.id,
+      entityId: updatedTask.id,
+      entityName: updatedTask.title,
+      oldSprintId: existingTask.sprintId,
+      newSprintId: updatedTask.sprintId,
+      oldSprintName,
+      newSprintName,
+    });
   }
 
   await publishEvent("task.updated", {

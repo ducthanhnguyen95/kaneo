@@ -2,6 +2,7 @@ import { and, eq, ne } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { labelTable } from "../../database/schema";
+import { publishEvent } from "../../events";
 import { requireWorkspaceAdmin } from "../../utils/validate-workspace-access";
 
 async function updateLabel(
@@ -46,6 +47,17 @@ async function updateLabel(
       .where(eq(labelTable.id, id))
       .returning();
 
+    if (updatedLabel) {
+      await publishEvent("label.updated", {
+        workspaceId: label.workspaceId,
+        userId,
+        entityId: label.id,
+        entityName: updatedLabel.name,
+        oldData: label,
+        newData: updatedLabel,
+      });
+    }
+
     return updatedLabel;
   }
 
@@ -89,6 +101,17 @@ async function updateLabel(
   const updatedLabel = await db.query.labelTable.findFirst({
     where: (row, { eq }) => eq(row.id, id),
   });
+
+  if (updatedLabel) {
+    await publishEvent("label.updated", {
+      workspaceId: label.workspaceId,
+      userId,
+      entityId: label.id,
+      entityName: updatedLabel.name,
+      oldData: label,
+      newData: updatedLabel,
+    });
+  }
 
   return updatedLabel;
 }
