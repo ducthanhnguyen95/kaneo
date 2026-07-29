@@ -109,9 +109,9 @@ async function updateTask(
       priority,
       position,
       userId: userId || null,
+      sprintId: resolvedSprintId || null,
       ...(type !== undefined ? { type } : {}),
       ...(parentId !== undefined ? { parentId: parentId || null } : {}),
-      ...(sprintId !== undefined ? { sprintId: sprintId || null } : {}),
     })
     .where(eq(taskTable.id, id))
     .returning();
