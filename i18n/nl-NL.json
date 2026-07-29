@@ -3,6 +3,8 @@
 		"appName": "Kaneo",
 		"actions": {
 			"cancel": "Annuleren",
+			"today": "Vandaag",
+			"clear": "Wissen",
 			"close": "Sluiten",
 			"clearAll": "Alles wissen",
 			"delete": "Verwijderen",
@@ -98,8 +100,6 @@
 				"statusFallback": "In uitvoering",
 				"startDate": "Startdatum",
 				"dueDate": "Einddatum",
-				"clearStartDate": "Startdatum wissen",
-				"clearDueDate": "Einddatum wissen",
 				"assign": "Toewijzen",
 				"assignUnassigned": "Niet toegewezen",
 				"assignUnassignedTitle": "Niet toegewezen",
@@ -1238,13 +1238,11 @@
 			},
 			"dueDate": {
 				"updateSuccess": "Taak-einddatum succesvol bijgewerkt",
-				"updateError": "Bijwerken einddatum mislukt",
-				"clear": "Datum wissen"
+				"updateError": "Bijwerken einddatum mislukt"
 			},
 			"startDate": {
 				"updateSuccess": "Taak-startdatum succesvol bijgewerkt",
-				"updateError": "Bijwerken startdatum mislukt",
-				"clear": "Startdatum wissen"
+				"updateError": "Bijwerken startdatum mislukt"
 			},
 			"labels": {
 				"searchPlaceholder": "Labels zoeken...",
@@ -1359,13 +1357,15 @@
 			"allAssignees": "Alle personen",
 			"allDueDates": "Alle einddatums",
 			"allLabels": "Alle labels",
+			"allTypes": "Alle typen",
 			"selectedCount": "{{count}} geselecteerd",
 			"subjects": {
 				"status": "Status",
 				"priority": "Prioriteit",
 				"assignee": "Toegewezen persoon",
 				"dueDate": "Einddatum",
-				"labels": "Labels"
+				"labels": "Labels",
+				"type": "Issuetypen"
 			},
 			"operators": {
 				"isAnyOf": "is een van",
@@ -1420,11 +1420,8 @@
 		},
 		"dueDate": {
 			"label": "Einddatum",
-			"clear": "Datum wissen",
 			"updateSuccess": "Einddatum taak succesvol bijgewerkt",
-			"updateError": "Bijwerken einddatum mislukt",
-			"clearSuccess": "Einddatum taak verwijderd",
-			"clearError": "Verwijderen einddatum mislukt"
+			"updateError": "Bijwerken einddatum mislukt"
 		},
 		"labels": {
 			"label": "Labels",

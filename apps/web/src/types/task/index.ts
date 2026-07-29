@@ -15,15 +15,18 @@ type TaskExternalLink = {
   metadata: Record<string, unknown> | null;
 };
 
-export type TaskType =
-  | "epic"
-  | "story"
-  | "task"
-  | "subtask"
-  | "bug"
-  | "change_request"
-  | "uat_bug"
-  | "other";
+export const TASK_TYPES = [
+  "epic",
+  "story",
+  "task",
+  "subtask",
+  "bug",
+  "change_request",
+  "uat_bug",
+  "other",
+] as const;
+
+export type TaskType = (typeof TASK_TYPES)[number];
 
 export type TaskAncestor = {
   id: string;

@@ -3,6 +3,8 @@
 		"appName": "Kaneo",
 		"actions": {
 			"cancel": "Annuler",
+			"today": "Aujourd'hui",
+			"clear": "Effacer",
 			"close": "Fermer",
 			"clearAll": "Tout effacer",
 			"delete": "Supprimer",
@@ -99,8 +101,6 @@
 				"statusFallback": "En cours",
 				"startDate": "Date de début",
 				"dueDate": "Date d'échéance",
-				"clearStartDate": "Supprimer la date de début",
-				"clearDueDate": "Supprimer la date d'échéance",
 				"assign": "Assigner",
 				"assignUnassigned": "Non assigné",
 				"assignUnassignedTitle": "Non assigné",
@@ -1463,13 +1463,11 @@
 			},
 			"dueDate": {
 				"updateSuccess": "Date d'échéance de la tâche mise à jour avec succès",
-				"updateError": "Échec de la mise à jour de la date d'échéance de la tâche",
-				"clear": "Effacer la date"
+				"updateError": "Échec de la mise à jour de la date d'échéance de la tâche"
 			},
 			"startDate": {
 				"updateSuccess": "Date de début de la tâche mise à jour avec succès",
-				"updateError": "Échec de la mise à jour de la date de début de la tâche",
-				"clear": "Effacer la date de début"
+				"updateError": "Échec de la mise à jour de la date de début de la tâche"
 			},
 			"labels": {
 				"searchPlaceholder": "Rechercher des labels...",
@@ -1584,13 +1582,15 @@
 			"allAssignees": "Tous les assignés",
 			"allDueDates": "Toutes les dates d'échéance",
 			"allLabels": "Tous les labels",
+			"allTypes": "Tous les types",
 			"selectedCount": "{{count}} sélectionné",
 			"subjects": {
 				"status": "Statut",
 				"priority": "Priorité",
 				"assignee": "Assigné",
 				"dueDate": "Date d'échéance",
-				"labels": "Labels"
+				"labels": "Labels",
+				"type": "Types de tickets"
 			},
 			"operators": {
 				"isAnyOf": "est l'un des",
@@ -1645,11 +1645,8 @@
 		},
 		"dueDate": {
 			"label": "Date d'échéance",
-			"clear": "Effacer la date",
 			"updateSuccess": "Date d'échéance de la tâche mise à jour avec succès",
-			"updateError": "Échec de la mise à jour de la date d'échéance de la tâche",
-			"clearSuccess": "Date d'échéance de la tâche effacée",
-			"clearError": "Échec de l'effacement de la date d'échéance"
+			"updateError": "Échec de la mise à jour de la date d'échéance de la tâche"
 		},
 		"labels": {
 			"label": "Labels",

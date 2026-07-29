@@ -3,6 +3,8 @@
 		"appName": "Kaneo",
 		"actions": {
 			"cancel": "Cancel",
+			"today": "Today",
+			"clear": "Clear",
 			"close": "Close",
 			"clearAll": "Clear all",
 			"delete": "Delete",
@@ -101,8 +103,6 @@
 				"statusFallback": "In Progress",
 				"startDate": "Start date",
 				"dueDate": "Due date",
-				"clearStartDate": "Clear start date",
-				"clearDueDate": "Clear due date",
 				"assign": "Assign",
 				"assignUnassigned": "Unassigned",
 				"assignUnassignedTitle": "Unassigned",
@@ -1502,13 +1502,11 @@
 			},
 			"dueDate": {
 				"updateSuccess": "Task due date updated successfully",
-				"updateError": "Failed to update task due date",
-				"clear": "Clear date"
+				"updateError": "Failed to update task due date"
 			},
 			"startDate": {
 				"updateSuccess": "Task start date updated successfully",
-				"updateError": "Failed to update task start date",
-				"clear": "Clear start date"
+				"updateError": "Failed to update task start date"
 			},
 			"labels": {
 				"searchPlaceholder": "Search labels...",
@@ -1645,13 +1643,15 @@
 			"allAssignees": "All assignees",
 			"allDueDates": "All due dates",
 			"allLabels": "All labels",
+			"allTypes": "All types",
 			"selectedCount": "{{count}} selected",
 			"subjects": {
 				"status": "Status",
 				"priority": "Priority",
 				"assignee": "Assignee",
 				"dueDate": "Due date",
-				"labels": "Labels"
+				"labels": "Labels",
+				"type": "Issue types"
 			},
 			"operators": {
 				"isAnyOf": "is any of",
@@ -1709,11 +1709,8 @@
 		},
 		"dueDate": {
 			"label": "Due date",
-			"clear": "Clear date",
 			"updateSuccess": "Task due date updated successfully",
-			"updateError": "Failed to update task due date",
-			"clearSuccess": "Task due date cleared",
-			"clearError": "Failed to clear due date"
+			"updateError": "Failed to update task due date"
 		},
 		"labels": {
 			"label": "Labels",

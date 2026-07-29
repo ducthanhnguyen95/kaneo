@@ -1,6 +1,7 @@
 import { Filter, X } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import TaskTypeBadge from "@/components/task/task-type-badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -24,6 +25,7 @@ import { getColumnIcon } from "@/lib/column";
 import { getPriorityLabel } from "@/lib/i18n/domain";
 import { getPriorityIcon } from "@/lib/priority";
 import type { ProjectWithTasks } from "@/types/project";
+import { TASK_TYPES, type TaskType } from "@/types/task";
 
 type WorkspaceLabel = {
   id: string;
@@ -145,6 +147,7 @@ export default function TaskFilterControl({
   const selectedAssigneeIds = filters.assignee ?? [];
   const selectedDueDateFilters = filters.dueDate ?? [];
   const selectedSprintIds = filters.sprint ?? [];
+  const selectedTypes = filters.type ?? [];
 
   const { data: sprints = [] } = useGetSprints(project?.id ?? "");
 
@@ -252,6 +255,16 @@ export default function TaskFilterControl({
       : [...selectedAssigneeIds, userId];
     updateFilter("assignee", next.length > 0 ? next : null);
   };
+
+  const toggleTypeFilter = (type: TaskType) => {
+    const exists = selectedTypes.includes(type);
+    const next = exists
+      ? selectedTypes.filter((id) => id !== type)
+      : [...selectedTypes, type];
+    updateFilter("type", next.length > 0 ? next : null);
+  };
+
+  const getTypeDisplayName = (type: string) => t(`tasks:types.${type}`);
 
   const toggleDueDateFilter = (dueDate: string) => {
     const exists = selectedDueDateFilters.includes(dueDate);
@@ -589,6 +602,44 @@ export default function TaskFilterControl({
             </DropdownMenuSubContent>
           </DropdownMenuSub>
 
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger className="h-8 rounded-md text-sm">
+              {t("tasks:boardFilters.subjects.type")}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-72">
+              <div className="grid grid-cols-1 gap-1 p-1">
+                <button
+                  className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-left text-xs ${
+                    selectedTypes.length === 0
+                      ? "bg-accent text-accent-foreground"
+                      : "text-foreground/90 hover:bg-accent/60 hover:text-foreground"
+                  }`}
+                  onClick={() => updateFilter("type", null)}
+                  type="button"
+                >
+                  <CheckSlot checked={selectedTypes.length === 0} />
+                  {t("tasks:boardFilters.allTypes")}
+                </button>
+                {TASK_TYPES.map((type) => (
+                  <button
+                    key={type}
+                    className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-left text-xs ${
+                      selectedTypes.includes(type)
+                        ? "bg-accent text-accent-foreground"
+                        : "text-foreground/90 hover:bg-accent/60 hover:text-foreground"
+                    }`}
+                    onClick={() => toggleTypeFilter(type)}
+                    type="button"
+                  >
+                    <CheckSlot checked={selectedTypes.includes(type)} />
+                    <TaskTypeBadge type={type} />
+                    <span className="truncate">{getTypeDisplayName(type)}</span>
+                  </button>
+                ))}
+              </div>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+
           {hasActiveFilters && (
             <>
               <DropdownMenuSeparator />
@@ -653,6 +704,26 @@ export default function TaskFilterControl({
             </span>
           }
           onClear={() => updateFilter("priority", null)}
+        />
+      )}
+
+      {selectedTypes.length > 0 && (
+        <ActiveFilterChip
+          subject={t("tasks:boardFilters.subjects.type")}
+          operator={t("tasks:boardFilters.operators.isAnyOf")}
+          value={
+            <span className="inline-flex items-center gap-1.5">
+              <TaskTypeBadge type={selectedTypes[0] as TaskType} />
+              <span>
+                {selectedTypes.length === 1
+                  ? getTypeDisplayName(selectedTypes[0])
+                  : t("tasks:boardFilters.selectedCount", {
+                      count: selectedTypes.length,
+                    })}
+              </span>
+            </span>
+          }
+          onClear={() => updateFilter("type", null)}
         />
       )}
 

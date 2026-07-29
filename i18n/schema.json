@@ -16,6 +16,12 @@
 					"type": "object",
 					"additionalProperties": false,
 					"properties": {
+						"today": {
+							"type": "string"
+						},
+						"clear": {
+							"type": "string"
+						},
 						"cancel": {
 							"type": "string"
 						},
@@ -361,12 +367,6 @@
 								"dueDate": {
 									"type": "string"
 								},
-								"clearStartDate": {
-									"type": "string"
-								},
-								"clearDueDate": {
-									"type": "string"
-								},
 								"assign": {
 									"type": "string"
 								},
@@ -466,8 +466,6 @@
 								"statusFallback",
 								"startDate",
 								"dueDate",
-								"clearStartDate",
-								"clearDueDate",
 								"assign",
 								"assignUnassigned",
 								"assignUnassignedTitle",
@@ -5248,12 +5246,9 @@
 								},
 								"updateError": {
 									"type": "string"
-								},
-								"clear": {
-									"type": "string"
 								}
 							},
-							"required": ["updateSuccess", "updateError", "clear"]
+							"required": ["updateSuccess", "updateError"]
 						},
 						"startDate": {
 							"type": "object",
@@ -5264,12 +5259,9 @@
 								},
 								"updateError": {
 									"type": "string"
-								},
-								"clear": {
-									"type": "string"
 								}
 							},
-							"required": ["updateSuccess", "updateError", "clear"]
+							"required": ["updateSuccess", "updateError"]
 						},
 						"labels": {
 							"type": "object",
@@ -5556,6 +5548,9 @@
 						"allLabels": {
 							"type": "string"
 						},
+						"allTypes": {
+							"type": "string"
+						},
 						"selectedCount": {
 							"type": "string"
 						},
@@ -5577,6 +5572,9 @@
 								},
 								"labels": {
 									"type": "string"
+								},
+								"type": {
+									"type": "string"
 								}
 							},
 							"required": [
@@ -5584,7 +5582,8 @@
 								"priority",
 								"assignee",
 								"dueDate",
-								"labels"
+								"labels",
+								"type"
 							]
 						},
 						"operators": {
@@ -5787,30 +5786,14 @@
 						"label": {
 							"type": "string"
 						},
-						"clear": {
-							"type": "string"
-						},
 						"updateSuccess": {
 							"type": "string"
 						},
 						"updateError": {
 							"type": "string"
-						},
-						"clearSuccess": {
-							"type": "string"
-						},
-						"clearError": {
-							"type": "string"
 						}
 					},
-					"required": [
-						"label",
-						"clear",
-						"updateSuccess",
-						"updateError",
-						"clearSuccess",
-						"clearError"
-					]
+					"required": ["label", "updateSuccess", "updateError"]
 				},
 				"labels": {
 					"type": "object",

@@ -3,6 +3,8 @@
 		"appName": "Kaneo",
 		"actions": {
 			"cancel": "Abbrechen",
+			"today": "Heute",
+			"clear": "Löschen",
 			"close": "Schließen",
 			"clearAll": "Alle löschen",
 			"delete": "Löschen",
@@ -99,8 +101,6 @@
 				"statusFallback": "In Bearbeitung",
 				"startDate": "Startdatum",
 				"dueDate": "Fälligkeitsdatum",
-				"clearStartDate": "Startdatum entfernen",
-				"clearDueDate": "Fälligkeitsdatum entfernen",
 				"assign": "Zuweisen",
 				"assignUnassigned": "Nicht zugewiesen",
 				"assignUnassignedTitle": "Nicht zugewiesen",
@@ -1465,13 +1465,11 @@
 			},
 			"dueDate": {
 				"updateSuccess": "Fälligkeitsdatum erfolgreich aktualisiert",
-				"updateError": "Fälligkeitsdatum konnte nicht aktualisiert werden",
-				"clear": "Datum entfernen"
+				"updateError": "Fälligkeitsdatum konnte nicht aktualisiert werden"
 			},
 			"startDate": {
 				"updateSuccess": "Startdatum erfolgreich aktualisiert",
-				"updateError": "Startdatum konnte nicht aktualisiert werden",
-				"clear": "Startdatum entfernen"
+				"updateError": "Startdatum konnte nicht aktualisiert werden"
 			},
 			"labels": {
 				"searchPlaceholder": "Labels suchen...",
@@ -1586,13 +1584,15 @@
 			"allAssignees": "Alle Zugewiesenen",
 			"allDueDates": "Alle Fälligkeitsdaten",
 			"allLabels": "Alle Labels",
+			"allTypes": "Alle Typen",
 			"selectedCount": "{{count}} ausgewählt",
 			"subjects": {
 				"status": "Status",
 				"priority": "Priorität",
 				"assignee": "Zugewiesen",
 				"dueDate": "Fälligkeitsdatum",
-				"labels": "Labels"
+				"labels": "Labels",
+				"type": "Vorgangstypen"
 			},
 			"operators": {
 				"isAnyOf": "ist einer von",
@@ -1647,11 +1647,8 @@
 		},
 		"dueDate": {
 			"label": "Fälligkeitsdatum",
-			"clear": "Datum entfernen",
 			"updateSuccess": "Fälligkeitsdatum erfolgreich aktualisiert",
-			"updateError": "Fälligkeitsdatum konnte nicht aktualisiert werden",
-			"clearSuccess": "Fälligkeitsdatum entfernt",
-			"clearError": "Fälligkeitsdatum konnte nicht entfernt werden"
+			"updateError": "Fälligkeitsdatum konnte nicht aktualisiert werden"
 		},
 		"labels": {
 			"label": "Labels",

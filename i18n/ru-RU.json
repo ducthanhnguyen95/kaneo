@@ -3,6 +3,8 @@
 		"appName": "Kaneo",
 		"actions": {
 			"cancel": "Отмена",
+			"today": "Сегодня",
+			"clear": "Очистить",
 			"close": "Закрыть",
 			"clearAll": "Очистить все",
 			"delete": "Удалить",
@@ -99,8 +101,6 @@
 				"statusFallback": "В работе",
 				"startDate": "Дата начала",
 				"dueDate": "Срок выполнения",
-				"clearStartDate": "Очистить дату начала",
-				"clearDueDate": "Очистить срок выполнения",
 				"assign": "Назначить",
 				"assignUnassigned": "Не назначено",
 				"assignUnassignedTitle": "Не назначено",
@@ -1466,13 +1466,11 @@
 			},
 			"dueDate": {
 				"updateSuccess": "Срок выполнения задачи успешно обновлён",
-				"updateError": "Не удалось обновить срок выполнения задачи",
-				"clear": "Очистить дату"
+				"updateError": "Не удалось обновить срок выполнения задачи"
 			},
 			"startDate": {
 				"updateSuccess": "Дата начала задачи успешно обновлена",
-				"updateError": "Не удалось обновить дату начала задачи",
-				"clear": "Очистить дату начала"
+				"updateError": "Не удалось обновить дату начала задачи"
 			},
 			"labels": {
 				"searchPlaceholder": "Поиск меток...",
@@ -1590,6 +1588,7 @@
 			"allAssignees": "Все исполнители",
 			"allDueDates": "Все сроки",
 			"allLabels": "Все метки",
+			"allTypes": "Все типы",
 			"selectedCount_one": "{{count}} выбран",
 			"selectedCount_few": "{{count}} выбрано",
 			"selectedCount_many": "{{count}} выбрано",
@@ -1599,7 +1598,8 @@
 				"priority": "Приоритет",
 				"assignee": "Исполнитель",
 				"dueDate": "Срок выполнения",
-				"labels": "Метки"
+				"labels": "Метки",
+				"type": "Типы задач"
 			},
 			"operators": {
 				"isAnyOf": "любой из",
@@ -1659,11 +1659,8 @@
 		},
 		"dueDate": {
 			"label": "Срок выполнения",
-			"clear": "Очистить дату",
 			"updateSuccess": "Срок выполнения задачи успешно обновлён",
-			"updateError": "Не удалось обновить срок выполнения задачи",
-			"clearSuccess": "Срок выполнения задачи очищен",
-			"clearError": "Не удалось очистить срок выполнения"
+			"updateError": "Не удалось обновить срок выполнения задачи"
 		},
 		"labels": {
 			"label": "Метки",

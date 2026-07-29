@@ -57,7 +57,6 @@ import TaskReporterField from "./task-reporter-field";
 import TaskSprintPopover from "./task-sprint-popover";
 import TaskStartDatePopover from "./task-start-date-popover";
 import TaskStatusPopover from "./task-status-popover";
-import TaskTypeBadge from "./task-type-badge";
 
 function ReporterAvatar({ task }: { task: Task }) {
   return task.reporter ? (
@@ -286,168 +285,176 @@ export default function TaskPropertiesSidebar({
               </TooltipProvider>
             </div>
 
-            <div className="flex flex-row flex-wrap gap-1 items-center p-2 w-full">
-              {task && (
-                <TaskStatusPopover task={task}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="justify-start h-7 px-1.5 gap-1.5"
+            <div className="flex flex-col gap-1 p-2 w-full">
+              <div className="flex flex-row flex-wrap gap-1 items-center">
+                {task && (
+                  <TaskStatusPopover task={task}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="justify-start h-7 px-1.5 gap-1.5"
+                    >
+                      {getColumnIcon(task.status ?? "", statusIsFinal)}
+                      <span className="text-xs font-semibold truncate">
+                        {statusLabel}
+                      </span>
+                    </Button>
+                  </TaskStatusPopover>
+                )}
+                {task && (
+                  <TaskPriorityPopover task={task}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="justify-start h-7 px-1.5 gap-1.5"
+                    >
+                      {getPriorityIcon(task.priority ?? "")}
+                      <span className="text-xs font-semibold truncate">
+                        {getPriorityLabel(task.priority ?? "")}
+                      </span>
+                    </Button>
+                  </TaskPriorityPopover>
+                )}
+                {task && (
+                  <TaskAssigneeField
+                    task={task}
+                    workspaceId={workspaceId}
+                    showAssignToMe={false}
+                    className="flex flex-col gap-0.5"
                   >
-                    {getColumnIcon(task.status ?? "", statusIsFinal)}
-                    <span className="text-xs font-semibold truncate">
-                      {statusLabel}
-                    </span>
-                  </Button>
-                </TaskStatusPopover>
-              )}
-              {task && (
-                <TaskPriorityPopover task={task}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="justify-start h-7 px-1.5 gap-1.5"
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="justify-start h-7 px-1.5 gap-1.5"
+                    >
+                      {task.userId ? (
+                        <Avatar className="h-[16px] w-[16px]">
+                          <AvatarImage
+                            src={assignee?.user?.image ?? ""}
+                            alt={assignee?.user?.name || ""}
+                          />
+                          <AvatarFallback className="text-[9px] font-medium border border-border/30 flex-shrink-0 h-[16px] w-[16px]">
+                            {assignee?.user?.name?.charAt(0).toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                      ) : (
+                        <div
+                          className="w-[16px] h-[16px] rounded-full bg-muted border border-border flex items-center justify-center flex-shrink-0"
+                          title={t("tasks:popover.assignee.unassigned")}
+                        >
+                          <span className="text-[8px] font-medium">?</span>
+                        </div>
+                      )}
+                      <span className="text-xs font-semibold truncate max-w-[180px]">
+                        {assignee?.user?.name
+                          ? `${assignee.user.name} (Assignee)`
+                          : task.assigneeName
+                            ? `${task.assigneeName} (Assignee)`
+                            : t("tasks:popover.assignee.unassigned")}
+                      </span>
+                    </Button>
+                  </TaskAssigneeField>
+                )}
+                {task && (
+                  <TaskReporterField
+                    task={task}
+                    workspaceId={workspaceId}
+                    showReportToMe={false}
+                    className="flex flex-col gap-0.5"
                   >
-                    {getPriorityIcon(task.priority ?? "")}
-                    <span className="text-xs font-semibold truncate">
-                      {getPriorityLabel(task.priority ?? "")}
-                    </span>
-                  </Button>
-                </TaskPriorityPopover>
-              )}
-              {task && (
-                <TaskAssigneeField
-                  task={task}
-                  workspaceId={workspaceId}
-                  showAssignToMe={false}
-                >
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="justify-start h-7 px-1.5 gap-1.5"
-                  >
-                    {task.userId ? (
-                      <Avatar className="h-[16px] w-[16px]">
-                        <AvatarImage
-                          src={assignee?.user?.image ?? ""}
-                          alt={assignee?.user?.name || ""}
-                        />
-                        <AvatarFallback className="text-[9px] font-medium border border-border/30 flex-shrink-0 h-[16px] w-[16px]">
-                          {assignee?.user?.name?.charAt(0).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
-                    ) : (
-                      <div
-                        className="w-[16px] h-[16px] rounded-full bg-muted border border-border flex items-center justify-center flex-shrink-0"
-                        title={t("tasks:popover.assignee.unassigned")}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="justify-start h-7 px-1.5 gap-1.5"
+                    >
+                      <ReporterAvatar task={task} />
+                      <span className="text-xs font-semibold truncate max-w-[180px]">
+                        {task.reporter
+                          ? `${task.reporter.name} (Reporter)`
+                          : "No reporter"}
+                      </span>
+                    </Button>
+                  </TaskReporterField>
+                )}
+              </div>
+
+              <div className="flex flex-row flex-wrap gap-1 items-center">
+                {task && (
+                  <TaskSprintPopover task={task}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="justify-start h-7 px-1.5 gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-muted-foreground" />
+                      <span
+                        className={`text-xs font-semibold ${task.sprintId ? "" : "text-muted-foreground"}`}
                       >
-                        <span className="text-[8px] font-medium">?</span>
-                      </div>
-                    )}
-                    <span className="text-xs font-semibold truncate max-w-[180px]">
-                      {assignee?.user?.name
-                        ? `${assignee.user.name} (Assignee)`
-                        : task.assigneeName
-                          ? `${task.assigneeName} (Assignee)`
-                          : t("tasks:popover.assignee.unassigned")}
-                    </span>
-                  </Button>
-                </TaskAssigneeField>
-              )}
-              {task && (
-                <TaskReporterField
-                  task={task}
-                  workspaceId={workspaceId}
-                  showReportToMe={false}
-                >
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="justify-start h-7 px-1.5 gap-1.5"
-                  >
-                    <ReporterAvatar task={task} />
-                    <span className="text-xs font-semibold truncate max-w-[180px]">
-                      {task.reporter
-                        ? `${task.reporter.name} (Reporter)`
-                        : "No reporter"}
-                    </span>
-                  </Button>
-                </TaskReporterField>
-              )}
-              {task && (
-                <TaskSprintPopover task={task}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="justify-start h-7 px-1.5 gap-1.5"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5 text-muted-foreground" />
-                    <span
-                      className={`text-xs font-semibold ${task.sprintId ? "" : "text-muted-foreground"}`}
+                        {sprintName}
+                      </span>
+                    </Button>
+                  </TaskSprintPopover>
+                )}
+                {task && (
+                  <TaskStartDatePopover task={task}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="justify-start h-7 px-1.5 gap-1.5"
                     >
-                      {sprintName}
-                    </span>
-                  </Button>
-                </TaskSprintPopover>
-              )}
-              {task && (
-                <TaskStartDatePopover task={task}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="justify-start h-7 px-1.5 gap-1.5"
-                  >
-                    <CalendarDays className="w-3.5 h-3.5 text-muted-foreground" />
-                    <span
-                      className={`text-xs font-semibold ${task.startDate ? "" : "text-muted-foreground"}`}
+                      <CalendarDays className="w-3.5 h-3.5 text-muted-foreground" />
+                      <span
+                        className={`text-xs font-semibold ${task.startDate ? "" : "text-muted-foreground"}`}
+                      >
+                        {task.startDate
+                          ? formatDateShort(task.startDate)
+                          : t("tasks:properties.startDate")}
+                      </span>
+                    </Button>
+                  </TaskStartDatePopover>
+                )}
+                {task && (
+                  <TaskDueDatePopover task={task}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="justify-start h-7 px-1.5 gap-1.5"
                     >
-                      {task.startDate
-                        ? formatDateShort(task.startDate)
-                        : t("tasks:properties.startDate")}
-                    </span>
-                  </Button>
-                </TaskStartDatePopover>
-              )}
-              {task && (
-                <TaskDueDatePopover task={task}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="justify-start h-7 px-1.5 gap-1.5"
-                  >
-                    {task.dueDate ? (
-                      <>
-                        {getDueDateStatus(task.dueDate) === "overdue" && (
-                          <CalendarX
-                            className={`w-3.5 h-3.5 ${dueDateStatusColors[getDueDateStatus(task.dueDate)]}`}
-                          />
-                        )}
-                        {getDueDateStatus(task.dueDate) === "due-soon" && (
-                          <CalendarClock
-                            className={`w-3.5 h-3.5 ${dueDateStatusColors[getDueDateStatus(task.dueDate)]}`}
-                          />
-                        )}
-                        {(getDueDateStatus(task.dueDate) === "far-future" ||
-                          getDueDateStatus(task.dueDate) === "no-due-date") && (
-                          <Calendar
-                            className={`w-3.5 h-3.5 ${dueDateStatusColors[getDueDateStatus(task.dueDate)]}`}
-                          />
-                        )}
-                        <span className="text-xs font-semibold">
-                          {formatDateShort(task.dueDate)}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
-                        <span className="text-xs font-semibold text-muted-foreground">
-                          {t("tasks:properties.noDate")}
-                        </span>
-                      </>
-                    )}
-                  </Button>
-                </TaskDueDatePopover>
-              )}
+                      {task.dueDate ? (
+                        <>
+                          {getDueDateStatus(task.dueDate) === "overdue" && (
+                            <CalendarX
+                              className={`w-3.5 h-3.5 ${dueDateStatusColors[getDueDateStatus(task.dueDate)]}`}
+                            />
+                          )}
+                          {getDueDateStatus(task.dueDate) === "due-soon" && (
+                            <CalendarClock
+                              className={`w-3.5 h-3.5 ${dueDateStatusColors[getDueDateStatus(task.dueDate)]}`}
+                            />
+                          )}
+                          {(getDueDateStatus(task.dueDate) === "far-future" ||
+                            getDueDateStatus(task.dueDate) ===
+                              "no-due-date") && (
+                            <Calendar
+                              className={`w-3.5 h-3.5 ${dueDateStatusColors[getDueDateStatus(task.dueDate)]}`}
+                            />
+                          )}
+                          <span className="text-xs font-semibold">
+                            {formatDateShort(task.dueDate)}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
+                          <span className="text-xs font-semibold text-muted-foreground">
+                            {t("tasks:properties.noDate")}
+                          </span>
+                        </>
+                      )}
+                    </Button>
+                  </TaskDueDatePopover>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -535,169 +542,176 @@ export default function TaskPropertiesSidebar({
                 </TooltipProvider>
               </div>
 
-              <div className="flex flex-row flex-wrap gap-1 items-center p-2 w-full">
-                {task && (
-                  <TaskStatusPopover task={task}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="justify-start h-7 px-1.5 gap-1.5"
+              <div className="flex flex-col gap-1 p-2 w-full">
+                <div className="flex flex-row flex-wrap gap-1 items-center">
+                  {task && (
+                    <TaskStatusPopover task={task}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="justify-start h-7 px-1.5 gap-1.5"
+                      >
+                        {getColumnIcon(task.status ?? "", statusIsFinal)}
+                        <span className="text-xs font-semibold truncate">
+                          {statusLabel}
+                        </span>
+                      </Button>
+                    </TaskStatusPopover>
+                  )}
+                  {task && (
+                    <TaskPriorityPopover task={task}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="justify-start h-7 px-1.5 gap-1.5"
+                      >
+                        {getPriorityIcon(task.priority ?? "")}
+                        <span className="text-xs font-semibold truncate">
+                          {getPriorityLabel(task.priority ?? "")}
+                        </span>
+                      </Button>
+                    </TaskPriorityPopover>
+                  )}
+                  {task && (
+                    <TaskAssigneeField
+                      task={task}
+                      workspaceId={workspaceId}
+                      showAssignToMe={false}
+                      className="flex flex-col gap-0.5"
                     >
-                      {getColumnIcon(task.status ?? "", statusIsFinal)}
-                      <span className="text-xs font-semibold truncate">
-                        {statusLabel}
-                      </span>
-                    </Button>
-                  </TaskStatusPopover>
-                )}
-                {task && (
-                  <TaskPriorityPopover task={task}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="justify-start h-7 px-1.5 gap-1.5"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="justify-start h-7 px-1.5 gap-1.5"
+                      >
+                        {task.userId ? (
+                          <Avatar className="h-[16px] w-[16px]">
+                            <AvatarImage
+                              src={assignee?.user?.image ?? ""}
+                              alt={assignee?.user?.name || ""}
+                            />
+                            <AvatarFallback className="text-[9px] font-medium border border-border/30 shrink-0 h-[16px] w-[16px]">
+                              {assignee?.user?.name?.charAt(0).toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                        ) : (
+                          <div
+                            className="w-[16px] h-[16px] rounded-full bg-muted border border-border flex items-center justify-center shrink-0"
+                            title={t("tasks:popover.assignee.unassigned")}
+                          >
+                            <span className="text-[8px] font-medium">?</span>
+                          </div>
+                        )}
+                        <span className="text-xs font-semibold truncate max-w-[180px]">
+                          {assignee?.user?.name
+                            ? `${assignee.user.name} (Assignee)`
+                            : task.assigneeName
+                              ? `${task.assigneeName} (Assignee)`
+                              : t("tasks:popover.assignee.unassigned")}
+                        </span>
+                      </Button>
+                    </TaskAssigneeField>
+                  )}
+                  {task && (
+                    <TaskReporterField
+                      task={task}
+                      workspaceId={workspaceId}
+                      showReportToMe={false}
+                      className="flex flex-col gap-0.5"
                     >
-                      {getPriorityIcon(task.priority ?? "")}
-                      <span className="text-xs font-semibold truncate">
-                        {getPriorityLabel(task.priority ?? "")}
-                      </span>
-                    </Button>
-                  </TaskPriorityPopover>
-                )}
-                {task && (
-                  <TaskAssigneeField
-                    task={task}
-                    workspaceId={workspaceId}
-                    showAssignToMe={false}
-                  >
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="justify-start h-7 px-1.5 gap-1.5"
-                    >
-                      {task.userId ? (
-                        <Avatar className="h-[16px] w-[16px]">
-                          <AvatarImage
-                            src={assignee?.user?.image ?? ""}
-                            alt={assignee?.user?.name || ""}
-                          />
-                          <AvatarFallback className="text-[9px] font-medium border border-border/30 shrink-0 h-[16px] w-[16px]">
-                            {assignee?.user?.name?.charAt(0).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                      ) : (
-                        <div
-                          className="w-[16px] h-[16px] rounded-full bg-muted border border-border flex items-center justify-center shrink-0"
-                          title={t("tasks:popover.assignee.unassigned")}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="justify-start h-7 px-1.5 gap-1.5"
+                      >
+                        <ReporterAvatar task={task} />
+                        <span className="text-xs font-semibold truncate max-w-[180px]">
+                          {task.reporter
+                            ? `${task.reporter.name} (Reporter)`
+                            : "No reporter"}
+                        </span>
+                      </Button>
+                    </TaskReporterField>
+                  )}
+                </div>
+
+                <div className="flex flex-row flex-wrap gap-1 items-center">
+                  {task && (
+                    <TaskSprintPopover task={task}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="justify-start h-7 px-1.5 gap-1.5"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 text-muted-foreground" />
+                        <span
+                          className={`text-xs font-semibold ${task.sprintId ? "" : "text-muted-foreground"}`}
                         >
-                          <span className="text-[8px] font-medium">?</span>
-                        </div>
-                      )}
-                      <span className="text-xs font-semibold truncate max-w-[180px]">
-                        {assignee?.user?.name
-                          ? `${assignee.user.name} (Assignee)`
-                          : task.assigneeName
-                            ? `${task.assigneeName} (Assignee)`
-                            : t("tasks:popover.assignee.unassigned")}
-                      </span>
-                    </Button>
-                  </TaskAssigneeField>
-                )}
-                {task && (
-                  <TaskReporterField
-                    task={task}
-                    workspaceId={workspaceId}
-                    showReportToMe={false}
-                  >
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="justify-start h-7 px-1.5 gap-1.5"
-                    >
-                      <ReporterAvatar task={task} />
-                      <span className="text-xs font-semibold truncate max-w-[180px]">
-                        {task.reporter
-                          ? `${task.reporter.name} (Reporter)`
-                          : "No reporter"}
-                      </span>
-                    </Button>
-                  </TaskReporterField>
-                )}
-                {task && (
-                  <TaskSprintPopover task={task}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="justify-start h-7 px-1.5 gap-1.5"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5 text-muted-foreground" />
-                      <span
-                        className={`text-xs font-semibold ${task.sprintId ? "" : "text-muted-foreground"}`}
+                          {sprintName}
+                        </span>
+                      </Button>
+                    </TaskSprintPopover>
+                  )}
+                  {task && (
+                    <TaskStartDatePopover task={task}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="justify-start h-7 px-1.5 gap-1.5"
                       >
-                        {sprintName}
-                      </span>
-                    </Button>
-                  </TaskSprintPopover>
-                )}
-                {task && (
-                  <TaskStartDatePopover task={task}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="justify-start h-7 px-1.5 gap-1.5"
-                    >
-                      <CalendarDays className="w-3.5 h-3.5 text-muted-foreground" />
-                      <span
-                        className={`text-xs font-semibold ${task.startDate ? "" : "text-muted-foreground"}`}
+                        <CalendarDays className="w-3.5 h-3.5 text-muted-foreground" />
+                        <span
+                          className={`text-xs font-semibold ${task.startDate ? "" : "text-muted-foreground"}`}
+                        >
+                          {task.startDate
+                            ? formatDateShort(task.startDate)
+                            : t("tasks:properties.startDate")}
+                        </span>
+                      </Button>
+                    </TaskStartDatePopover>
+                  )}
+                  {task && (
+                    <TaskDueDatePopover task={task}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="justify-start h-7 px-1.5 gap-1.5"
                       >
-                        {task.startDate
-                          ? formatDateShort(task.startDate)
-                          : t("tasks:properties.startDate")}
-                      </span>
-                    </Button>
-                  </TaskStartDatePopover>
-                )}
-                {task && (
-                  <TaskDueDatePopover task={task}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="justify-start h-7 px-1.5 gap-1.5"
-                    >
-                      {task.dueDate ? (
-                        <>
-                          {getDueDateStatus(task.dueDate) === "overdue" && (
-                            <CalendarX
-                              className={`w-3.5 h-3.5 ${dueDateStatusColors[getDueDateStatus(task.dueDate)]}`}
-                            />
-                          )}
-                          {getDueDateStatus(task.dueDate) === "due-soon" && (
-                            <CalendarClock
-                              className={`w-3.5 h-3.5 ${dueDateStatusColors[getDueDateStatus(task.dueDate)]}`}
-                            />
-                          )}
-                          {(getDueDateStatus(task.dueDate) === "far-future" ||
-                            getDueDateStatus(task.dueDate) ===
-                              "no-due-date") && (
-                            <Calendar
-                              className={`w-3.5 h-3.5 ${dueDateStatusColors[getDueDateStatus(task.dueDate)]}`}
-                            />
-                          )}
-                          <span className="text-xs font-semibold">
-                            {formatDateShort(task.dueDate)}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
-                          <span className="text-xs font-semibold text-muted-foreground">
-                            {t("tasks:properties.noDate")}
-                          </span>
-                        </>
-                      )}
-                    </Button>
-                  </TaskDueDatePopover>
-                )}
+                        {task.dueDate ? (
+                          <>
+                            {getDueDateStatus(task.dueDate) === "overdue" && (
+                              <CalendarX
+                                className={`w-3.5 h-3.5 ${dueDateStatusColors[getDueDateStatus(task.dueDate)]}`}
+                              />
+                            )}
+                            {getDueDateStatus(task.dueDate) === "due-soon" && (
+                              <CalendarClock
+                                className={`w-3.5 h-3.5 ${dueDateStatusColors[getDueDateStatus(task.dueDate)]}`}
+                              />
+                            )}
+                            {(getDueDateStatus(task.dueDate) === "far-future" ||
+                              getDueDateStatus(task.dueDate) ===
+                                "no-due-date") && (
+                              <Calendar
+                                className={`w-3.5 h-3.5 ${dueDateStatusColors[getDueDateStatus(task.dueDate)]}`}
+                              />
+                            )}
+                            <span className="text-xs font-semibold">
+                              {formatDateShort(task.dueDate)}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
+                            <span className="text-xs font-semibold text-muted-foreground">
+                              {t("tasks:properties.noDate")}
+                            </span>
+                          </>
+                        )}
+                      </Button>
+                    </TaskDueDatePopover>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -952,125 +966,140 @@ export default function TaskPropertiesSidebar({
         )}
 
         <div className="hidden lg:flex px-3 flex-col gap-3 p-2">
+          <div
+            className={cn(
+              "flex gap-3",
+              // Compact is the wide sheet, so Labels and Parent share a row.
+              // The desktop sidebar is a narrow column and stays stacked.
+              compact ? "flex-row flex-wrap items-start gap-6" : "flex-col",
+            )}
+          >
+            <div
+              className={cn(
+                compact
+                  ? "flex flex-row items-center gap-1.5"
+                  : "flex flex-col gap-1",
+              )}
+            >
+              <span className="text-xs font-medium text-foreground/70 px-2">
+                {t("tasks:properties.labels")}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5 px-2">
+                {task &&
+                  taskLabels.length > 0 &&
+                  taskLabels.map(
+                    (label: { id: string; name: string; color: string }) => (
+                      <TaskLabelsPopover
+                        key={`edit-${label.id}`}
+                        task={task}
+                        workspaceId={workspaceId}
+                        triggerNativeButton={false}
+                      >
+                        <Badge
+                          variant="outline"
+                          className="flex items-center gap-1 px-1.5 py-0.5 cursor-pointer hover:bg-accent/50 transition-colors text-[10px]"
+                        >
+                          <span
+                            className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                            style={{
+                              backgroundColor:
+                                labelColors.find((c) => c.value === label.color)
+                                  ?.color || "var(--color-neutral-400)",
+                            }}
+                          />
+                          <span className="truncate max-w-[60px]">
+                            {label.name}
+                          </span>
+                        </Badge>
+                      </TaskLabelsPopover>
+                    ),
+                  )}
+
+                {task && (
+                  <TaskLabelsPopover task={task} workspaceId={workspaceId}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-5 w-5 p-0 rounded-full"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </Button>
+                  </TaskLabelsPopover>
+                )}
+              </div>
+            </div>
+            {task && task.type !== "epic" && (
+              <div
+                className={cn(
+                  "px-2",
+                  compact
+                    ? "flex flex-row items-center gap-1.5"
+                    : "flex flex-col gap-1",
+                )}
+              >
+                <span className="text-xs font-medium text-foreground/70">
+                  {t("tasks:properties.parent")}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <TaskParentPopover task={task} workspaceId={workspaceId}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2 text-xs font-medium gap-1.5 text-foreground justify-start max-w-[200px] truncate"
+                    >
+                      <Network className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                      {task.parent ? (
+                        <>
+                          <span className="font-semibold text-foreground/90 shrink-0">
+                            {projectSlug}-{task.parent.number}
+                          </span>
+                          <span className="truncate text-muted-foreground font-normal">
+                            {task.parent.title}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground font-normal">
+                          {t("tasks:properties.parentNone", {
+                            defaultValue: "Parent (None)",
+                          })}
+                        </span>
+                      )}
+                    </Button>
+                  </TaskParentPopover>
+
+                  {task.parent && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground hover:bg-accent rounded"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try {
+                          await updateTaskMutation({
+                            ...task,
+                            parentId: null,
+                          });
+                        } catch (err) {
+                          toast.error(
+                            err instanceof Error
+                              ? err.message
+                              : "Failed to clear parent",
+                          );
+                        }
+                      }}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
           {task?.type === "task" && !task?.parentId && (
             <div className="flex items-start gap-2 rounded-md border border-yellow-300 bg-yellow-50 dark:bg-yellow-950/30 dark:border-yellow-700 px-3 py-2 text-xs text-yellow-800 dark:text-yellow-200">
               <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-yellow-600 dark:text-yellow-400" />
               <span>{t("tasks:properties.standaloneWarning")}</span>
-            </div>
-          )}
-          {task?.type && (
-            <div className="flex items-center gap-2 px-2">
-              <span className="text-xs font-medium text-foreground/70">
-                {t("tasks:properties.type")}
-              </span>
-              <TaskTypeBadge type={task.type} showLabel />
-            </div>
-          )}
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-foreground/70 px-2">
-              {t("tasks:properties.labels")}
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5 px-2">
-              {task &&
-                taskLabels.length > 0 &&
-                taskLabels.map(
-                  (label: { id: string; name: string; color: string }) => (
-                    <TaskLabelsPopover
-                      key={`edit-${label.id}`}
-                      task={task}
-                      workspaceId={workspaceId}
-                      triggerNativeButton={false}
-                    >
-                      <Badge
-                        variant="outline"
-                        className="flex items-center gap-1 px-1.5 py-0.5 cursor-pointer hover:bg-accent/50 transition-colors text-[10px]"
-                      >
-                        <span
-                          className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                          style={{
-                            backgroundColor:
-                              labelColors.find((c) => c.value === label.color)
-                                ?.color || "var(--color-neutral-400)",
-                          }}
-                        />
-                        <span className="truncate max-w-[60px]">
-                          {label.name}
-                        </span>
-                      </Badge>
-                    </TaskLabelsPopover>
-                  ),
-                )}
-
-              {task && (
-                <TaskLabelsPopover task={task} workspaceId={workspaceId}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-5 w-5 p-0 rounded-full"
-                  >
-                    <Plus className="h-3 w-3" />
-                  </Button>
-                </TaskLabelsPopover>
-              )}
-            </div>
-          </div>
-          {task && task.type !== "epic" && (
-            <div className="flex flex-col gap-1 px-2">
-              <span className="text-xs font-medium text-foreground/70">
-                {t("tasks:properties.parent")}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <TaskParentPopover task={task} workspaceId={workspaceId}>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-7 px-2 text-xs font-medium gap-1.5 text-foreground justify-start max-w-[200px] truncate"
-                  >
-                    <Network className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                    {task.parent ? (
-                      <>
-                        <span className="font-semibold text-foreground/90 shrink-0">
-                          {projectSlug}-{task.parent.number}
-                        </span>
-                        <span className="truncate text-muted-foreground font-normal">
-                          {task.parent.title}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-muted-foreground font-normal">
-                        {t("tasks:properties.parentNone", {
-                          defaultValue: "Parent (None)",
-                        })}
-                      </span>
-                    )}
-                  </Button>
-                </TaskParentPopover>
-
-                {task.parent && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground hover:bg-accent rounded"
-                    onClick={async (e) => {
-                      e.stopPropagation();
-                      try {
-                        await updateTaskMutation({
-                          ...task,
-                          parentId: null,
-                        });
-                      } catch (err) {
-                        toast.error(
-                          err instanceof Error
-                            ? err.message
-                            : "Failed to clear parent",
-                        );
-                      }
-                    }}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </Button>
-                )}
-              </div>
             </div>
           )}
         </div>
