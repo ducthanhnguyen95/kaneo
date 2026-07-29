@@ -870,3 +870,69 @@ describe("API integration: project-scoped task references", () => {
     expect(movedAsset?.projectId).toBe(destinationProject.id);
   });
 });
+
+describe("API integration: subtask sprint inheritance and cascade", () => {
+  beforeEach(async () => {
+    await resetTestDatabase();
+  });
+
+  it("inherits parent task sprint on subtask creation", async () => {
+    const member = await createWorkspaceMember();
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+
+    // Create a sprint
+    const [sprint] = await db
+      .insert(schema.sprintTable)
+      .values({
+        projectId: project.id,
+        name: "Sprint 1",
+      })
+      .returning();
+
+    if (!sprint) throw new Error("Failed to create sprint fixture");
+
+    // Create parent task with sprint
+    const [parent] = await db
+      .insert(schema.taskTable)
+      .values({
+        projectId: project.id,
+        title: "Parent Task",
+        status: "to-do",
+        sprintId: sprint.id,
+        number: 1,
+        position: 1,
+      })
+      .returning();
+
+    if (!parent) throw new Error("Failed to create parent task fixture");
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+
+    // Create subtask without passing sprintId
+    const response = await app.request(`/api/task/${project.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "Subtask",
+        description: "",
+        priority: "low",
+        status: "to-do",
+        type: "subtask",
+        parentId: parent.id,
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    const createdSubtask = await response.json();
+    expect(createdSubtask.sprintId).toBe(sprint.id);
+
+    // Verify in database
+    const dbSubtask = await db.query.taskTable.findFirst({
+      where: eq(schema.taskTable.id, createdSubtask.id),
+    });
+    expect(dbSubtask?.sprintId).toBe(sprint.id);
+  });
+});

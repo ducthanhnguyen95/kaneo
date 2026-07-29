@@ -59,13 +59,26 @@ async function createTask({
   const resolvedType = type || "task";
   const isSystemService = currentUserId === "system-bot";
 
+  let resolvedSprintId = sprintId;
+  if (parentId) {
+    const parentTask = await db.query.taskTable.findFirst({
+      where: eq(taskTable.id, parentId),
+      columns: {
+        sprintId: true,
+      },
+    });
+    if (parentTask) {
+      resolvedSprintId = parentTask.sprintId;
+    }
+  }
+
   const resolvedStatusId = await assertValidTaskStatus(
     resolvedStatus,
     projectId,
     resolvedType,
   );
   await assertValidTaskHierarchy(resolvedType, parentId, projectId);
-  await assertValidTaskSprint(sprintId, projectId);
+  await assertValidTaskSprint(resolvedSprintId, projectId);
   await assertProjectParticipant(projectId, userId, "Assignee");
   assertValidTaskDates(startDate, dueDate);
 
@@ -188,7 +201,7 @@ async function createTask({
           priority: resolvedPriority,
           type: resolvedType,
           parentId: parentId || null,
-          sprintId: sprintId || null,
+          sprintId: resolvedSprintId || null,
           number: nextTaskNumber + 1,
           position: nextPosition,
         })
