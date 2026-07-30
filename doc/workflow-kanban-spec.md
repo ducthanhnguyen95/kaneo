@@ -323,20 +323,24 @@ Trên màn hình Kanban Board tổng thể (hiển thị tất cả các loại 
 * Một trạng thái có thể không tồn tại ở một số Issue Type.
 * Do đó, nếu sắp xếp cột theo `position` thuần túy của một bản ghi ngẫu nhiên, thứ tự hiển thị cột sẽ bị xáo trộn và không phản ánh đúng ý đồ cấu hình của người dùng.
 
-### 7.2 Đề xuất Thuật toán Sắp xếp tối ưu (Sort by Category + Average Position)
-Chúng tôi đề xuất thuật toán gom nhóm và tính toán **Vị trí trung bình (Average Position)** của từng trạng thái để sắp xếp các cột Kanban tổng hợp một cách khoa học:
+### 7.2 Đề xuất Thuật toán Sắp xếp tối ưu (Sort by Baseline Type + Relative Insertion)
+Chúng tôi đề xuất thuật toán sắp xếp các cột Kanban tổng hợp bằng cách sử dụng cấu hình trạng thái của Issue Type `task` làm chuẩn (baseline) và chèn các trạng thái của các Issue Type khác vào dựa trên mối quan hệ tương đối:
 
-1. **Gom nhóm trạng thái**: Gom toàn bộ các cấu hình trạng thái có cùng tên (không phân biệt chữ hoa/thường và khoảng trắng) từ tất cả các Issue Type trong dự án.
-2. **Tính toán vị trí trung bình**: Với mỗi nhóm trạng thái duy nhất, tính toán vị trí trung bình của nó dựa trên các Issue Type có cấu hình trạng thái đó:
-   $$\text{Average Position} = \frac{\sum \text{Position}}{\text{Số lượng Issue Type cấu hình}}$$
-3. **Phân nhóm Category**: Xác định danh mục lớn (Category Group) của trạng thái:
-   * Trọng số 0: `todo` (To Do, Backlog, Planned)
-   * Trọng số 1: `in_progress` (In Progress, In Review, Testing, Pending,...)
-   * Trọng số 2: `done` (Done, Resolved, Closed,...)
-4. **Sắp xếp cột**: Sắp xếp danh sách cột theo các tiêu chí ưu tiên:
-   * **Tiêu chí 1**: Trọng số Category Group (tăng dần) -> Đảm bảo nhóm `todo` luôn ở bên trái, `in_progress` ở giữa, và `done` ở bên phải.
-   * **Tiêu chí 2**: Vị trí trung bình `Average Position` (tăng dần) -> Phản ánh đúng thứ tự kéo thả mà người dùng đã sắp xếp ở Settings.
-   * **Tiêu chí 3 (Tie-breaker)**: Sắp xếp theo bảng chữ cái (Alphabetical) của tên trạng thái nếu trùng vị trí trung bình.
+1. **Xây dựng danh sách chuẩn (Baseline List)**: Lấy toàn bộ danh sách các trạng thái của Issue Type `task` được sắp xếp theo `position` tăng dần làm danh sách chuẩn ban đầu $L$.
+
+2. **Chèn các trạng thái khác dựa vào vị trí tương đối**: Với mỗi Issue Type $T \neq \text{"task"}$, lấy danh sách trạng thái của nó được sắp xếp theo `position` tăng dần. Duyệt qua từng trạng thái $s$ của $T$:
+   * Nếu trạng thái $s$ đã tồn tại trong $L$ (không phân biệt chữ hoa/thường và khoảng trắng), bỏ qua.
+   * Nếu $s$ chưa tồn tại trong $L$, ta tìm vị trí thích hợp để chèn $s$ vào $L$:
+     * **Tìm trạng thái kề trước (Predecessor)**: Tìm trạng thái $p$ kề trước $s$ trong Issue Type $T$ mà $p$ đã tồn tại trong $L$.
+       - Nếu tìm thấy $p$: Xác định chỉ mục $idx(p)$ của $p$ trong $L$. Đếm số lượng trạng thái mới $c$ của Issue Type $T$ nằm giữa $p$ và $s$ (bao gồm cả $s$). Chèn $s$ vào $L$ tại vị trí $idx(p) + c$.
+     * **Tìm trạng thái kề sau (Successor) nếu không có kề trước**: Tìm trạng thái $q$ kề sau $s$ trong Issue Type $T$ mà $q$ đã tồn tại trong $L$.
+       - Nếu tìm thấy $q$: Xác định chỉ mục $idx(q)$ của $q$ trong $L$. Đếm số lượng trạng thái mới $c$ của Issue Type $T$ nằm giữa $s$ and $q$ (bao gồm cả $s$). Chèn $s$ vào $L$ tại vị trí $\max(0, idx(q) - c + 1)$.
+     * **Nếu không có cả kề trước và kề sau**: Chèn $s$ vào cuối danh sách $L$.
+
+3. **Kết quả**: Thứ tự các phần tử trong danh sách $L$ sau khi duyệt qua toàn bộ các Issue Type chính là thứ tự hiển thị cột Kanban Board tổng hợp cuối cùng.
+
+
+
 
 ### 7.3 Sắp xếp cột trong quá trình Kéo thả (Kanban Drag-and-Drop Columns Sorting)
 Khác với chế độ hiển thị tổng hợp, khi người dùng thực hiện **kéo thả** một ticket cụ thể:
