@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import db from "../../../database";
 import {
+  columnTable,
   externalLinkTable,
   jiraSyncOutboxTable,
   jiraUserCredentialTable,
@@ -26,6 +27,13 @@ type EnqueueParams = {
   dedupeKey: string;
 };
 
+function normalizeStatusKey(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[-_\s]+/g, "");
+}
+
 /**
  * Append an intent-to-sync row to the Jira outbox. This is the only place the
  * Jira plugin writes; the worker (via the `/jira/sync` API) owns the read side.
@@ -43,6 +51,28 @@ export async function enqueueOutboxItem(params: EnqueueParams): Promise<void> {
     payload: params.payload,
     dedupeKey: params.dedupeKey,
   });
+}
+
+/**
+ * Resolve the pre-workflow column slug for a canonical workflow status name.
+ * New outbox payloads include this alias so existing Jira statusMapping entries
+ * keyed by a custom column slug keep working after the data migration.
+ */
+export async function resolveLegacyStatusSlug(
+  projectId: string,
+  statusName: string,
+): Promise<string | null> {
+  const columns = await db
+    .select({ name: columnTable.name, slug: columnTable.slug })
+    .from(columnTable)
+    .where(eq(columnTable.projectId, projectId));
+  const target = normalizeStatusKey(statusName);
+  const match = columns.find(
+    (column) =>
+      normalizeStatusKey(column.name) === target ||
+      normalizeStatusKey(column.slug) === target,
+  );
+  return match?.slug ?? null;
 }
 
 /**

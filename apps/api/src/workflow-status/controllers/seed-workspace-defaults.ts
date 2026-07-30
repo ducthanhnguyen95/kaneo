@@ -32,12 +32,13 @@ export async function ensureWorkspaceWorkflowDefaults(workspaceId: string) {
       ),
     );
 
-  if (existing.length > 0) {
-    return existing;
-  }
-
+  const existingKeys = new Set(
+    existing.map((status) => `${status.type}:${status.name}`),
+  );
   const rowsToInsert = ISSUE_TYPES.flatMap((type) =>
-    DEFAULT_STATUSES.map((status) => ({
+    DEFAULT_STATUSES.filter(
+      (status) => !existingKeys.has(`${type}:${status.name}`),
+    ).map((status) => ({
       scope: "workspace",
       workspaceId,
       projectId: null,
@@ -48,7 +49,9 @@ export async function ensureWorkspaceWorkflowDefaults(workspaceId: string) {
     })),
   );
 
-  await db.insert(schema.workflowStatusTable).values(rowsToInsert);
+  if (rowsToInsert.length > 0) {
+    await db.insert(schema.workflowStatusTable).values(rowsToInsert);
+  }
 
   return db
     .select()
@@ -77,19 +80,20 @@ export async function cloneWorkspaceWorkflowToProject(
       ),
     );
 
-  if (existingProjectStatuses.length > 0) {
-    return existingProjectStatuses;
-  }
-
-  const rowsToInsert = workspaceStatuses.map((st) => ({
-    scope: "project",
-    workspaceId: null,
-    projectId,
-    type: st.type,
-    name: st.name,
-    category: st.category,
-    position: st.position,
-  }));
+  const existingKeys = new Set(
+    existingProjectStatuses.map((status) => `${status.type}:${status.name}`),
+  );
+  const rowsToInsert = workspaceStatuses
+    .filter((status) => !existingKeys.has(`${status.type}:${status.name}`))
+    .map((status) => ({
+      scope: "project",
+      workspaceId: null,
+      projectId,
+      type: status.type,
+      name: status.name,
+      category: status.category,
+      position: status.position,
+    }));
 
   if (rowsToInsert.length > 0) {
     await db.insert(schema.workflowStatusTable).values(rowsToInsert);

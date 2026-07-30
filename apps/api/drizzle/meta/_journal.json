@@ -344,6 +344,13 @@
 			"when": 1785120294074,
 			"tag": "0048_migrate_workflow_statuses",
 			"breakpoints": true
+		},
+		{
+			"idx": 49,
+			"version": "7",
+			"when": 1785403792464,
+			"tag": "0049_reconcile_workflow_status_sync",
+			"breakpoints": true
 		}
 	]
 }

@@ -6,7 +6,6 @@ import {
   projectTable,
   taskTable,
   workflowStatusTable,
-  workspaceUserTable,
 } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { requireProjectAccess } from "../../utils/project-access";
@@ -14,8 +13,8 @@ import { assertProjectParticipant } from "../../utils/project-participant";
 import {
   assertValidPriority,
   assertValidTaskDates,
-  assertValidTaskStatus,
-  VIRTUAL_STATUSES,
+  resolveTaskStatus,
+  taskStatusesEqual,
 } from "../validate-task-fields";
 
 type BulkOperation =
@@ -45,9 +44,17 @@ async function bulkUpdateTasks({
       workspaceId: projectTable.workspaceId,
       startDate: taskTable.startDate,
       type: taskTable.type,
+      title: taskTable.title,
+      status: taskTable.status,
+      statusName: workflowStatusTable.name,
+      assigneeId: taskTable.userId,
     })
     .from(taskTable)
     .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
+    .leftJoin(
+      workflowStatusTable,
+      eq(taskTable.statusId, workflowStatusTable.id),
+    )
     .where(inArray(taskTable.id, taskIds));
 
   const requestedTaskIds = [...new Set(taskIds)];
@@ -97,42 +104,36 @@ async function bulkUpdateTasks({
         const projectTasks = tasks.filter((t) => t.projectId === projectId);
 
         for (const task of projectTasks) {
-          const resolvedStatusId = await assertValidTaskStatus(
+          const resolvedStatus = await resolveTaskStatus(
             value,
             projectId,
             task.type,
           );
-          const isVirtual = VIRTUAL_STATUSES.includes(resolvedStatusId as any);
-          const statusDbId = isVirtual ? null : resolvedStatusId;
-
-          let statusName = value;
-          if (!isVirtual) {
-            const statusRow = await db.query.workflowStatusTable.findFirst({
-              where: eq(workflowStatusTable.id, resolvedStatusId),
-            });
-            if (statusRow) {
-              statusName = statusRow.name;
-            }
-          }
+          const oldStatusName = task.statusName ?? task.status;
 
           await db
             .update(taskTable)
             .set({
-              status: statusName,
-              statusId: statusDbId,
+              status: resolvedStatus.name,
+              statusId: resolvedStatus.id,
               columnId: null,
             })
             .where(eq(taskTable.id, task.id));
 
           updatedCount++;
 
-          await publishEvent("task.status_changed", {
-            taskId: task.id,
-            projectId,
-            userId,
-            newStatus: statusName,
-            type: "status_changed",
-          });
+          if (!taskStatusesEqual(oldStatusName, resolvedStatus.name)) {
+            await publishEvent("task.status_changed", {
+              taskId: task.id,
+              projectId,
+              userId,
+              oldStatus: oldStatusName,
+              newStatus: resolvedStatus.name,
+              title: task.title,
+              assigneeId: task.assigneeId,
+              type: "status_changed",
+            });
+          }
         }
 
         await publishEvent("task-relation.refresh", {

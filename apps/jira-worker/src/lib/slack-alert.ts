@@ -106,7 +106,7 @@ function formatActor(item: OutboxItem): string | null {
   return null;
 }
 
-function buildText({
+export function buildDeadLetterAlertText({
   item,
   reason,
   code = "unknown",
@@ -127,6 +127,16 @@ function buildText({
   }
 
   lines.push(`• Operation: \`${item.operation}\``);
+
+  const targetStatus =
+    typeof item.payload.targetStatusName === "string"
+      ? item.payload.targetStatusName
+      : typeof item.payload.targetStatus === "string"
+        ? item.payload.targetStatus
+        : null;
+  if (targetStatus) {
+    lines.push(`• Target status: \`${targetStatus}\``);
+  }
 
   // Build a deep link that matches the web route:
   // /dashboard/workspace/:workspaceId/project/:projectId/task/:taskId
@@ -164,11 +174,16 @@ export async function sendDeadLetterAlert(
   }
 
   try {
-    await fetch(workerConfig.slackWebhookUrl, {
+    const response = await fetch(workerConfig.slackWebhookUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: buildText(alert) }),
+      body: JSON.stringify({ text: buildDeadLetterAlertText(alert) }),
     });
+    if (!response.ok) {
+      console.error(
+        `[jira-worker] Slack dead-letter alert failed (HTTP ${response.status})`,
+      );
+    }
   } catch (error) {
     console.error(
       "[jira-worker] failed to send Slack dead-letter alert:",

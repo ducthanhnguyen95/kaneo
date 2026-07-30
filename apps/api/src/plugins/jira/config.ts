@@ -36,6 +36,8 @@ export const jiraConfigSchema = v.object({
   jiraProjectKey: v.pipe(v.string(), v.minLength(1)),
   defaultIssueType: v.pipe(v.string(), v.minLength(1)),
   createIssueOnTaskCreated: v.optional(v.boolean()),
+  // New configurations use canonical workflow status names as keys. Legacy
+  // column-slug keys remain valid and are resolved by the worker.
   statusMapping: v.optional(v.record(v.string(), v.string())),
   priorityMapping: v.optional(v.record(v.string(), v.string())),
   syncFields: v.optional(syncFieldsSchema),

@@ -7,14 +7,47 @@ import {
 } from "../workflow-status/controllers/seed-workspace-defaults";
 
 export async function migrateLegacyProjectWorkflows() {
-  // Deduplicate existing statuses to repair any duplicates in the database
+  // Repoint references before removing duplicates. Deleting a referenced status
+  // directly can either fail on task.status_id or cascade workflow rules.
+  await db.execute(sql`
+    WITH ranked_statuses AS (
+      SELECT
+        id,
+        FIRST_VALUE(id) OVER (
+          PARTITION BY scope, project_id, workspace_id, type, name
+          ORDER BY id
+        ) AS canonical_id
+      FROM workflow_status
+    )
+    UPDATE task t
+    SET status_id = ranked.canonical_id
+    FROM ranked_statuses ranked
+    WHERE t.status_id = ranked.id
+      AND ranked.id <> ranked.canonical_id
+  `);
+  await db.execute(sql`
+    WITH ranked_statuses AS (
+      SELECT
+        id,
+        FIRST_VALUE(id) OVER (
+          PARTITION BY scope, project_id, workspace_id, type, name
+          ORDER BY id
+        ) AS canonical_id
+      FROM workflow_status
+    )
+    UPDATE workflow_rule rule
+    SET status_id = ranked.canonical_id
+    FROM ranked_statuses ranked
+    WHERE rule.status_id = ranked.id
+      AND ranked.id <> ranked.canonical_id
+  `);
   await db.execute(sql`
     DELETE FROM workflow_status a
     USING workflow_status b
     WHERE a.id > b.id
       AND a.scope = b.scope
-      AND (a.project_id = b.project_id OR (a.project_id IS NULL AND b.project_id IS NULL))
-      AND (a.workspace_id = b.workspace_id OR (a.workspace_id IS NULL AND b.workspace_id IS NULL))
+      AND a.project_id IS NOT DISTINCT FROM b.project_id
+      AND a.workspace_id IS NOT DISTINCT FROM b.workspace_id
       AND a.type = b.type
       AND a.name = b.name
   `);
@@ -40,10 +73,6 @@ export async function migrateLegacyProjectWorkflows() {
           eq(schema.workflowStatusTable.projectId, proj.id),
         ),
       );
-
-    if (existingStatuses.length > 0) {
-      continue;
-    }
 
     // Fetch existing project columns from columnTable
     const projectColumns = await db
@@ -81,16 +110,21 @@ export async function migrateLegacyProjectWorkflows() {
       ];
     }
 
+    const existingKeys = new Set(
+      existingStatuses.map((status) => `${status.type}:${status.name}`),
+    );
     const rowsToInsert = ISSUE_TYPES.flatMap((type) =>
-      statusListToSeed.map((st) => ({
-        scope: "project",
-        workspaceId: null,
-        projectId: proj.id,
-        type,
-        name: st.name,
-        category: st.category,
-        position: st.position,
-      })),
+      statusListToSeed
+        .filter((status) => !existingKeys.has(`${type}:${status.name}`))
+        .map((status) => ({
+          scope: "project",
+          workspaceId: null,
+          projectId: proj.id,
+          type,
+          name: status.name,
+          category: status.category,
+          position: status.position,
+        })),
     );
 
     if (rowsToInsert.length > 0) {
@@ -146,7 +180,8 @@ async function migrateTasksToStatusIds() {
       FROM "workflow_status" ws
       WHERE ws.project_id = "task".project_id
         AND ws.type = "task".type
-        AND LOWER(TRIM(ws.name)) = LOWER(TRIM("task".status))
+        AND regexp_replace(lower(trim(ws.name)), '[-_[:space:]]+', '', 'g')
+          = regexp_replace(lower(trim("task".status)), '[-_[:space:]]+', '', 'g')
       LIMIT 1
     )
     WHERE status_id IS NULL AND EXISTS (
@@ -165,56 +200,44 @@ async function migrateTasksToStatusIds() {
         AND ws.scope = 'workspace'
         AND ws.workspace_id = p.workspace_id
         AND ws.type = "task".type
-        AND LOWER(TRIM(ws.name)) = LOWER(TRIM("task".status))
+        AND regexp_replace(lower(trim(ws.name)), '[-_[:space:]]+', '', 'g')
+          = regexp_replace(lower(trim("task".status)), '[-_[:space:]]+', '', 'g')
       LIMIT 1
     )
     WHERE status_id IS NULL;
   `);
 
-  // 5. Absolute fallback to first 'todo' status for custom projects
+  // Preserve unresolved legacy values instead of silently moving the Kaneo
+  // task to To Do while its linked Jira issue remains in another status.
   await db.execute(sql`
-    UPDATE "task"
-    SET status_id = (
-      SELECT ws.id 
-      FROM "workflow_status" ws
-      WHERE ws.project_id = "task".project_id
-        AND ws.type = "task".type
-        AND ws.category = 'todo'
-      ORDER BY ws.position ASC
-      LIMIT 1
-    )
-    WHERE status_id IS NULL AND EXISTS (
-      SELECT 1 FROM "project" p WHERE p.id = "task".project_id AND p.apply_workflow_scheme = false
-    );
+    UPDATE "task" t
+    SET status = ws.name
+    FROM "workflow_status" ws
+    WHERE t.status_id = ws.id
+      AND t.status IS DISTINCT FROM ws.name;
   `);
 
-  // 6. Absolute fallback to first 'todo' status for inherited projects
-  await db.execute(sql`
-    UPDATE "task"
-    SET status_id = (
-      SELECT ws.id 
-      FROM "workflow_status" ws
-      JOIN "project" p ON p.id = "task".project_id
-      WHERE p.apply_workflow_scheme = true
-        AND ws.scope = 'workspace'
-        AND ws.workspace_id = p.workspace_id
-        AND ws.type = "task".type
-        AND ws.category = 'todo'
-      ORDER BY ws.position ASC
-      LIMIT 1
-    )
-    WHERE status_id IS NULL;
-  `);
-
-  // 7. Migrate workflow_rule.status_id matching workspace or project status ID
+  // Migrate workflow rules against either the project or inherited workspace.
   await db.execute(sql`
     UPDATE "workflow_rule"
     SET status_id = (
-      SELECT ws.id 
+      SELECT ws.id
       FROM "workflow_status" ws
-      JOIN "column" c ON c.name = ws.name
-      WHERE ws.project_id = "workflow_rule".project_id
-        AND c.id = "workflow_rule".column_id
+      JOIN "project" p ON p.id = "workflow_rule".project_id
+      JOIN "column" c
+        ON c.id = "workflow_rule".column_id
+       AND regexp_replace(lower(trim(c.name)), '[-_[:space:]]+', '', 'g')
+         = regexp_replace(lower(trim(ws.name)), '[-_[:space:]]+', '', 'g')
+      WHERE (
+          p.apply_workflow_scheme = false
+          AND ws.scope = 'project'
+          AND ws.project_id = p.id
+        ) OR (
+          p.apply_workflow_scheme = true
+          AND ws.scope = 'workspace'
+          AND ws.workspace_id = p.workspace_id
+        )
+      ORDER BY ws.position
       LIMIT 1
     )
     WHERE status_id IS NULL AND column_id IS NOT NULL;

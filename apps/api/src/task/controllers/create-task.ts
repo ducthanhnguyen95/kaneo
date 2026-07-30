@@ -8,7 +8,6 @@ import {
   taskFollowerTable,
   taskTable,
   userTable,
-  workflowStatusTable,
 } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { requireProjectAccess } from "../../utils/project-access";
@@ -18,10 +17,9 @@ import {
   assertValidTaskDates,
   assertValidTaskHierarchy,
   assertValidTaskSprint,
-  assertValidTaskStatus,
   normalizeStatusString,
+  resolveTaskStatus,
   type TaskType,
-  VIRTUAL_STATUSES,
 } from "../validate-task-fields";
 import getNextTaskNumber from "./get-next-task-number";
 
@@ -72,7 +70,7 @@ async function createTask({
     }
   }
 
-  const resolvedStatusId = await assertValidTaskStatus(
+  const resolvedTaskStatus = await resolveTaskStatus(
     resolvedStatus,
     projectId,
     resolvedType,
@@ -139,19 +137,8 @@ async function createTask({
     .from(userTable)
     .where(eq(userTable.id, userId ?? ""));
 
-  const isVirtual = VIRTUAL_STATUSES.includes(resolvedStatusId as any);
-  const statusDbId = isVirtual ? null : resolvedStatusId;
-
-  // Resolve status name string if resolvedStatusId is a UUID
-  let statusName = resolvedStatus;
-  if (!isVirtual) {
-    const statusRow = await db.query.workflowStatusTable.findFirst({
-      where: eq(workflowStatusTable.id, resolvedStatusId),
-    });
-    if (statusRow) {
-      statusName = statusRow.name;
-    }
-  }
+  const statusDbId = resolvedTaskStatus.id;
+  const statusName = resolvedTaskStatus.name;
 
   const [maxPositionResult] = await db
     .select({ maxPosition: max(taskTable.position) })

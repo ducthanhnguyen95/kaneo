@@ -8,8 +8,8 @@ import {
   workflowStatusTable,
 } from "../../../database/schema";
 import {
-  assertValidTaskStatus,
-  VIRTUAL_STATUSES,
+  resolveStoredTaskStatusName,
+  resolveTaskStatus,
 } from "../../../task/validate-task-fields";
 
 export type TaskRow = InferSelectModel<typeof taskTable>;
@@ -45,27 +45,18 @@ export async function updateTaskStatus(
     return { applied: false };
   }
 
-  const resolvedStatusId = await assertValidTaskStatus(
-    newStatus,
-    task.projectId,
-    task.type,
-  );
-  const isVirtual = VIRTUAL_STATUSES.includes(resolvedStatusId as any);
-  const statusDbId = isVirtual ? null : resolvedStatusId;
-
-  let statusName = newStatus;
-  if (!isVirtual) {
-    const statusRow = await db.query.workflowStatusTable.findFirst({
-      where: eq(workflowStatusTable.id, resolvedStatusId),
-    });
-    if (statusRow) {
-      statusName = statusRow.name;
-    }
-  }
+  const [resolvedStatus, oldStatusName] = await Promise.all([
+    resolveTaskStatus(newStatus, task.projectId, task.type),
+    resolveStoredTaskStatusName(task.status, task.statusId),
+  ]);
 
   await db
     .update(taskTable)
-    .set({ status: statusName, statusId: statusDbId, columnId: null })
+    .set({
+      status: resolvedStatus.name,
+      statusId: resolvedStatus.id,
+      columnId: null,
+    })
     .where(eq(taskTable.id, taskId));
 
   const after = await db.query.taskTable.findFirst({
@@ -76,7 +67,11 @@ export async function updateTaskStatus(
     return { applied: false };
   }
 
-  return { applied: true, before: task, after };
+  return {
+    applied: true,
+    before: { ...task, status: oldStatusName },
+    after,
+  };
 }
 
 export async function isTaskInFinalState(task: {

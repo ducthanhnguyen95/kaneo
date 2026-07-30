@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
 import db from "../database";
@@ -160,7 +160,7 @@ export async function assertValidTaskStatus(
   );
 
   if (!found) {
-    if (VIRTUAL_STATUSES.includes(status as any)) {
+    if ((VIRTUAL_STATUSES as readonly string[]).includes(status)) {
       return status;
     }
     throw new HTTPException(400, {
@@ -169,6 +169,77 @@ export async function assertValidTaskStatus(
   }
 
   return found.id;
+}
+
+export type ResolvedTaskStatus = {
+  id: string | null;
+  name: string;
+  isVirtual: boolean;
+};
+
+/**
+ * Resolve every accepted status input (workflow status id, legacy slug, or
+ * display name) to the canonical representation persisted on a task and sent
+ * to integrations.
+ */
+export async function resolveTaskStatus(
+  status: string,
+  projectId: string,
+  type?: string,
+): Promise<ResolvedTaskStatus> {
+  const resolvedStatusId = await assertValidTaskStatus(status, projectId, type);
+  const isVirtual = (VIRTUAL_STATUSES as readonly string[]).includes(
+    resolvedStatusId,
+  );
+
+  if (isVirtual) {
+    return {
+      id: null,
+      name: resolvedStatusId,
+      isVirtual: true,
+    };
+  }
+
+  const statusRow = await db.query.workflowStatusTable.findFirst({
+    where: eq(workflowStatusTable.id, resolvedStatusId),
+    columns: { name: true },
+  });
+
+  if (!statusRow) {
+    throw new HTTPException(400, {
+      message: `Workflow status "${status}" no longer exists`,
+    });
+  }
+
+  return {
+    id: resolvedStatusId,
+    name: statusRow.name,
+    isVirtual: false,
+  };
+}
+
+/**
+ * Existing tasks created before the workflow-status migration can still keep a
+ * legacy slug in task.status. Prefer the referenced workflow status name so
+ * comparisons and emitted events do not report a false status change.
+ */
+export async function resolveStoredTaskStatusName(
+  status: string,
+  statusId: string | null,
+): Promise<string> {
+  if (!statusId) {
+    return status;
+  }
+
+  const statusRow = await db.query.workflowStatusTable.findFirst({
+    where: eq(workflowStatusTable.id, statusId),
+    columns: { name: true },
+  });
+  return statusRow?.name ?? status;
+}
+
+export function taskStatusesEqual(left: string, right: string): boolean {
+  return normalizeStatusString(left) === normalizeStatusString(right);
 }
 
 /**

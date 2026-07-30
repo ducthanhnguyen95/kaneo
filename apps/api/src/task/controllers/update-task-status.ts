@@ -1,11 +1,12 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { taskTable, workflowStatusTable } from "../../database/schema";
+import { taskTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 import {
-  assertValidTaskStatus,
-  VIRTUAL_STATUSES,
+  resolveStoredTaskStatusName,
+  resolveTaskStatus,
+  taskStatusesEqual,
 } from "../validate-task-fields";
 
 async function updateTaskStatus({
@@ -27,30 +28,21 @@ async function updateTaskStatus({
     });
   }
 
-  const resolvedStatusId = await assertValidTaskStatus(
+  const resolvedStatus = await resolveTaskStatus(
     status,
     existingTask.projectId,
     existingTask.type,
   );
-
-  const isVirtual = VIRTUAL_STATUSES.includes(resolvedStatusId as any);
-  const statusDbId = isVirtual ? null : resolvedStatusId;
-
-  let statusName = status;
-  if (!isVirtual) {
-    const statusRow = await db.query.workflowStatusTable.findFirst({
-      where: eq(workflowStatusTable.id, resolvedStatusId),
-    });
-    if (statusRow) {
-      statusName = statusRow.name;
-    }
-  }
+  const oldStatusName = await resolveStoredTaskStatusName(
+    existingTask.status,
+    existingTask.statusId,
+  );
 
   const [updatedTask] = await db
     .update(taskTable)
     .set({
-      status: statusName,
-      statusId: statusDbId,
+      status: resolvedStatus.name,
+      statusId: resolvedStatus.id,
       columnId: null,
     })
     .where(eq(taskTable.id, id))
@@ -62,21 +54,23 @@ async function updateTaskStatus({
     });
   }
 
-  await publishEvent("task.status_changed", {
-    taskId: updatedTask.id,
-    projectId: updatedTask.projectId,
-    userId: currentUserId,
-    oldStatus: existingTask.status,
-    newStatus: statusName,
-    title: updatedTask.title,
-    assigneeId: updatedTask.userId,
-    type: "status_changed",
-  });
+  if (!taskStatusesEqual(oldStatusName, resolvedStatus.name)) {
+    await publishEvent("task.status_changed", {
+      taskId: updatedTask.id,
+      projectId: updatedTask.projectId,
+      userId: currentUserId,
+      oldStatus: oldStatusName,
+      newStatus: resolvedStatus.name,
+      title: updatedTask.title,
+      assigneeId: updatedTask.userId,
+      type: "status_changed",
+    });
 
-  await publishEvent("task-relation.refresh", {
-    projectId: updatedTask.projectId,
-    userId: currentUserId,
-  });
+    await publishEvent("task-relation.refresh", {
+      projectId: updatedTask.projectId,
+      userId: currentUserId,
+    });
+  }
 
   return updatedTask;
 }
