@@ -337,6 +337,13 @@
 			"when": 1785120294073,
 			"tag": "0047_fearless_orphan",
 			"breakpoints": true
+		},
+		{
+			"idx": 48,
+			"version": "7",
+			"when": 1785120294074,
+			"tag": "0048_migrate_workflow_statuses",
+			"breakpoints": true
 		}
 	]
 }
