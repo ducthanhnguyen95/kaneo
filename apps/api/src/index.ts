@@ -40,7 +40,6 @@ import jiraIntegration from "./jira-integration";
 import label from "./label";
 import mcpRoutes, { mcpWellKnownRoutes } from "./mcp";
 import { migrateColumns } from "./migrations/column-migration";
-import { migrateLegacyProjectWorkflows } from "./migrations/workflow-status-migration";
 import notification from "./notification";
 import notificationPreferences from "./notification-preferences";
 import oauth from "./oauth";
@@ -744,7 +743,6 @@ export async function runStartupTasks() {
   await migrateNotificationPreferencesSchema();
   await migrateGitHubIntegration();
   await migrateColumns();
-  await migrateLegacyProjectWorkflows();
 
   initializePlugins();
   initializeScheduler();
