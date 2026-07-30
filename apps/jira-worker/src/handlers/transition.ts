@@ -5,45 +5,17 @@ import {
   getProjectStatuses,
   getTransitions,
 } from "../lib/jira-client";
-import { resolveSyncContext } from "../lib/resolve-context";
+import { noIssueLinkResult, resolveSyncContext } from "../lib/resolve-context";
 import { isTransientStatus } from "../lib/retry";
 import type { AlertCode } from "../lib/slack-alert";
 import { httpErrorCode } from "../lib/slack-alert";
+import {
+  getTargetStatusPayload,
+  looksLikeWorkflowStatusId,
+  resolveTargetStatusName,
+} from "../lib/status-mapping";
 import type { OutboxItem, SyncCredential } from "../types";
 import type { HandlerResult } from "./index";
-
-function getTargetStatus(item: OutboxItem): string | null {
-  const payload = item.payload as { targetStatus?: unknown };
-  return typeof payload?.targetStatus === "string"
-    ? payload.targetStatus
-    : null;
-}
-
-/**
- * Turn a Kaneo column slug into a human Jira status name, e.g.
- * `to-do` -> "To Do", `in-progress` -> "In Progress", `done` -> "Done".
- */
-function slugToStatusName(slug: string): string {
-  return slug
-    .split("-")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
-/**
- * Resolve the target Jira status name from the Kaneo column slug via
- * statusMapping. When a column has no explicit mapping, fall back to the
- * Title-cased slug (so default Kaneo columns map to "To Do" / "In Progress" /
- * "Done", matching a standard Jira workflow without manual configuration).
- */
-function resolveTargetStatusName(
-  slug: string,
-  statusMapping: Record<string, string> | undefined,
-): string {
-  const mapped = statusMapping?.[slug]?.trim();
-  return mapped || slugToStatusName(slug);
-}
 
 function findTransition(
   transitions: JiraTransition[],
@@ -106,24 +78,38 @@ export const transitionHandler = async (
 
   const { config, issueLink, credential } = resolved.context;
 
-  // No linked issue yet: nothing to transition. With per-task ordering, a
-  // create_issue (if any) runs first; if the task simply isn't synced, skip.
+  // A create_issue in retry backoff can temporarily let later due items be
+  // claimed. Wait for its link instead of silently dropping the transition.
   if (!issueLink) {
-    return { status: "done" };
+    return noIssueLinkResult(config);
   }
 
-  const slug = getTargetStatus(item);
-  if (!slug) {
+  const targetStatus = getTargetStatusPayload(item.payload);
+  if (!targetStatus) {
     return {
       status: "dead",
-      error: "transition: missing targetStatus in payload",
+      error:
+        "transition: missing targetStatusName/targetStatus in outbox payload",
       issueKey: issueLink.externalId,
       issueUrl: issueLink.url,
       code: "invalid_target_status",
     };
   }
 
-  const targetName = resolveTargetStatusName(slug, config.statusMapping);
+  if (looksLikeWorkflowStatusId(targetStatus.name)) {
+    return {
+      status: "dead",
+      error: `transition: workflow status id "${targetStatus.name}" was sent instead of a status name`,
+      issueKey: issueLink.externalId,
+      issueUrl: issueLink.url,
+      code: "invalid_target_status",
+    };
+  }
+
+  const targetName = resolveTargetStatusName(
+    targetStatus,
+    config.statusMapping,
+  );
   const issueKey = issueLink.externalId;
   const issueUrl = issueLink.url;
 

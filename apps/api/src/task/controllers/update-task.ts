@@ -6,7 +6,6 @@ import {
   projectTable,
   sprintTable,
   taskTable,
-  workflowStatusTable,
 } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { assertProjectParticipant } from "../../utils/project-participant";
@@ -14,10 +13,11 @@ import {
   assertValidTaskDates,
   assertValidTaskHierarchy,
   assertValidTaskSprint,
-  assertValidTaskStatus,
   normalizeStatusString,
+  resolveStoredTaskStatusName,
+  resolveTaskStatus,
   type TaskType,
-  VIRTUAL_STATUSES,
+  taskStatusesEqual,
 } from "../validate-task-fields";
 
 async function updateTask(
@@ -52,15 +52,13 @@ async function updateTask(
     });
   }
 
-  await assertValidTaskStatus(status, projectId);
-
   const resolvedType = type !== undefined ? type : existingTask.type;
   const resolvedParentId =
     parentId !== undefined ? parentId : existingTask.parentId;
   const resolvedSprintId =
     sprintId !== undefined ? sprintId : existingTask.sprintId;
 
-  const resolvedStatusId = await assertValidTaskStatus(
+  const resolvedStatus = await resolveTaskStatus(
     status,
     projectId,
     resolvedType,
@@ -70,18 +68,12 @@ async function updateTask(
   await assertProjectParticipant(projectId, userId, "Assignee");
   assertValidTaskDates(startDate, dueDate);
 
-  const isVirtual = VIRTUAL_STATUSES.includes(resolvedStatusId as any);
-  const statusDbId = isVirtual ? null : resolvedStatusId;
-
-  let statusName = status;
-  if (!isVirtual) {
-    const statusRow = await db.query.workflowStatusTable.findFirst({
-      where: eq(workflowStatusTable.id, resolvedStatusId),
-    });
-    if (statusRow) {
-      statusName = statusRow.name;
-    }
-  }
+  const statusDbId = resolvedStatus.id;
+  const statusName = resolvedStatus.name;
+  const oldStatusName = await resolveStoredTaskStatusName(
+    existingTask.status,
+    existingTask.statusId,
+  );
 
   // Resolve matching columnId
   const columnsList = await db
@@ -122,13 +114,13 @@ async function updateTask(
     });
   }
 
-  if (existingTask.status !== status) {
+  if (!taskStatusesEqual(oldStatusName, statusName)) {
     await publishEvent("task.status_changed", {
       taskId: updatedTask.id,
       projectId: updatedTask.projectId,
       userId: currentUserId,
-      oldStatus: existingTask.status,
-      newStatus: status,
+      oldStatus: oldStatusName,
+      newStatus: statusName,
       title: updatedTask.title,
       assigneeId: updatedTask.userId,
       type: "status_changed",

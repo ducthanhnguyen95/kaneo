@@ -28,6 +28,9 @@ export type TaskStatusChangedEvent = {
   taskId: string;
   projectId: string;
   userId: string | null;
+  // Canonical workflow status names, never workflow_status ids. Producers
+  // resolve legacy slugs before publishing so every integration sees the same
+  // stable contract during and after the migration.
   oldStatus: string;
   newStatus: string;
   title: string;

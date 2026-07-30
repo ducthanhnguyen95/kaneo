@@ -54,6 +54,8 @@ export type JiraSyncConfig = {
   jiraProjectKey: string;
   defaultIssueType: string;
   createIssueOnTaskCreated?: boolean;
+  // Keys may be canonical workflow status names or legacy Kaneo column slugs.
+  // The transition resolver supports both during the migration window.
   statusMapping?: Record<string, string>;
   priorityMapping?: Record<string, string>;
   // Jira custom field id used to store the start date (e.g. "customfield_10015").

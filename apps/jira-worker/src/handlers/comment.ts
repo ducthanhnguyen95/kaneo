@@ -1,6 +1,6 @@
 import { stripEmbeddedMedia, textToAdf } from "../lib/adf";
 import { addComment } from "../lib/jira-client";
-import { resolveSyncContext } from "../lib/resolve-context";
+import { noIssueLinkResult, resolveSyncContext } from "../lib/resolve-context";
 import { isTransientStatus } from "../lib/retry";
 import { httpErrorCode } from "../lib/slack-alert";
 import type { OutboxItem } from "../types";
@@ -13,8 +13,8 @@ function getBody(item: OutboxItem): string | null {
 
 /**
  * WORKER-COMMENT: post a Kaneo comment to the linked Jira issue as an ADF
- * comment, under the actor's identity. No linked issue → skip (done). An empty
- * body is treated as nothing to do.
+ * comment, under the actor's identity. If issue creation is still pending,
+ * retry until the link exists. An empty body is treated as nothing to do.
  *
  * Note: Jira's comment API is not idempotent, so a successful POST whose result
  * is lost before completion could re-post on retry. The per-comment dedupe key
@@ -28,10 +28,10 @@ export const commentHandler = async (
     return resolved.result;
   }
 
-  const { issueLink, credential } = resolved.context;
+  const { config, issueLink, credential } = resolved.context;
 
   if (!issueLink) {
-    return { status: "done" };
+    return noIssueLinkResult(config);
   }
 
   const body = getBody(item);

@@ -5,6 +5,7 @@ import {
   hasJiraIssueLink,
   hasPendingCreateIssue,
   resolveJiraAccountId,
+  resolveLegacyStatusSlug,
 } from "../services/outbox";
 
 /**
@@ -91,12 +92,21 @@ export async function handleTaskCreated(
     event.status !== "planned" &&
     event.status !== "archived"
   ) {
+    const legacyStatusSlug = await resolveLegacyStatusSlug(
+      event.projectId,
+      event.status,
+    );
     await enqueueOutboxItem({
       integrationId: context.integrationId,
       taskId: event.taskId,
       actorUserId,
       operation: "transition",
-      payload: { targetStatus: event.status },
+      payload: {
+        targetStatusName: event.status,
+        targetStatusAliases: legacyStatusSlug ? [legacyStatusSlug] : [],
+        // Kept for workers deployed before targetStatusName was introduced.
+        targetStatus: event.status,
+      },
       dedupeKey: `transition:${event.taskId}`,
     });
   }

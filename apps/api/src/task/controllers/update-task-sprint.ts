@@ -1,16 +1,12 @@
 import { eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import {
-  projectTable,
-  sprintTable,
-  taskTable,
-  workflowStatusTable,
-} from "../../database/schema";
+import { projectTable, sprintTable, taskTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 import {
-  assertValidTaskStatus,
-  VIRTUAL_STATUSES,
+  resolveStoredTaskStatusName,
+  resolveTaskStatus,
+  taskStatusesEqual,
 } from "../validate-task-fields";
 
 async function updateTaskSprint({
@@ -47,33 +43,24 @@ async function updateTaskSprint({
     sprintId,
   };
 
-  const oldStatus = existingTask.status;
+  const oldStatus = await resolveStoredTaskStatusName(
+    existingTask.status,
+    existingTask.statusId,
+  );
   let newStatus = oldStatus;
 
   if (sprintId) {
     // Khi gán từ Backlog vào Sprint: Tự động đổi trạng thái từ planned sang to-do
     if (oldStatus === "planned") {
-      const resolvedStatusId = await assertValidTaskStatus(
+      const resolvedStatus = await resolveTaskStatus(
         "to-do",
         existingTask.projectId,
         existingTask.type,
       );
-      const isVirtual = VIRTUAL_STATUSES.includes(resolvedStatusId as any);
-      const statusDbId = isVirtual ? null : resolvedStatusId;
 
-      let statusName = "to-do";
-      if (!isVirtual) {
-        const statusRow = await db.query.workflowStatusTable.findFirst({
-          where: eq(workflowStatusTable.id, resolvedStatusId),
-        });
-        if (statusRow) {
-          statusName = statusRow.name;
-        }
-      }
-
-      newStatus = statusName;
-      updates.status = statusName;
-      updates.statusId = statusDbId;
+      newStatus = resolvedStatus.name;
+      updates.status = resolvedStatus.name;
+      updates.statusId = resolvedStatus.id;
       updates.columnId = null;
     }
   } else {
@@ -137,7 +124,7 @@ async function updateTaskSprint({
     });
   }
 
-  if (oldStatus !== newStatus) {
+  if (!taskStatusesEqual(oldStatus, newStatus)) {
     await publishEvent("task.status_changed", {
       taskId: updatedTask.id,
       projectId: updatedTask.projectId,

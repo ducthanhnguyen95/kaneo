@@ -8,6 +8,7 @@
     "start": "node dist/index.js",
     "build": "esbuild src/index.ts --bundle --platform=node --outdir=dist --format=esm --packages=external",
     "lint": "biome check --write .",
+    "test": "tsx --test src/lib/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
