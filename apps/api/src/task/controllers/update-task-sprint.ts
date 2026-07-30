@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
+  projectTable,
   sprintTable,
   taskTable,
   workflowStatusTable,
@@ -92,6 +93,47 @@ async function updateTaskSprint({
   if (!updatedTask) {
     throw new HTTPException(500, {
       message: "Failed to update task sprint",
+    });
+  }
+
+  if (existingTask.sprintId !== sprintId) {
+    let oldSprintName = null;
+    if (existingTask.sprintId) {
+      const [oldSprint] = await db
+        .select({ name: sprintTable.name })
+        .from(sprintTable)
+        .where(eq(sprintTable.id, existingTask.sprintId))
+        .limit(1);
+      oldSprintName = oldSprint?.name || null;
+    }
+    let newSprintName = null;
+    if (sprintId) {
+      const [newSprint] = await db
+        .select({ name: sprintTable.name })
+        .from(sprintTable)
+        .where(eq(sprintTable.id, sprintId))
+        .limit(1);
+      newSprintName = newSprint?.name || null;
+    }
+
+    const [project] = await db
+      .select({ workspaceId: projectTable.workspaceId })
+      .from(projectTable)
+      .where(eq(projectTable.id, existingTask.projectId))
+      .limit(1);
+    const workspaceId = project?.workspaceId;
+
+    await publishEvent("task.sprint_changed", {
+      workspaceId,
+      projectId: existingTask.projectId,
+      userId: currentUserId,
+      taskId: updatedTask.id,
+      entityId: updatedTask.id,
+      entityName: updatedTask.title,
+      oldSprintId: existingTask.sprintId,
+      newSprintId: sprintId,
+      oldSprintName,
+      newSprintName,
     });
   }
 

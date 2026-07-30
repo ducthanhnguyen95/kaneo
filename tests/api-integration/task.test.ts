@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import db, { schema } from "../../apps/api/src/database";
+import { waitForEventHandlers } from "../../apps/api/src/events";
 import { createApp } from "../../apps/api/src/index";
 import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
@@ -934,5 +935,82 @@ describe("API integration: subtask sprint inheritance and cascade", () => {
       where: eq(schema.taskTable.id, createdSubtask.id),
     });
     expect(dbSubtask?.sprintId).toBe(sprint.id);
+  });
+});
+
+describe("API integration: task sprint update audit log", () => {
+  beforeEach(async () => {
+    await resetTestDatabase();
+  });
+
+  it("creates an audit log when updating task sprint", async () => {
+    const member = await createWorkspaceMember();
+    const { project } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+
+    const [sprint] = await db
+      .insert(schema.sprintTable)
+      .values({
+        projectId: project.id,
+        name: "Test Sprint",
+      })
+      .returning();
+
+    if (!sprint) throw new Error("Failed to create sprint fixture");
+
+    const [task] = await db
+      .insert(schema.taskTable)
+      .values({
+        projectId: project.id,
+        title: "Test Task",
+        status: "to-do",
+        number: 1,
+        position: 1,
+      })
+      .returning();
+
+    if (!task) throw new Error("Failed to create task fixture");
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+
+    // Call update sprint endpoint PUT /api/task/sprint/:id
+    const response = await app.request(`/api/task/sprint/${task.id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        sprintId: sprint.id,
+      }),
+    });
+
+    expect(response.status).toBe(200);
+
+    // Wait for the asynchronous audit log event handlers to complete
+    await waitForEventHandlers();
+
+    // Verify in database that sprintId was updated
+    const dbTask = await db.query.taskTable.findFirst({
+      where: eq(schema.taskTable.id, task.id),
+    });
+    expect(dbTask?.sprintId).toBe(sprint.id);
+
+    // Verify audit log entry was created
+    const auditLog = await db.query.auditLogTable.findFirst({
+      where: and(
+        eq(schema.auditLogTable.projectId, project.id),
+        eq(schema.auditLogTable.action, "task.sprint_changed"),
+      ),
+    });
+
+    expect(auditLog).toBeDefined();
+    expect(auditLog?.entityId).toBe(task.id);
+    expect(auditLog?.changes).toEqual([
+      {
+        field: "sprintId",
+        oldValue: null,
+        newValue: "Test Sprint",
+      },
+    ]);
   });
 });

@@ -287,6 +287,33 @@ export const auth = betterAuth({
             ownerId: user.id,
           });
         },
+        afterCreateInvitation: async ({ invitation, inviter }) => {
+          publishEvent("workspace.member_invited", {
+            workspaceId: invitation.workspaceId || invitation.organizationId,
+            entityId: invitation.id,
+            entityName: invitation.email,
+            snapshot: invitation,
+            userId: inviter.id,
+          });
+        },
+        afterCancelInvitation: async ({ invitation, cancelledBy }) => {
+          publishEvent("workspace.member_invited_cancelled", {
+            workspaceId: invitation.workspaceId || invitation.organizationId,
+            entityId: invitation.id,
+            entityName: invitation.email,
+            snapshot: invitation,
+            userId: cancelledBy.id,
+          });
+        },
+        afterAcceptInvitation: async ({ invitation, member, user }) => {
+          publishEvent("workspace.member_joined", {
+            workspaceId: invitation.workspaceId || invitation.organizationId,
+            entityId: member.id,
+            entityName: user.name || user.email,
+            snapshot: member,
+            userId: user.id,
+          });
+        },
       },
       async sendInvitationEmail(data) {
         const inviteLink = `${process.env.KANEO_CLIENT_URL}/invitation/accept/${data.id}`;
@@ -374,7 +401,7 @@ export const auth = betterAuth({
         },
       },
     },
-    organization: {
+    workspace: {
       update: {
         after: async (organization: any) => {
           publishEvent("workspace.updated", {
@@ -398,23 +425,13 @@ export const auth = betterAuth({
         },
       },
     },
-    member: {
-      create: {
-        after: async (member: any) => {
-          // workspace.member_joined
-          publishEvent("workspace.member_joined", {
-            workspaceId: member.workspaceId,
-            entityId: member.id,
-            entityName: member.userId,
-            snapshot: member,
-          });
-        },
-      },
+    workspace_member: {
       update: {
-        after: async (member: { workspaceId: string; userId: string }) => {
+        after: async (member: any) => {
+          const workspaceId = member.workspaceId || member.organizationId;
           try {
             await revokeInaccessibleWorkspaceProjectAccess(
-              member.workspaceId,
+              workspaceId,
               member.userId,
             );
           } catch (error) {
@@ -426,8 +443,8 @@ export const auth = betterAuth({
 
           // workspace.member_updated
           publishEvent("workspace.member_updated", {
-            workspaceId: member.workspaceId,
-            entityId: (member as any).id,
+            workspaceId: workspaceId,
+            entityId: member.id,
             entityName: member.userId,
             snapshot: member,
           });
@@ -435,9 +452,10 @@ export const auth = betterAuth({
       },
       delete: {
         after: async (member: any) => {
+          const workspaceId = member.workspaceId || member.organizationId;
           try {
             await revokeInaccessibleWorkspaceProjectAccess(
-              member.workspaceId,
+              workspaceId,
               member.userId,
             );
           } catch (error) {
@@ -449,34 +467,10 @@ export const auth = betterAuth({
 
           // workspace.member_removed
           publishEvent("workspace.member_removed", {
-            workspaceId: member.workspaceId,
+            workspaceId: workspaceId,
             entityId: member.id,
             entityName: member.userId,
             snapshot: member,
-          });
-        },
-      },
-    },
-    invitation: {
-      create: {
-        after: async (invitation: any) => {
-          // workspace.member_invited
-          publishEvent("workspace.member_invited", {
-            workspaceId: invitation.workspaceId,
-            entityId: invitation.id,
-            entityName: invitation.email,
-            snapshot: invitation,
-          });
-        },
-      },
-      delete: {
-        after: async (invitation: any) => {
-          // workspace.member_invited_cancelled
-          publishEvent("workspace.member_invited_cancelled", {
-            workspaceId: invitation.workspaceId,
-            entityId: invitation.id,
-            entityName: invitation.email,
-            snapshot: invitation,
           });
         },
       },
