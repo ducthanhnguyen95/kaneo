@@ -680,6 +680,7 @@ export function createApp() {
     telegramIntegrationApi,
     timeEntryApi,
     workflowRuleApi,
+    workflowStatusApi,
     workspaceApi,
     oauthApi,
     integrationApi,
@@ -831,6 +832,7 @@ const {
   telegramIntegrationApi,
   timeEntryApi,
   workflowRuleApi,
+  workflowStatusApi,
   workspaceApi,
   oauthApi,
   integrationApi,
@@ -871,6 +873,7 @@ export type AppType =
   | typeof teamApi
   | typeof externalLinkApi
   | typeof workflowRuleApi
+  | typeof workflowStatusApi
   | typeof invitationApi
   | typeof workspaceApi
   | typeof publicAvatarApi

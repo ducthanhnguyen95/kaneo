@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import db from "../../database";
 import { projectTable, workflowStatusTable } from "../../database/schema";
 
