@@ -216,7 +216,7 @@ Có thể kiểm tra package trực tiếp trên GitHub:
 
 Khi GitHub Actions bị chặn, các job deploy qua SSH nằm sau job build cũng không chạy. Sau khi push image lên GHCR, cần đăng nhập EC2 và deploy thủ công.
 
-Trước khi deploy, nên thực hiện backup database theo quy trình vận hành hiện tại.
+Đối với Production, backup database là bước bắt buộc và phải hoàn tất trước khi chạy `docker compose pull` hoặc `docker compose up`.
 
 ### 5.1. Deploy Dev
 
@@ -252,7 +252,58 @@ curl -f http://127.0.0.1:3001/health
 
 ### 5.2. Deploy Production
 
-Đăng nhập server Production, sau đó:
+#### 5.2.1. Backup database trước khi deploy
+
+Đăng nhập server Production, chuyển tới thư mục Kaneo và tạo bản backup:
+
+```bash
+cd /opt/kaneo
+
+set -euo pipefail
+umask 077
+BACKUP_DIR=/opt/kaneo/backups
+BACKUP_TIMESTAMP=$(date -u +%Y%m%dT%H%M%SZ)
+BACKUP_FILE="${BACKUP_DIR}/kaneo-before-deploy-${BACKUP_TIMESTAMP}.dump"
+
+mkdir -p "$BACKUP_DIR"
+
+docker compose ps postgres
+docker compose exec -T postgres \
+  sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+
+docker compose exec -T postgres \
+  sh -c 'pg_dump --format=custom --compress=9 --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  > "$BACKUP_FILE"
+```
+
+Lệnh trên backup toàn bộ database `kaneo`, bao gồm schema mặc định của Kaneo và các schema dùng chung như `"slack-integration"`.
+
+Không tiếp tục deploy nếu bước kiểm tra dưới đây thất bại:
+
+```bash
+test -s "$BACKUP_FILE"
+
+docker compose exec -T postgres \
+  pg_restore --list < "$BACKUP_FILE" > /dev/null
+
+sha256sum "$BACKUP_FILE" > "${BACKUP_FILE}.sha256"
+
+ls -lh "$BACKUP_FILE" "${BACKUP_FILE}.sha256"
+echo "Backup sẵn sàng: $BACKUP_FILE"
+```
+
+Điều kiện backup hợp lệ:
+
+- `pg_dump` kết thúc với exit code `0`.
+- File backup tồn tại và có kích thước lớn hơn `0`.
+- `pg_restore --list` đọc được archive mà không báo lỗi.
+- File checksum `.sha256` đã được tạo.
+
+Giữ lại đường dẫn `BACKUP_FILE` trong deployment log hoặc release note. Không xóa bản backup cho tới khi release đã được xác nhận ổn định. Theo chính sách vận hành Production, nên sao chép cả file `.dump` và `.sha256` sang nơi lưu trữ nằm ngoài EC2.
+
+#### 5.2.2. Pull image và deploy
+
+Chỉ tiếp tục sau khi bước backup thành công:
 
 ```bash
 cd /opt/kaneo
@@ -322,6 +373,8 @@ Lưu ý: file `compose.yml` ở root repository hiện dùng `ghcr.io/usekaneo/k
 
 Mỗi lần build đều tạo một tag gắn với commit SHA. Có thể rollback bằng cách đổi image trong file Compose sang tag cần khôi phục.
 
+### 7.1. Rollback image
+
 Ví dụ Dev:
 
 ```yaml
@@ -343,6 +396,49 @@ docker compose ps
 ```
 
 Sau khi xác nhận hệ thống ổn định, có thể giữ tag SHA để đảm bảo deployment không thay đổi ngoài ý muốn.
+
+### 7.2. Restore database Production
+
+Chỉ restore database khi release đã chạy migration hoặc ghi dữ liệu không tương thích với image cũ. Đây là thao tác phá hủy dữ liệu hiện tại, vì vậy phải xác nhận đúng file backup và dừng tất cả service có thể ghi vào database trước khi thực hiện.
+
+Trước tiên, đổi image Kaneo về tag SHA cũ trong Docker Compose nhưng chưa chạy `docker compose up`. Sau đó dừng các service ghi database, bao gồm API, Jira worker và Slack integration nếu chúng được triển khai riêng.
+
+Kiểm tra checksum của backup:
+
+```bash
+cd /opt/kaneo
+
+# Thay tên bên dưới bằng file đã ghi nhận ở bước deploy.
+BACKUP_FILE=/opt/kaneo/backups/kaneo-before-deploy-20260730T093000Z.dump
+sha256sum --check "${BACKUP_FILE}.sha256"
+```
+
+Sau khi checksum hợp lệ, restore database:
+
+```bash
+# Nếu Slack integration chạy bằng Compose riêng:
+cd /opt/slack-integration-prd
+docker compose stop
+
+cd /opt/kaneo
+docker compose stop api
+
+docker compose exec -T postgres \
+  sh -c 'pg_restore --clean --if-exists --no-owner --no-acl --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < "$BACKUP_FILE"
+```
+
+Khởi động lại phiên bản image cũ và kiểm tra hệ thống:
+
+```bash
+docker compose pull
+docker compose up -d --remove-orphans
+docker compose ps
+
+curl -f http://127.0.0.1:5173/api/health
+```
+
+Nếu Jira worker hoặc Slack integration chạy bằng Docker Compose riêng, chỉ khởi động lại chúng sau khi Kaneo API và database đã healthy.
 
 ## 8. Xử lý lỗi thường gặp
 
