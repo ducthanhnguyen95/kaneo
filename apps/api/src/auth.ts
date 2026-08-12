@@ -24,6 +24,7 @@ import { eq } from "drizzle-orm";
 import db, { schema } from "./database";
 import { publishEvent } from "./events";
 import { checkRegistrationAllowed } from "./utils/check-registration-allowed";
+import { getFixedOtp } from "./utils/fixed-otp";
 import { generateDemoName } from "./utils/generate-demo-name";
 import { getGithubSsoOAuthCredentials } from "./utils/github-sso-env";
 import { revokeInaccessibleWorkspaceProjectAccess } from "./utils/offboard-workspace-member";
@@ -36,6 +37,7 @@ const githubSso = getGithubSsoOAuthCredentials();
 const isRegistrationDisabled = process.env.DISABLE_REGISTRATION === "true";
 const isPasswordRegistrationDisabled =
   process.env.DISABLE_PASSWORD_REGISTRATION === "true";
+const fixedOtp = getFixedOtp();
 
 const apiUrl = process.env.KANEO_API_URL || "http://localhost:1337";
 const clientUrl = process.env.KANEO_CLIENT_URL || "http://localhost:5173";
@@ -221,6 +223,7 @@ export const auth = betterAuth({
       },
     }),
     emailOTP({
+      ...(fixedOtp ? { generateOTP: () => fixedOtp } : {}),
       async sendVerificationOTP({ email, otp, type }) {
         if (type === "sign-in") {
           const locale = await getUserLocale(email);

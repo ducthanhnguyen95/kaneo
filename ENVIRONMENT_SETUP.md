@@ -85,6 +85,10 @@ For sending emails (workspace invitations, magic links, etc.), configure these v
 
 > **Note:** If you're using an SMTP server with a self-signed or invalid TLS certificate, set `SMTP_IGNORE_TLS=true` to bypass certificate validation.
 
+#### Fixed OTP feature flag
+
+- `ENABLE_FIXED_OTP` - Set to `true` to use `123456` for every email OTP flow. It defaults to disabled and should remain disabled in production.
+
 For a complete list of all environment variables, their descriptions, and configuration options, see the [official documentation](https://kaneo.app/docs/core/installation/environment-variables).
 
 ## Common Issues & Troubleshooting
