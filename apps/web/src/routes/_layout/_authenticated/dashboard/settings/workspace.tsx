@@ -4,7 +4,7 @@ import {
   Outlet,
   useLocation,
 } from "@tanstack/react-router";
-import { GitBranch, History, Settings } from "lucide-react";
+import { ClockAlert, GitBranch, History, Settings } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
   SidebarMenu,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import useGetConfig from "@/hooks/queries/config/use-get-config";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { cn } from "@/lib/cn";
 
@@ -27,6 +28,7 @@ export const Route = createFileRoute(
 function RouteComponent() {
   const { t } = useTranslation();
   const { workspace, role } = useWorkspacePermission();
+  const { data: config } = useGetConfig();
   const location = useLocation();
   const menuItems = [
     {
@@ -46,6 +48,15 @@ function RouteComponent() {
             url: "/dashboard/settings/workspace/workflow-schemes",
             icon: GitBranch,
           },
+          ...(config?.enableTimeLogMonitoring
+            ? [
+                {
+                  title: "Time Log Monitoring",
+                  url: "/dashboard/settings/workspace/time-log-monitoring",
+                  icon: ClockAlert,
+                },
+              ]
+            : []),
         ]
       : []),
   ];

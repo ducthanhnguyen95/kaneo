@@ -14,8 +14,10 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import useGetConfig from "@/hooks/queries/config/use-get-config";
 import { usePendingInvitations } from "@/hooks/queries/invitation/use-pending-invitations";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
+import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 
 type NavItem = {
   title: string;
@@ -71,6 +73,8 @@ export function NavMain() {
   const { t } = useTranslation();
   const { data: workspace } = useActiveWorkspace();
   const { data: invitations = [] } = usePendingInvitations();
+  const { data: config } = useGetConfig();
+  const { role } = useWorkspacePermission();
 
   if (!workspace) return null;
 
@@ -90,6 +94,18 @@ export function NavMain() {
       isActive: path === `/dashboard/workspace/${workspace.id}/timesheet`,
       badge: null,
     },
+    ...(config?.enableTimeLogMonitoring &&
+    (role === "owner" || role === "admin")
+      ? [
+          {
+            title: "Monitoring",
+            url: `/dashboard/workspace/${workspace.id}/monitoring`,
+            isActive:
+              path === `/dashboard/workspace/${workspace.id}/monitoring`,
+            badge: null,
+          },
+        ]
+      : []),
     {
       title: t("navigation:sidebar.teams"),
       url: `/dashboard/workspace/${workspace.id}/teams`,

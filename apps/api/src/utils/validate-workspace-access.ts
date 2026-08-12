@@ -65,7 +65,25 @@ export async function requireWorkspaceAdmin(
 
   if (membership?.role !== "owner" && membership?.role !== "admin") {
     throw new HTTPException(403, {
-      message: "Only workspace owners and admins can manage workspace labels",
+      message: "Only workspace owners and admins can perform this action",
     });
   }
+}
+
+export async function getWorkspaceRole(
+  userId: string,
+  workspaceId: string,
+): Promise<string | undefined> {
+  const [membership] = await db
+    .select({ role: schema.workspaceUserTable.role })
+    .from(schema.workspaceUserTable)
+    .where(
+      and(
+        eq(schema.workspaceUserTable.userId, userId),
+        eq(schema.workspaceUserTable.workspaceId, workspaceId),
+      ),
+    )
+    .limit(1);
+
+  return membership?.role;
 }

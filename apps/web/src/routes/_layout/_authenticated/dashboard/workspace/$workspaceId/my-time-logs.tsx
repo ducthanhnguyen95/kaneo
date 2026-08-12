@@ -1,8 +1,13 @@
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import WorkspaceLayout from "@/components/common/workspace-layout";
 import PageTitle from "@/components/page-title";
+import { MonitoringFlagBadge } from "@/components/time-log-monitoring/monitoring-flag-badge";
+import { Badge } from "@/components/ui/badge";
 import type { TimePeriod } from "@/fetchers/time-entry/get-my-time-logs";
+import { getMyMonitoring } from "@/fetchers/time-log-monitoring";
+import useGetConfig from "@/hooks/queries/config/use-get-config";
 import useGetMyTimeLogs from "@/hooks/queries/time-entry/use-get-my-time-logs";
 import { formatDateMedium } from "@/lib/format";
 
@@ -63,12 +68,32 @@ function RouteComponent() {
   const [period, setPeriod] = useState<TimePeriod>("this_week");
   const [customFrom, setCustomFrom] = useState<string>(todayIso);
   const [customTo, setCustomTo] = useState<string>(todayIso);
+  const { data: config } = useGetConfig();
 
   const { data, isLoading } = useGetMyTimeLogs({
     workspaceId,
     period,
     from: period === "custom" ? customFrom : undefined,
     to: period === "custom" ? customTo : undefined,
+  });
+  const compliance = useQuery({
+    queryKey: [
+      "time-log-monitoring",
+      "me",
+      workspaceId,
+      period,
+      customFrom,
+      customTo,
+    ],
+    queryFn: () =>
+      getMyMonitoring(
+        workspaceId,
+        period,
+        period === "custom" ? customFrom : undefined,
+        period === "custom" ? customTo : undefined,
+      ),
+    enabled: config?.enableTimeLogMonitoring === true,
+    retry: false,
   });
 
   const entries: TimeLogEntry[] = data?.entries ?? [];
@@ -201,6 +226,72 @@ function RouteComponent() {
                 </p>
               </div>
             </div>
+
+            {compliance.data?.configured && (
+              <div className="rounded-lg border bg-background p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium">
+                      Your compliance status
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Missing days can still be completed with a late time log.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-1.5">
+                    <Badge
+                      variant={
+                        compliance.data.days.some(
+                          (day) => day.status === "missing",
+                        )
+                          ? "error"
+                          : "success"
+                      }
+                    >
+                      {
+                        compliance.data.days.filter(
+                          (day) => day.status === "missing",
+                        ).length
+                      }{" "}
+                      missing
+                    </Badge>
+                    {compliance.data.days.some((day) =>
+                      day.flags.includes("late_submission"),
+                    ) && (
+                      <Badge variant="warning">
+                        {
+                          compliance.data.days.filter((day) =>
+                            day.flags.includes("late_submission"),
+                          ).length
+                        }{" "}
+                        late submissions
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {compliance.data.days.slice(0, 10).map((day) => (
+                    <div
+                      key={day.id}
+                      className="rounded-md border px-2.5 py-2 text-xs"
+                    >
+                      <span className="font-medium">{day.localDate}</span>
+                      <span className="ml-2 text-muted-foreground">
+                        {formatDuration(day.loggedMinutes)} /{" "}
+                        {formatDuration(day.expectedMinutes)}
+                      </span>
+                      {day.flags.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {day.flags.map((flag) => (
+                            <MonitoringFlagBadge key={flag} flag={flag} />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {entries.length === 0 ? (
               <div className="flex items-center justify-center py-12 text-muted-foreground text-sm">

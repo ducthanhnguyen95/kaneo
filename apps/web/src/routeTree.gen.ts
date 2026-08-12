@@ -41,8 +41,10 @@ import { Route as LayoutAuthenticatedDashboardWorkspaceWorkspaceIdTeamsRouteImpo
 import { Route as LayoutAuthenticatedDashboardWorkspaceWorkspaceIdSearchRouteImport } from './routes/_layout/_authenticated/dashboard/workspace/$workspaceId/search'
 import { Route as LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTimeLogsRouteImport } from './routes/_layout/_authenticated/dashboard/workspace/$workspaceId/my-time-logs'
 import { Route as LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTasksRouteImport } from './routes/_layout/_authenticated/dashboard/workspace/$workspaceId/my-tasks'
+import { Route as LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMonitoringRouteImport } from './routes/_layout/_authenticated/dashboard/workspace/$workspaceId/monitoring'
 import { Route as LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMembersRouteImport } from './routes/_layout/_authenticated/dashboard/workspace/$workspaceId/members'
 import { Route as LayoutAuthenticatedDashboardSettingsWorkspaceWorkflowSchemesRouteImport } from './routes/_layout/_authenticated/dashboard/settings/workspace/workflow-schemes'
+import { Route as LayoutAuthenticatedDashboardSettingsWorkspaceTimeLogMonitoringRouteImport } from './routes/_layout/_authenticated/dashboard/settings/workspace/time-log-monitoring'
 import { Route as LayoutAuthenticatedDashboardSettingsWorkspaceGeneralRouteImport } from './routes/_layout/_authenticated/dashboard/settings/workspace/general'
 import { Route as LayoutAuthenticatedDashboardSettingsWorkspaceAuditLogsRouteImport } from './routes/_layout/_authenticated/dashboard/settings/workspace/audit-logs'
 import { Route as LayoutAuthenticatedDashboardSettingsAccountPreferencesRouteImport } from './routes/_layout/_authenticated/dashboard/settings/account/preferences'
@@ -239,6 +241,12 @@ const LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTasksRoute =
     path: '/my-tasks',
     getParentRoute: () => LayoutAuthenticatedDashboardWorkspaceWorkspaceIdRoute,
   } as any)
+const LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMonitoringRoute =
+  LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMonitoringRouteImport.update({
+    id: '/monitoring',
+    path: '/monitoring',
+    getParentRoute: () => LayoutAuthenticatedDashboardWorkspaceWorkspaceIdRoute,
+  } as any)
 const LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMembersRoute =
   LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMembersRouteImport.update({
     id: '/members',
@@ -250,6 +258,14 @@ const LayoutAuthenticatedDashboardSettingsWorkspaceWorkflowSchemesRoute =
     {
       id: '/workflow-schemes',
       path: '/workflow-schemes',
+      getParentRoute: () => LayoutAuthenticatedDashboardSettingsWorkspaceRoute,
+    } as any,
+  )
+const LayoutAuthenticatedDashboardSettingsWorkspaceTimeLogMonitoringRoute =
+  LayoutAuthenticatedDashboardSettingsWorkspaceTimeLogMonitoringRouteImport.update(
+    {
+      id: '/time-log-monitoring',
+      path: '/time-log-monitoring',
       getParentRoute: () => LayoutAuthenticatedDashboardSettingsWorkspaceRoute,
     } as any,
   )
@@ -423,8 +439,10 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/account/preferences': typeof LayoutAuthenticatedDashboardSettingsAccountPreferencesRoute
   '/dashboard/settings/workspace/audit-logs': typeof LayoutAuthenticatedDashboardSettingsWorkspaceAuditLogsRoute
   '/dashboard/settings/workspace/general': typeof LayoutAuthenticatedDashboardSettingsWorkspaceGeneralRoute
+  '/dashboard/settings/workspace/time-log-monitoring': typeof LayoutAuthenticatedDashboardSettingsWorkspaceTimeLogMonitoringRoute
   '/dashboard/settings/workspace/workflow-schemes': typeof LayoutAuthenticatedDashboardSettingsWorkspaceWorkflowSchemesRoute
   '/dashboard/workspace/$workspaceId/members': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMembersRoute
+  '/dashboard/workspace/$workspaceId/monitoring': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMonitoringRoute
   '/dashboard/workspace/$workspaceId/my-tasks': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTasksRoute
   '/dashboard/workspace/$workspaceId/my-time-logs': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTimeLogsRoute
   '/dashboard/workspace/$workspaceId/search': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdSearchRoute
@@ -472,8 +490,10 @@ export interface FileRoutesByTo {
   '/dashboard/settings/account/preferences': typeof LayoutAuthenticatedDashboardSettingsAccountPreferencesRoute
   '/dashboard/settings/workspace/audit-logs': typeof LayoutAuthenticatedDashboardSettingsWorkspaceAuditLogsRoute
   '/dashboard/settings/workspace/general': typeof LayoutAuthenticatedDashboardSettingsWorkspaceGeneralRoute
+  '/dashboard/settings/workspace/time-log-monitoring': typeof LayoutAuthenticatedDashboardSettingsWorkspaceTimeLogMonitoringRoute
   '/dashboard/settings/workspace/workflow-schemes': typeof LayoutAuthenticatedDashboardSettingsWorkspaceWorkflowSchemesRoute
   '/dashboard/workspace/$workspaceId/members': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMembersRoute
+  '/dashboard/workspace/$workspaceId/monitoring': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMonitoringRoute
   '/dashboard/workspace/$workspaceId/my-tasks': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTasksRoute
   '/dashboard/workspace/$workspaceId/my-time-logs': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTimeLogsRoute
   '/dashboard/workspace/$workspaceId/search': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdSearchRoute
@@ -527,8 +547,10 @@ export interface FileRoutesById {
   '/_layout/_authenticated/dashboard/settings/account/preferences': typeof LayoutAuthenticatedDashboardSettingsAccountPreferencesRoute
   '/_layout/_authenticated/dashboard/settings/workspace/audit-logs': typeof LayoutAuthenticatedDashboardSettingsWorkspaceAuditLogsRoute
   '/_layout/_authenticated/dashboard/settings/workspace/general': typeof LayoutAuthenticatedDashboardSettingsWorkspaceGeneralRoute
+  '/_layout/_authenticated/dashboard/settings/workspace/time-log-monitoring': typeof LayoutAuthenticatedDashboardSettingsWorkspaceTimeLogMonitoringRoute
   '/_layout/_authenticated/dashboard/settings/workspace/workflow-schemes': typeof LayoutAuthenticatedDashboardSettingsWorkspaceWorkflowSchemesRoute
   '/_layout/_authenticated/dashboard/workspace/$workspaceId/members': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMembersRoute
+  '/_layout/_authenticated/dashboard/workspace/$workspaceId/monitoring': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMonitoringRoute
   '/_layout/_authenticated/dashboard/workspace/$workspaceId/my-tasks': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTasksRoute
   '/_layout/_authenticated/dashboard/workspace/$workspaceId/my-time-logs': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTimeLogsRoute
   '/_layout/_authenticated/dashboard/workspace/$workspaceId/search': typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdSearchRoute
@@ -581,8 +603,10 @@ export interface FileRouteTypes {
     | '/dashboard/settings/account/preferences'
     | '/dashboard/settings/workspace/audit-logs'
     | '/dashboard/settings/workspace/general'
+    | '/dashboard/settings/workspace/time-log-monitoring'
     | '/dashboard/settings/workspace/workflow-schemes'
     | '/dashboard/workspace/$workspaceId/members'
+    | '/dashboard/workspace/$workspaceId/monitoring'
     | '/dashboard/workspace/$workspaceId/my-tasks'
     | '/dashboard/workspace/$workspaceId/my-time-logs'
     | '/dashboard/workspace/$workspaceId/search'
@@ -630,8 +654,10 @@ export interface FileRouteTypes {
     | '/dashboard/settings/account/preferences'
     | '/dashboard/settings/workspace/audit-logs'
     | '/dashboard/settings/workspace/general'
+    | '/dashboard/settings/workspace/time-log-monitoring'
     | '/dashboard/settings/workspace/workflow-schemes'
     | '/dashboard/workspace/$workspaceId/members'
+    | '/dashboard/workspace/$workspaceId/monitoring'
     | '/dashboard/workspace/$workspaceId/my-tasks'
     | '/dashboard/workspace/$workspaceId/my-time-logs'
     | '/dashboard/workspace/$workspaceId/search'
@@ -684,8 +710,10 @@ export interface FileRouteTypes {
     | '/_layout/_authenticated/dashboard/settings/account/preferences'
     | '/_layout/_authenticated/dashboard/settings/workspace/audit-logs'
     | '/_layout/_authenticated/dashboard/settings/workspace/general'
+    | '/_layout/_authenticated/dashboard/settings/workspace/time-log-monitoring'
     | '/_layout/_authenticated/dashboard/settings/workspace/workflow-schemes'
     | '/_layout/_authenticated/dashboard/workspace/$workspaceId/members'
+    | '/_layout/_authenticated/dashboard/workspace/$workspaceId/monitoring'
     | '/_layout/_authenticated/dashboard/workspace/$workspaceId/my-tasks'
     | '/_layout/_authenticated/dashboard/workspace/$workspaceId/my-time-logs'
     | '/_layout/_authenticated/dashboard/workspace/$workspaceId/search'
@@ -941,6 +969,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTasksRouteImport
       parentRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdRoute
     }
+    '/_layout/_authenticated/dashboard/workspace/$workspaceId/monitoring': {
+      id: '/_layout/_authenticated/dashboard/workspace/$workspaceId/monitoring'
+      path: '/monitoring'
+      fullPath: '/dashboard/workspace/$workspaceId/monitoring'
+      preLoaderRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMonitoringRouteImport
+      parentRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdRoute
+    }
     '/_layout/_authenticated/dashboard/workspace/$workspaceId/members': {
       id: '/_layout/_authenticated/dashboard/workspace/$workspaceId/members'
       path: '/members'
@@ -953,6 +988,13 @@ declare module '@tanstack/react-router' {
       path: '/workflow-schemes'
       fullPath: '/dashboard/settings/workspace/workflow-schemes'
       preLoaderRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceWorkflowSchemesRouteImport
+      parentRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceRoute
+    }
+    '/_layout/_authenticated/dashboard/settings/workspace/time-log-monitoring': {
+      id: '/_layout/_authenticated/dashboard/settings/workspace/time-log-monitoring'
+      path: '/time-log-monitoring'
+      fullPath: '/dashboard/settings/workspace/time-log-monitoring'
+      preLoaderRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceTimeLogMonitoringRouteImport
       parentRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceRoute
     }
     '/_layout/_authenticated/dashboard/settings/workspace/general': {
@@ -1138,6 +1180,7 @@ const LayoutAuthenticatedDashboardSettingsProjectsRouteWithChildren =
 interface LayoutAuthenticatedDashboardSettingsWorkspaceRouteChildren {
   LayoutAuthenticatedDashboardSettingsWorkspaceAuditLogsRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceAuditLogsRoute
   LayoutAuthenticatedDashboardSettingsWorkspaceGeneralRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceGeneralRoute
+  LayoutAuthenticatedDashboardSettingsWorkspaceTimeLogMonitoringRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceTimeLogMonitoringRoute
   LayoutAuthenticatedDashboardSettingsWorkspaceWorkflowSchemesRoute: typeof LayoutAuthenticatedDashboardSettingsWorkspaceWorkflowSchemesRoute
 }
 
@@ -1147,6 +1190,8 @@ const LayoutAuthenticatedDashboardSettingsWorkspaceRouteChildren: LayoutAuthenti
       LayoutAuthenticatedDashboardSettingsWorkspaceAuditLogsRoute,
     LayoutAuthenticatedDashboardSettingsWorkspaceGeneralRoute:
       LayoutAuthenticatedDashboardSettingsWorkspaceGeneralRoute,
+    LayoutAuthenticatedDashboardSettingsWorkspaceTimeLogMonitoringRoute:
+      LayoutAuthenticatedDashboardSettingsWorkspaceTimeLogMonitoringRoute,
     LayoutAuthenticatedDashboardSettingsWorkspaceWorkflowSchemesRoute:
       LayoutAuthenticatedDashboardSettingsWorkspaceWorkflowSchemesRoute,
   }
@@ -1179,6 +1224,7 @@ const LayoutAuthenticatedDashboardSettingsRouteWithChildren =
 
 interface LayoutAuthenticatedDashboardWorkspaceWorkspaceIdRouteChildren {
   LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMembersRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMembersRoute
+  LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMonitoringRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMonitoringRoute
   LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTasksRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTasksRoute
   LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTimeLogsRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTimeLogsRoute
   LayoutAuthenticatedDashboardWorkspaceWorkspaceIdSearchRoute: typeof LayoutAuthenticatedDashboardWorkspaceWorkspaceIdSearchRoute
@@ -1198,6 +1244,8 @@ const LayoutAuthenticatedDashboardWorkspaceWorkspaceIdRouteChildren: LayoutAuthe
   {
     LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMembersRoute:
       LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMembersRoute,
+    LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMonitoringRoute:
+      LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMonitoringRoute,
     LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTasksRoute:
       LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTasksRoute,
     LayoutAuthenticatedDashboardWorkspaceWorkspaceIdMyTimeLogsRoute:

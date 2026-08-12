@@ -57,6 +57,7 @@ import taskRelation from "./task-relation";
 import team from "./team";
 import telegramIntegration from "./telegram-integration";
 import timeEntry from "./time-entry";
+import timeLogMonitoring from "./time-log-monitoring";
 import {
   ApiDomainError,
   getDatabaseDomainError,
@@ -557,6 +558,10 @@ export function createApp() {
   const auditLogApi = api.route("/workspaces", auditLog);
   const commentApi = api.route("/comment", comment);
   const timeEntryApi = api.route("/time-entry", timeEntry);
+  const timeLogMonitoringApi = api.route(
+    "/time-log-monitoring",
+    timeLogMonitoring,
+  );
   const labelApi = api.route("/label", label);
   const notificationApi = api.route("/notification", notification);
   const notificationPreferencesApi = api.route(
@@ -678,6 +683,7 @@ export function createApp() {
     teamApi,
     telegramIntegrationApi,
     timeEntryApi,
+    timeLogMonitoringApi,
     workflowRuleApi,
     workflowStatusApi,
     workspaceApi,
@@ -829,6 +835,7 @@ const {
   teamApi,
   telegramIntegrationApi,
   timeEntryApi,
+  timeLogMonitoringApi,
   workflowRuleApi,
   workflowStatusApi,
   workspaceApi,
@@ -854,6 +861,7 @@ export type AppType =
   | typeof auditLogApi
   | typeof commentApi
   | typeof timeEntryApi
+  | typeof timeLogMonitoringApi
   | typeof labelApi
   | typeof notificationApi
   | typeof notificationPreferencesApi

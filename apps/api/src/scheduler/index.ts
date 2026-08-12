@@ -1,4 +1,5 @@
 import { Cron } from "croner";
+import { runTimeLogMonitoringSweep } from "../time-log-monitoring/scheduler";
 import { checkDueDateReminders } from "./due-date-reminders";
 import { runDynamicSlackSweeps } from "./slack-sweeps";
 
@@ -16,8 +17,10 @@ export function initializeScheduler(): void {
     ),
   );
 
+  jobs.push(new Cron("*/15 * * * *", runTimeLogMonitoringSweep));
+
   console.log(
-    "⏰ Scheduler started (due date reminders and dynamic Slack sweeps registered)",
+    "⏰ Scheduler started (reminders, Slack sweeps and time-log monitoring registered)",
   );
 }
 

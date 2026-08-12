@@ -2,6 +2,8 @@ import { eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { timeEntryTable } from "../../database/schema";
+import { publishEvent } from "../../events";
+import { resolveTimeEntryDuration } from "../../utils/time-entry-duration";
 
 type UpdateTimeEntryParams = {
   timeEntryId: string;
@@ -27,7 +29,7 @@ async function updateTimeEntry(params: UpdateTimeEntryParams) {
   // Calculate duration if both startTime and endTime are provided
   let duration: number | null = null;
   if (endTime) {
-    duration = Math.floor((endTime.getTime() - startTime.getTime()) / 1000); // duration in seconds
+    duration = resolveTimeEntryDuration({ startTime, endTime });
   }
 
   const [updatedTimeEntry] = await db
@@ -40,6 +42,16 @@ async function updateTimeEntry(params: UpdateTimeEntryParams) {
     })
     .where(eq(timeEntryTable.id, timeEntryId))
     .returning();
+
+  if (updatedTimeEntry) {
+    await publishEvent("time-entry.updated", {
+      timeEntryId: updatedTimeEntry.id,
+      taskId: updatedTimeEntry.taskId,
+      userId: updatedTimeEntry.userId,
+      oldStartTime: existingTimeEntry.startTime,
+      newStartTime: updatedTimeEntry.startTime,
+    });
+  }
 
   return updatedTimeEntry;
 }

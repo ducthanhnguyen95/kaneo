@@ -27,6 +27,7 @@ function getSettings() {
       Boolean(process.env.CUSTOM_OAUTH_CLIENT_SECRET),
     hasGuestAccess: process.env.DISABLE_GUEST_ACCESS !== "true",
     disableOtpLogin: process.env.DISABLE_OTP_LOGIN === "true",
+    enableTimeLogMonitoring: process.env.ENABLE_TIME_LOG_MONITORING === "true",
     customOAuthLogoutUrl: process.env.CUSTOM_OAUTH_LOGOUT_URL || null,
   };
 }

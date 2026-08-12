@@ -305,5 +305,7 @@ export const configSchema = v.object({
   hasDiscordSignIn: v.nullable(v.boolean()),
   hasCustomOAuth: v.nullable(v.boolean()),
   hasGuestAccess: v.nullable(v.boolean()),
+  disableOtpLogin: v.boolean(),
+  enableTimeLogMonitoring: v.boolean(),
   customOAuthLogoutUrl: v.nullable(v.string()),
 });

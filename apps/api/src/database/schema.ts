@@ -4,6 +4,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -543,6 +544,228 @@ export const timeEntryTable = pgTable(
     index("time_entry_taskId_idx").on(table.taskId),
     index("time_entry_userId_idx").on(table.userId),
     index("time_entry_startTime_idx").on(table.startTime),
+  ],
+);
+
+export const timeLogMonitoringPolicyTable = pgTable(
+  "time_log_monitoring_policy",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaceTable.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    timezone: text("timezone").notNull(),
+    workingDays: jsonb("working_days").$type<number[]>().notNull(),
+    requiredMinutesPerDay: integer("required_minutes_per_day").notNull(),
+    allowedVarianceMinutes: integer("allowed_variance_minutes")
+      .default(15)
+      .notNull(),
+    overLoggedThresholdMinutes: integer("over_logged_threshold_minutes")
+      .default(120)
+      .notNull(),
+    maxEntryMinutes: integer("max_entry_minutes").default(720).notNull(),
+    submissionDeadlineTime: text("submission_deadline_time")
+      .default("10:00")
+      .notNull(),
+    submissionGraceDays: integer("submission_grace_days").default(1).notNull(),
+    selfViewEnabled: boolean("self_view_enabled").default(true).notNull(),
+    isEnabled: boolean("is_enabled").default(true).notNull(),
+    effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
+    effectiveTo: date("effective_to", { mode: "string" }),
+    createdByUserId: text("created_by_user_id").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("time_log_policy_workspace_effective_idx").on(
+      table.workspaceId,
+      table.effectiveFrom,
+      table.effectiveTo,
+    ),
+    check(
+      "time_log_policy_required_minutes_check",
+      sql`${table.requiredMinutesPerDay} >= 0`,
+    ),
+    check(
+      "time_log_policy_variance_check",
+      sql`${table.allowedVarianceMinutes} >= 0`,
+    ),
+    check("time_log_policy_max_entry_check", sql`${table.maxEntryMinutes} > 0`),
+    check(
+      "time_log_policy_effective_range_check",
+      sql`${table.effectiveTo} IS NULL OR ${table.effectiveTo} >= ${table.effectiveFrom}`,
+    ),
+  ],
+);
+
+export const timeLogMonitoringIgnoreTable = pgTable(
+  "time_log_monitoring_ignore",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaceTable.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+    effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
+    effectiveTo: date("effective_to", { mode: "string" }),
+    createdByUserId: text("created_by_user_id").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+    endedByUserId: text("ended_by_user_id").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("time_log_ignore_workspace_user_effective_idx").on(
+      table.workspaceId,
+      table.userId,
+      table.effectiveFrom,
+      table.effectiveTo,
+    ),
+    check(
+      "time_log_ignore_effective_range_check",
+      sql`${table.effectiveTo} IS NULL OR ${table.effectiveTo} >= ${table.effectiveFrom}`,
+    ),
+  ],
+);
+
+export const timeLogDailySummaryTable = pgTable(
+  "time_log_daily_summary",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaceTable.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    policyId: text("policy_id")
+      .notNull()
+      .references(() => timeLogMonitoringPolicyTable.id, {
+        onDelete: "restrict",
+      }),
+    localDate: date("local_date", { mode: "string" }).notNull(),
+    expectedMinutes: integer("expected_minutes").default(0).notNull(),
+    loggedMinutes: integer("logged_minutes").default(0).notNull(),
+    gapMinutes: integer("gap_minutes").default(0).notNull(),
+    entriesCount: integer("entries_count").default(0).notNull(),
+    status: text("status").notNull(),
+    flags: jsonb("flags").$type<string[]>().default([]).notNull(),
+    firstLogAt: timestamp("first_log_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
+    lastLogAt: timestamp("last_log_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
+    lastEntryCreatedAt: timestamp("last_entry_created_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
+    isFinalized: boolean("is_finalized").default(false).notNull(),
+    evaluatedAt: timestamp("evaluated_at", {
+      mode: "date",
+      withTimezone: true,
+    }).notNull(),
+    finalizedAt: timestamp("finalized_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
+    calculationVersion: integer("calculation_version").default(1).notNull(),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("time_log_daily_summary_workspace_user_date_uidx").on(
+      table.workspaceId,
+      table.userId,
+      table.localDate,
+    ),
+    index("time_log_daily_summary_workspace_date_status_idx").on(
+      table.workspaceId,
+      table.localDate,
+      table.status,
+    ),
+  ],
+);
+
+export const timeLogMonitoringRunTable = pgTable(
+  "time_log_monitoring_run",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaceTable.id, { onDelete: "cascade" }),
+    triggerType: text("trigger_type").notNull(),
+    fromDate: date("from_date", { mode: "string" }).notNull(),
+    toDate: date("to_date", { mode: "string" }).notNull(),
+    status: text("status").default("pending").notNull(),
+    requestedByUserId: text("requested_by_user_id").references(
+      () => userTable.id,
+      { onDelete: "set null" },
+    ),
+    processedUsers: integer("processed_users").default(0).notNull(),
+    processedDays: integer("processed_days").default(0).notNull(),
+    lastError: text("last_error"),
+    lockedBy: text("locked_by"),
+    lockedAt: timestamp("locked_at", { mode: "date", withTimezone: true }),
+    startedAt: timestamp("started_at", { mode: "date", withTimezone: true }),
+    completedAt: timestamp("completed_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("time_log_monitoring_run_status_created_idx").on(
+      table.status,
+      table.createdAt,
+    ),
+    uniqueIndex("time_log_monitoring_run_workspace_active_uidx")
+      .on(table.workspaceId)
+      .where(sql`${table.status} IN ('pending', 'processing')`),
+    check(
+      "time_log_monitoring_run_range_check",
+      sql`${table.toDate} >= ${table.fromDate}`,
+    ),
   ],
 );
 

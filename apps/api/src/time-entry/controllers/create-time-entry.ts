@@ -4,6 +4,7 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { taskTable, timeEntryTable } from "../../database/schema";
 import { publishEvent } from "../../events";
+import { resolveTimeEntryDuration } from "../../utils/time-entry-duration";
 
 async function createTimeEntry({
   taskId,
@@ -20,6 +21,11 @@ async function createTimeEntry({
   endTime?: Date;
   duration?: number;
 }) {
+  const resolvedDuration = resolveTimeEntryDuration({
+    startTime,
+    endTime,
+    providedDuration: duration,
+  });
   const [createdTimeEntry] = await db
     .insert(timeEntryTable)
     .values({
@@ -29,7 +35,7 @@ async function createTimeEntry({
       description: description || "",
       startTime,
       endTime: endTime || null,
-      duration: duration || 0,
+      duration: resolvedDuration,
     })
     .returning();
 
@@ -52,6 +58,7 @@ async function createTimeEntry({
     content: "started time tracking",
     taskOwnerId: task?.userId,
     taskTitle: task?.title,
+    startTime: createdTimeEntry.startTime,
   });
 
   await publishEvent("task.time_logged", {

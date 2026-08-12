@@ -76,6 +76,9 @@ function getEntityType(action: string): string {
   if (action.startsWith("task.")) return "task";
   if (action.startsWith("sprint")) return "sprint";
   if (action.startsWith("label.")) return "label";
+  if (action.startsWith("time_log_policy.")) return "time_log_policy";
+  if (action.startsWith("time_log_ignore.")) return "time_log_ignore";
+  if (action.startsWith("time_log_recompute.")) return "time_log_recompute";
   return "unknown";
 }
 
@@ -353,6 +356,14 @@ const MUTATION_EVENTS = [
   "label.created",
   "label.updated",
   "label.deleted",
+
+  // Time-log monitoring mutations
+  "time_log_policy.created",
+  "time_log_policy.updated",
+  "time_log_ignore.created",
+  "time_log_ignore.ended",
+  "time_log_ignore.removed",
+  "time_log_recompute.queued",
 ];
 
 for (const eventName of MUTATION_EVENTS) {

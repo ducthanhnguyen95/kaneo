@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import * as v from "valibot";
 import { timeEntrySchema } from "../schemas";
+import { requireWorkspaceAdmin } from "../utils/validate-workspace-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import createTimeEntry from "./controllers/create-time-entry";
 import deleteTimeEntry from "./controllers/delete-time-entry";
@@ -105,6 +106,7 @@ const timeEntry = new Hono<{
     workspaceAccess.fromParam("workspaceId"),
     async (c) => {
       const { workspaceId } = c.req.valid("param");
+      await requireWorkspaceAdmin(c.get("userId"), workspaceId);
       const query = c.req.valid("query") ?? {};
       const result = await getWorkspaceTimesheet({
         workspaceId,
@@ -139,6 +141,7 @@ const timeEntry = new Hono<{
     workspaceAccess.fromParam("workspaceId"),
     async (c) => {
       const { workspaceId, userId } = c.req.valid("param");
+      await requireWorkspaceAdmin(c.get("userId"), workspaceId);
       const result = await getEmployeeTimesheet({
         workspaceId,
         userId,
@@ -214,7 +217,9 @@ const timeEntry = new Hono<{
         taskId: v.string(),
         startTime: v.optional(v.string()),
         endTime: v.optional(v.string()),
-        duration: v.optional(v.pipe(v.number(), v.minValue(0))),
+        duration: v.optional(
+          v.pipe(v.number(), v.minValue(0), v.maxValue(1440)),
+        ),
         description: v.optional(v.string()),
       }),
     ),
