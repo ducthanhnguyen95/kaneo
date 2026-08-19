@@ -1,0 +1,2 @@
+ID,Formula
+1,"=IF(AND(RC[-3]=&quot;BAU&quot;,RC[-5]=&quot;UM&quot;,RC[-1]&gt;=R3C2,R3C4-RC[-1]-1&lt;=5),100%,ROUND(RC[2]/RC[1],2))"

@@ -1,0 +1,11 @@
+ID,Description,RelationID,LevelID,DeptCode,TempID,TempRelationID
+1,"Công ty TNHH Gia công phần mềm RS",0,0,"CongtyTNHHGiacongphanmemRS",1,0
+2,"Tài chính",1,1,"Taichinh",0,0
+6,"Nhân sự",1,1,"Nhansu",0,0
+7,"Frontend",1,1,"Frontend",0,0
+8,"Backend",1,1,"Backend",0,0
+9,"Art",1,1,"Art",0,0
+10,"Anim",1,1,"Anim",0,0
+11,"Game Design",1,1,"GameDesign",0,0
+12,"QC",1,1,"QC",0,0
+13,"BA",1,1,"BA",0,0

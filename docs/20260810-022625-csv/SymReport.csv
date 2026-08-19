@@ -1,0 +1,10 @@
+ID,SymName,Symbol,IsYes
+1,"SymLate","Tr",0
+2,"SymEarly","Sm",0
+3,"SymReg","X",1
+4,"SymOT","+",0
+5,"SymOnlyIn","KR",0
+6,"SymOnlyOut","KV",0
+7,"SymAbsent","V",0
+8,"SymOverNight","Đ",1
+9,"SymOff","Off",1

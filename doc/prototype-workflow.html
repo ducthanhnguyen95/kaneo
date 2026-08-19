@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Workflow Scheme Accordion & Project Customization Demo</title>
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #ffffff;
+            color: #333333;
+            font-size: 13px;
+        }
+        
+        /* Top Navigation Bar */
+        .top-nav {
+            height: 48px;
+            background-color: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+            display: table;
+            width: 100%;
+            padding: 0 16px;
+        }
+        .top-nav-cell {
+            display: table-cell;
+            vertical-align: middle;
+        }
+        .btn-back {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            color: #334155;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .btn-back:hover {
+            background: #f1f5f9;
+        }
+
+        /* Top Module Selector */
+        .module-selector {
+            padding: 12px 24px 0 24px;
+            background: #ffffff;
+        }
+        .module-selector h1 {
+            font-size: 22px;
+            margin: 0 0 12px 0;
+            font-weight: 600;
+            color: #0f172a;
+        }
+        .tab-nav-main {
+            border-bottom: 1px solid #e2e8f0;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+        .tab-main-btn {
+            background: none;
+            border: none;
+            padding: 8px 16px;
+            font-size: 14px;
+            cursor: pointer;
+            color: #64748b;
+            font-weight: 500;
+            position: relative;
+            bottom: -1px;
+            border-bottom: 2px solid transparent;
+        }
+        .tab-main-btn.active {
+            color: #0f172a;
+            border-bottom: 2px solid #0f172a;
+            font-weight: 600;
+        }
+        
+        /* Layout Grid via Table */
+        .main-layout {
+            display: table;
+            width: 100%;
+            table-layout: fixed;
+        }
+        .sidebar-cell {
+            display: table-cell;
+            width: 240px;
+            vertical-align: top;
+            border-right: 1px solid #e2e8f0;
+            padding: 20px 16px;
+            background: #ffffff;
+        }
+        .content-cell {
+            display: table-cell;
+            vertical-align: top;
+            padding: 24px;
+            background: #ffffff;
+        }
+
+        /* Sidebar Navigation Styles */
+        .sidebar-profile {
+            display: table;
+            width: 100%;
+            margin-bottom: 24px;
+        }
+        .avatar-cell {
+            display: table-cell;
+            width: 36px;
+            vertical-align: middle;
+        }
+        .avatar {
+            width: 32px;
+            height: 32px;
+            background: #f1f5f9;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 32px;
+            font-weight: bold;
+            color: #475569;
+        }
+        .profile-info-cell {
+            display: table-cell;
+            vertical-align: middle;
+            padding-left: 8px;
+        }
+        .profile-name { font-weight: 600; color: #0f172a; }
+        .profile-role { font-size: 11px; color: #94a3b8; }
+
+        .sidebar-section-title {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: #94a3b8;
+            margin: 16px 0 8px 0;
+            letter-spacing: 0.5px;
+        }
+        .sidebar-menu { list-style: none; padding: 0; margin: 0; }
+        .sidebar-item {
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            color: #475569;
+            font-weight: 500;
+            margin-bottom: 2px;
+        }
+        .sidebar-item:hover { background: #f8fafc; color: #0f172a; }
+        .sidebar-item.active { background: #f1f5f9; color: #0f172a; font-weight: 600; }
+
+        /* Content Header Area */
+        .content-header { margin-bottom: 20px; }
+        .content-header h2 { font-size: 18px; margin: 0 0 4px 0; color: #0f172a; }
+        .content-header p { margin: 0; color: #64748b; font-size: 13px; }
+
+        /* Accordion Layout Styles */
+        .accordion-item {
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            margin-bottom: 12px;
+            background: #ffffff;
+            overflow: hidden;
+        }
+        .accordion-header {
+            background: #f8fafc;
+            padding: 14px 16px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 14px;
+            color: #334155;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            user-select: none;
+            border-bottom: 1px solid transparent;
+        }
+        .accordion-item.open .accordion-header {
+            border-bottom-color: #e2e8f0;
+            background: #f1f5f9;
+            color: #0f172a;
+        }
+        .accordion-header:hover { background: #f1f5f9; }
+        .accordion-content { display: none; padding: 20px 16px; background: #ffffff; }
+        .accordion-item.open .accordion-content { display: block; }
+        .accordion-arrow { font-size: 12px; color: #64748b; transition: transform 0.2s; }
+        .accordion-item.open .accordion-arrow { transform: rotate(180deg); }
+
+        .badge-count {
+            background: #e2e8f0;
+            color: #475569;
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 10px;
+            margin-left: 8px;
+            font-weight: 500;
+        }
+        .accordion-item.open .badge-count { background: #2563eb; color: #ffffff; }
+
+        /* Sub Tab Design Inside Accordion */
+        .sub-tabs { border-bottom: 1px solid #e2e8f0; margin-bottom: 16px; }
+        .sub-tab-btn {
+            background: none; border: none; padding: 8px 16px; font-size: 13px; cursor: pointer; color: #64748b; font-weight: 500;
+            position: relative; bottom: -1px; border-bottom: 2px solid transparent;
+        }
+        .sub-tab-btn.active { color: #2563eb; border-bottom: 2px solid #2563eb; font-weight: 600; }
+
+        /* Form Controls Container */
+        .table-wrapper { width: 100%; }
+        .status-row {
+            display: table; width: 100%; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 16px; margin-bottom: 8px;
+        }
+        .status-row:hover { border-color: #cbd5e1; }
+        .row-cell { display: table-cell; vertical-align: middle; }
+        .cell-drag { width: 24px; color: #94a3b8; cursor: move; font-size: 16px; }
+        
+        .cell-name input {
+            width: 90%; border: 1px solid transparent; padding: 6px 8px; font-size: 13px; font-weight: 500; border-radius: 4px; color: #0f172a;
+        }
+        .cell-name input:focus { border-color: #cbd5e1; outline: none; background: #f8fafc; }
+        .cell-category { width: 160px; text-align: right; padding-right: 16px; }
+        
+        /* Category Badges Select Dropdown */
+        .category-select {
+            padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 12px; font-weight: 600; outline: none; cursor: pointer; width: 130px;
+        }
+        .category-todo { background-color: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+        .category-inprogress { background-color: #fef3c7; color: #d97706; border-color: #fde68a; }
+        .category-done { background-color: #dcfce7; color: #15803d; border-color: #bbf7d0; }
+
+        .btn-delete { background: none; border: none; color: #94a3b8; cursor: pointer; padding: 4px 8px; border-radius: 4px; font-size: 14px; }
+        .btn-delete:hover { color: #ef4444; background: #fee2e2; }
+
+        .btn-add {
+            background: #ffffff; border: 1px dashed #cbd5e1; color: #475569; padding: 8px 16px; border-radius: 6px; cursor: pointer;
+            font-weight: 500; margin-top: 8px; width: 100%; text-align: left;
+        }
+        .btn-add:hover { background: #f8fafc; border-color: #94a3b8; color: #0f172a; }
+
+        /* Transition Rule Styles */
+        .transition-row {
+            display: table; width: 100%; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px; margin-bottom: 8px;
+        }
+        .trans-cell-select { display: table-cell; width: 180px; vertical-align: middle; }
+        .trans-cell-arrow { display: table-cell; width: 40px; text-align: center; vertical-align: middle; color: #64748b; font-weight: bold; }
+        .trans-cell-input { display: table-cell; vertical-align: middle; padding: 0 12px; }
+        .trans-cell-delete { display: table-cell; width: 40px; text-align: right; vertical-align: middle; }
+        .trans-select { width: 100%; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; background: #ffffff; }
+        .trans-input { width: 100%; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; }
+
+        /* Project Toggle Style */
+        .project-setting-banner {
+            background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 20px; display: table; width: 100%;
+        }
+        .banner-text-cell { display: table-cell; vertical-align: middle; }
+        .banner-toggle-cell { display: table-cell; width: 120px; text-align: right; vertical-align: middle; }
+        .banner-title { font-weight: 600; font-size: 14px; color: #0f172a; margin-bottom: 4px; }
+        .banner-desc { color: #64748b; font-size: 12px; }
+        
+        /* Switch/Toggle CSS */
+        .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #cbd5e1; transition: .3s; border-radius: 24px;
+        }
+        .slider:before {
+            position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; transition: .3s; border-radius: 50%;
+        }
+        input:checked + .slider { background-color: #2563eb; }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        /* Read Only Mode Opacity */
+        .readonly-mode { opacity: 0.6; position: relative; }
+        .readonly-mode input, .readonly-mode select, .readonly-mode button { pointer-events: none !important; }
+        
+        .readonly-badge {
+            display: inline-block; background: #fee2e2; color: #ef4444; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 8px;
+        }
+
+        /* Kanban Board UI Styles */
+        .kanban-board {
+            display: table; width: 100%; table-layout: fixed; background: #f1f5f9; border-radius: 8px; padding: 12px; border-spacing: 12px 0;
+        }
+        .kanban-column {
+            display: table-cell; background: #f8fafc; border-radius: 6px; padding: 12px; vertical-align: top; border: 1px solid #e2e8f0;
+        }
+        .kanban-column-header {
+            font-weight: 600; font-size: 14px; margin-bottom: 12px; color: #334155; padding-bottom: 6px; border-bottom: 2px solid #cbd5e1;
+        }
+        .column-todo .kanban-column-header { border-bottom-color: #94a3b8; }
+        .column-inprogress .kanban-column-header { border-bottom-color: #f59e0b; }
+        .column-done .kanban-column-header { border-bottom-color: #10b981; }
+        
+        .kanban-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); cursor: pointer; }
+        .kanban-card:hover { border-color: #cbd5e1; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .card-tag { font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; display: inline-block; margin-bottom: 6px; }
+        .tag-story { background: #e0f2fe; color: #0369a1; }
+        .tag-bug { background: #fee2e2; color: #b91c1c; }
+        .tag-task { background: #f3e8ff; color: #6b21a8; }
+        
+        .card-title { font-weight: 500; color: #0f172a; margin-bottom: 8px; line-height: 1.4; }
+        .card-substatus { font-size: 11px; color: #64748b; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; display: inline-block; }
+        .kanban-lock-notice { background: #fffbeb; border: 1px solid #fef3c7; color: #b45309; padding: 10px 12px; border-radius: 6px; margin-bottom: 16px; font-weight: 500; }
+
+        /* Modal Simulation */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(15, 23, 42, 0.6); display: none; justify-content: center; align-items: center; z-index: 1000;
+        }
+        .modal-box { background: #ffffff; border-radius: 8px; width: 500px; padding: 20px; }
+        .modal-title { font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #0f172a; }
+        .modal-actions { margin-top: 20px; text-align: right; }
+        .btn-action-close { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 8px 16px; border-radius: 6px; cursor: pointer; }
+        .action-btn-group { margin: 12px 0; }
+        .action-btn-group button { background: #f8fafc; border: 1px solid #cbd5e1; padding: 8px 12px; margin-right: 6px; border-radius: 6px; cursor: pointer; font-weight: 500; }
+        .action-btn-group button:hover { background: #eff6ff; border-color: #3b82f6; color: #1d4ed8; }
+    </style>
+</head>
+<body>
+
+    <div class="top-nav">
+        <div class="top-nav-cell">
+            <button class="btn-back">‹ Giao diện chính phần mềm</button>
+        </div>
+    </div>
+
+    <div class="module-selector">
+        <h1 id="module-title">Cấu hình Hệ thống (Workspace)</h1>
+        <div class="tab-nav-main">
+            <button class="tab-main-btn active" onclick="switchModule('workspace')">Cấu hình Workspace</button>
+            <button class="tab-main-btn" onclick="switchModule('project')">Cấu hình Dự án (Project Settings)</button>
+            <button class="tab-main-btn" onclick="switchModule('kanban')">Bảng Kanban Dự án</button>
+        </div>
+    </div>
+
+    <div class="main-layout">
+        <div class="sidebar-cell" id="sidebar-container"></div>
+        <div class="content-cell" id="content-container"></div>
+    </div>
+
+    <div class="modal-overlay" id="task-modal">
+        <div class="modal-box">
+            <div class="modal-title" id="modal-task-title">Chi tiết công việc</div>
+            <p style="color: #64748b; margin-bottom: 4px;">Trạng thái hiện tại: <span id="modal-current-status" style="font-weight:600; color:#0f172a;">To Do</span></p>
+            <div style="margin: 16px 0;">
+                <label style="font-weight: 600; display:block; margin-bottom: 6px;">Hành động transitions được cấu hình:</label>
+                <div class="action-btn-group" id="modal-actions-container"></div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn-action-close" onclick="closeModal()">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // System State
+        let currentModule = 'workspace';
+        let activeWorkspaceTab = 'scheme';
+        let activeProjectTab = 'workflow';
+        
+        let openedIssueType = 'Story'; 
+        let subTabState = {}; 
+        let useWorkflowSchemeToggle = true;
+
+        const issueTypes = ['Epic', 'Story', 'Task', 'Bug', 'CR', 'Other', 'Bug UAT', 'Sub-task'];
+        issueTypes.forEach(t => { subTabState[t] = 'statuses'; });
+
+        // Core Workspace Data
+        const workspaceWorkflowData = {
+            'Story': {
+                statuses: [
+                    { name: 'Backlog', category: 'todo' },
+                    { name: 'To Do', category: 'todo' },
+                    { name: 'In Progress', category: 'inprogress' },
+                    { name: 'Testing', category: 'inprogress' },
+                    { name: 'Done', category: 'done' }
+                ],
+                transitions: [
+                    { from: 'To Do', to: 'In Progress', action: 'Start progress' },
+                    { from: 'In Progress', to: 'Testing', action: 'Submit QC' },
+                    { from: 'Testing', to: 'Done', action: 'Complete' }
+                ]
+            },
+            'Bug': {
+                statuses: [
+                    { name: 'New', category: 'todo' },
+                    { name: 'Fixing', category: 'inprogress' },
+                    { name: 'Verified', category: 'done' }
+                ],
+                transitions: [
+                    { from: 'New', to: 'Fixing', action: 'Start Fix' },
+                    { from: 'Fixing', to: 'Verified', action: 'Verify Done' }
+                ]
+            }
+        };
+
+        // Populate empty ones
+        issueTypes.forEach(type => {
+            if(!workspaceWorkflowData[type]) {
+                workspaceWorkflowData[type] = {
+                    statuses: [
+                        { name: 'To Do', category: 'todo' },
+                        { name: 'In Progress', category: 'inprogress' },
+                        { name: 'Done', category: 'done' }
+                    ],
+                    transitions: [
+                        { from: 'To Do', to: 'In Progress', action: 'Start' },
+                        { from: 'In Progress', to: 'Done', action: 'Finish' }
+                    ]
+                };
+            }
+        });
+
+        // Separate Distinct Project Data Layer to support absolute Custom Mode
+        let projectWorkflowData = JSON.parse(JSON.stringify(workspaceWorkflowData));
+
+        // Kanban Tasks Data
+        let kanbanTasks = [
+            { id: 'STORY-201', title: 'Thiết kế giao diện Accordion danh sách Issue Type', type: 'Story', status: 'To Do', category: 'todo' },
+            { id: 'STORY-202', title: 'Tích hợp bộ chọn Status Category 3 màu', type: 'Story', status: 'In Progress', category: 'inprogress' },
+            { id: 'BUG-501', title: 'Lỗi không click được nút chuyển trạng thái trên modal', type: 'Bug', status: 'New', category: 'todo' }
+        ];
+
+        function switchModule(module) {
+            currentModule = module;
+            document.querySelectorAll('.tab-main-btn').forEach((btn, idx) => {
+                btn.classList.toggle('active', (idx === 0 && module === 'workspace') || (idx === 1 && module === 'project') || (idx === 2 && module === 'kanban'));
+            });
+            
+            const titleEl = document.getElementById('module-title');
+            if (module === 'workspace') titleEl.innerText = 'Cấu hình Hệ thống (Workspace Settings)';
+            else if (module === 'project') titleEl.innerText = 'Cấu hình Dự án (Project Settings)';
+            else if (module === 'kanban') titleEl.innerText = 'Bảng Công việc Kanban';
+
+            renderLayout();
+        }
+
+        function renderLayout() {
+            renderSidebar();
+            renderContent();
+        }
+
+        function renderSidebar() {
+            const sidebar = document.getElementById('sidebar-container');
+            if (currentModule === 'workspace') {
+                sidebar.innerHTML = `
+                    <div class="sidebar-profile">
+                        <div class="avatar-cell"><div class="avatar">RS</div></div>
+                        <div class="profile-info-cell">
+                            <div class="profile-name">Workspace RS</div>
+                            <div class="profile-role">Owner</div>
+                        </div>
+                    </div>
+                    <div class="sidebar-section-title">Workspace Settings</div>
+                    <ul class="sidebar-menu">
+                        <li class="sidebar-item ${activeWorkspaceTab === 'general' ? 'active' : ''}" onclick="activeWorkspaceTab='general'; renderLayout();">⚙️ General Settings</li>
+                        <li class="sidebar-item ${activeWorkspaceTab === 'audit' ? 'active' : ''}" onclick="activeWorkspaceTab='audit'; renderLayout();">🕒 Audit Logs</li>
+                        <li class="sidebar-item ${activeWorkspaceTab === 'scheme' ? 'active' : ''}" onclick="activeWorkspaceTab='scheme'; renderLayout();">🔄 Workflow Schemes</li>
+                    </ul>
+                `;
+            } else if (currentModule === 'project') {
+                sidebar.innerHTML = `
+                    <div class="sidebar-profile">
+                        <div class="avatar-cell"><div class="avatar">PJ</div></div>
+                        <div class="profile-info-cell">
+                            <div class="profile-name">Dự án Kaneo</div>
+                            <div class="profile-role">Project Manager</div>
+                        </div>
+                    </div>
+                    <div class="sidebar-section-title">Cấu hình dự án</div>
+                    <ul class="sidebar-menu">
+                        <li class="sidebar-item" onclick="activeProjectTab='general'; renderLayout();">⚙️ General Settings</li>
+                        <li class="sidebar-item" onclick="activeProjectTab='visibility'; renderLayout();">👁️ Giao diện hiển thị</li>
+                        <li class="sidebar-item ${activeProjectTab === 'workflow' ? 'active' : ''}" onclick="activeProjectTab='workflow'; renderLayout();">🔀 Workflow</li>
+                    </ul>
+                `;
+            } else {
+                sidebar.innerHTML = `
+                    <div class="sidebar-section-title">Bộ lọc bảng</div>
+                    <ul class="sidebar-menu"><li class="sidebar-item active">📋 Toàn bộ issue</li></ul>
+                `;
+            }
+        }
+
+        function toggleAccordion(type) {
+            openedIssueType = (openedIssueType === type) ? '' : type;
+            renderContent();
+        }
+
+        function setSubTab(type, tabName, event) {
+            event.stopPropagation();
+            subTabState[type] = tabName;
+            renderContent();
+        }
+
+        function renderContent() {
+            const content = document.getElementById('content-container');
+            
+            if (currentModule === 'workspace') {
+                if (activeWorkspaceTab !== 'scheme') {
+                    content.innerHTML = `<h2>${activeWorkspaceTab.toUpperCase()}</h2><p>Giao diện chung không thay đổi.</p>`;
+                    return;
+                }
+                renderAccordionList(content, workspaceWorkflowData, false);
+            } else if (currentModule === 'project') {
+                if (activeProjectTab === 'workflow') {
+                    renderProjectWorkflowPanel(content);
+                } else {
+                    content.innerHTML = `<h2>Cấu hình thành phần khác</h2><p>Nội dung đang được giữ nguyên.</p>`;
+                }
+            } else if (currentModule === 'kanban') {
+                renderKanbanBoardPanel(content);
+            }
+        }
+
+        function renderAccordionList(container, dataSource, isReadOnly) {
+            container.innerHTML = `
+                <div class="content-header">
+                    <h2>${currentModule === 'workspace' ? 'Workspace Schemes' : 'Cấu hình chi tiết Workflow của Dự án'}</h2>
+                    <p>Hệ thống danh sách xếp chồng loại bỏ hoàn toàn cột thừa, tối ưu không gian tùy biến.</p>
+                </div>
+                <div id="accordion-list-target" class="${isReadOnly ? 'readonly-mode' : ''}"></div>
+            `;
+
+            const listTarget = document.getElementById('accordion-list-target');
+            
+            issueTypes.forEach(type => {
+                const data = dataSource[type];
+                const isOpen = openedIssueType === type;
+                const currentTab = subTabState[type];
+                
+                let accordionItem = document.createElement('div');
+                accordionItem.className = `accordion-item ${isOpen ? 'open' : ''}`;
+                
+                let headerHtml = `
+                    <div class="accordion-header" onclick="toggleAccordion('${type}')">
+                        <div>
+                            <span>📂 <strong>${type}</strong></span>
+                            <span class="badge-count">${data.statuses.length} trạng thái</span>
+                        </div>
+                        <span class="accordion-arrow">▼</span>
+                    </div>
+                `;
+                
+                let bodyHtml = '';
+                if(isOpen) {
+                    let tabNavigationHtml = `
+                        <div class="sub-tabs">
+                            <button class="sub-tab-btn ${currentTab === 'statuses' ? 'active' : ''}" onclick="setSubTab('${type}', 'statuses', event)">Danh sách Status</button>
+                            <button class="sub-tab-btn ${currentTab === 'transitions' ? 'active' : ''}" onclick="setSubTab('${type}', 'transitions', event)">Luồng Transition đường đi</button>
+                        </div>
+                    `;
+                    
+                    let innerCoreContent = '';
+                    if (currentTab === 'statuses') {
+                        let rows = '';
+                        data.statuses.forEach((status, idx) => {
+                            rows += `
+                                <div class="status-row">
+                                    <div class="row-cell cell-drag">⋮⋮</div>
+                                    <div class="row-cell cell-name">
+                                        <input type="text" value="${status.name}" onchange="mutateStatusName('${type}', ${idx}, this.value)">
+                                    </div>
+                                    <div class="row-cell cell-category">
+                                        <select class="category-select category-${status.category}" onchange="mutateStatusCategory('${type}', ${idx}, this.value)">
+                                            <option value="todo" ${status.category === 'todo' ? 'selected' : ''}>🔵 To Do</option>
+                                            <option value="inprogress" ${status.category === 'inprogress' ? 'selected' : ''}>🟡 In Progress</option>
+                                            <option value="done" ${status.category === 'done' ? 'selected' : ''}>🟢 Done</option>
+                                        </select>
+                                    </div>
+                                    <div class="row-cell cell-action">
+                                        <button class="btn-delete" onclick="event.stopPropagation(); deleteStatusItem('${type}', ${idx});">🗑️</button>
+                                    </div>
+                                </div>
+                            `;
+                        });
+                        innerCoreContent = rows + `<button class="btn-add" onclick="event.stopPropagation(); addStatusItem('${type}');">+ Thêm trạng thái</button>`;
+                    } else {
+                        let rows = '';
+                        data.transitions.forEach((trans, idx) => {
+                            let fromOpts = data.statuses.map(s => `<option value="${s.name}" ${s.name === trans.from ? 'selected' : ''}>${s.name}</option>`).join('');
+                            let toOpts = data.statuses.map(s => `<option value="${s.name}" ${s.name === trans.to ? 'selected' : ''}>${s.name}</option>`).join('');
+                            
+                            rows += `
+                                <div class="transition-row">
+                                    <div class="trans-cell-select">
+                                        <select class="trans-select" onchange="mutateTransition('${type}', ${idx}, 'from', this.value)">${fromOpts}</select>
+                                    </div>
+                                    <div class="trans-cell-arrow">➔</div>
+                                    <div class="trans-cell-select">
+                                        <select class="trans-select" onchange="mutateTransition('${type}', ${idx}, 'to', this.value)">${toOpts}</select>
+                                    </div>
+                                    <div class="trans-cell-input">
+                                        <input type="text" class="trans-input" value="${trans.action}" onchange="mutateTransition('${type}', ${idx}, 'action', this.value)">
+                                    </div>
+                                    <div class="trans-cell-delete">
+                                        <button class="btn-delete" onclick="event.stopPropagation(); deleteTransitionItem('${type}', ${idx});">🗑️</button>
+                                    </div>
+                                </div>
+                            `;
+                        });
+                        innerCoreContent = rows + `<button class="btn-add" onclick="event.stopPropagation(); addTransitionItem('${type}');">+ Thêm luồng transition</button>`;
+                    }
+                    
+                    bodyHtml = `<div class="accordion-content">${tabNavigationHtml} <div class="table-wrapper">${innerCoreContent}</div></div>`;
+                }
+                
+                accordionItem.innerHTML = headerHtml + bodyHtml;
+                listTarget.appendChild(accordionItem);
+            });
+        }
+
+        // Data Mutator Handlers considering active scope context (Workspace vs Project Custom)
+        function getActiveDataset() {
+            return (currentModule === 'workspace') ? workspaceWorkflowData : projectWorkflowData;
+        }
+        function mutateStatusName(type, idx, value) {
+            getActiveDataset()[type].statuses[idx].name = value;
+        }
+        function mutateStatusCategory(type, idx, value) {
+            getActiveDataset()[type].statuses[idx].category = value;
+            renderContent();
+        }
+        function deleteStatusItem(type, idx) {
+            getActiveDataset()[type].statuses.splice(idx, 1);
+            renderContent();
+        }
+        function addStatusItem(type) {
+            getActiveDataset()[type].statuses.push({ name: 'Trạng thái tùy biến', category: 'todo' });
+            renderContent();
+        }
+        function mutateTransition(type, idx, field, value) {
+            getActiveDataset()[type].transitions[idx][field] = value;
+        }
+        function deleteTransitionItem(type, idx) {
+            getActiveDataset()[type].transitions.splice(idx, 1);
+            renderContent();
+        }
+        function addTransitionItem(type) {
+            const data = getActiveDataset()[type];
+            data.transitions.push({
+                from: data.statuses[0]?.name || 'To Do',
+                to: data.statuses[1]?.name || 'Done',
+                action: 'Tên hành động'
+            });
+            renderContent();
+        }
+
+        function handleToggleChange(checked) {
+            useWorkflowSchemeToggle = checked;
+            if(checked) {
+                // Reset and auto-fill project data layer back from parent workspace configuration standard
+                projectWorkflowData = JSON.parse(JSON.stringify(workspaceWorkflowData));
+            }
+            renderContent();
+        }
+
+        function renderProjectWorkflowPanel(container) {
+            const modeBadge = useWorkflowSchemeToggle ? '<span class="readonly-badge">Đang khóa theo Scheme</span>' : '<span class="readonly-badge" style="background:#dcfce7; color:#16a34a">Chế độ Tùy biến (Đã mở khóa sửa)</span>';
+
+            container.innerHTML = `
+                <div class="content-header">
+                    <h2>Cấu hình Workflow Dự án</h2>
+                    <p>Thiết lập áp dụng chung hoặc cấu hình riêng biệt cho từng dự án con.</p>
+                </div>
+
+                <div class="project-setting-banner">
+                    <div class="banner-text-cell">
+                        <div class="banner-title">Áp dụng Workflow Scheme chung toàn hệ thống ${modeBadge}</div>
+                        <div class="banner-desc">Khi bật toggle, hệ thống tự động kế thừa và khóa cấu hình. Tắt đi để tự do THÊM / SỬA / XÓA trạng thái riêng cho dự án này.</div>
+                    </div>
+                    <div class="banner-toggle-cell">
+                        <label class="switch">
+                            <input type="checkbox" ${useWorkflowSchemeToggle ? 'checked' : ''} onchange="handleToggleChange(this.checked)">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                </div>
+                <div id="project-accordion-wrapper"></div>
+            `;
+            
+            let wrapper = document.getElementById('project-accordion-wrapper');
+            renderAccordionList(wrapper, projectWorkflowData, useWorkflowSchemeToggle);
+        }
+
+        function renderKanbanBoardPanel(container) {
+            let colTodo = '', colInProg = '', colDone = '';
+            
+            // Kanban board will sync behavior based on whether project is customized or strictly following parent scheme standard
+            const activeConfig = useWorkflowSchemeToggle ? workspaceWorkflowData : projectWorkflowData;
+
+            kanbanTasks.forEach(t => {
+                let cardHtml = `
+                    <div class="kanban-card" onclick="openTaskModal('${t.id}')" style="padding:12px; background:#fff; margin-bottom:8px; border-radius:6px; border:1px solid #e2e8f0;">
+                        <span class="card-tag tag-${t.type.toLowerCase()}">${t.type}</span>
+                        <div class="card-title" style="margin-top:4px;"><strong>${t.id}</strong>: ${t.title}</div>
+                        <div class="card-substatus">📍 Trạng thái: ${t.status}</div>
+                    </div>
+                `;
+                if(t.category === 'todo') colTodo += cardHtml;
+                else if(t.category === 'inprogress') colInProg += cardHtml;
+                else if(t.category === 'done') colDone += cardHtml;
+            });
+
+            container.innerHTML = `
+                <div class="content-header">
+                    <h2>Bảng làm việc Kanban (Cố định 3 cột Category)</h2>
+                    <p>Đọc dữ liệu luồng xử lý từ cấu hình dự án hiện tại.</p>
+                </div>
+                <div class="kanban-lock-notice">🔒 Tính năng kéo thả tự do đã được tắt. Vui lòng bấm vào thẻ để thực hiện đổi luồng trạng thái theo quy tắc Transitions.</div>
+                <div class="kanban-board">
+                    <div class="kanban-column column-todo"><div class="kanban-column-header">TO DO</div>${colTodo || '<p style="color:#94a3b8">Trống</p>'}</div>
+                    <div class="kanban-column column-inprogress"><div class="kanban-column-header">IN PROGRESS</div>${colInProg || '<p style="color:#94a3b8">Trống</p>'}</div>
+                    <div class="kanban-column column-done"><div class="kanban-column-header">DONE</div>${colDone || '<p style="color:#94a3b8">Trống</p>'}</div>
+                </div>
+            `;
+        }
+
+        function openTaskModal(id) {
+            selectedTaskForModal = kanbanTasks.find(t => t.id === id);
+            if(!selectedTaskForModal) return;
+
+            document.getElementById('modal-task-title').innerText = `${selectedTaskForModal.id}: ${selectedTaskForModal.title}`;
+            document.getElementById('modal-current-status').innerText = selectedTaskForModal.status;
+
+            const config = useWorkflowSchemeToggle ? workspaceWorkflowData[selectedTaskForModal.type] : projectWorkflowData[selectedTaskForModal.type];
+            const allowed = config.transitions.filter(tr => tr.from.toLowerCase().trim() === selectedTaskForModal.status.toLowerCase().trim());
+            const btnsContainer = document.getElementById('modal-actions-container');
+            btnsContainer.innerHTML = '';
+
+            if(allowed.length === 0) {
+                btnsContainer.innerHTML = `<span style="color:#ef4444; font-size:12px;">Không có đường đi tiếp từ trạng thái này dựa trên cấu hình hiện tại.</span>`;
+            } else {
+                allowed.forEach(trans => {
+                    let btn = document.createElement('button');
+                    btn.innerText = `${trans.action} ➔ [${trans.to}]`;
+                    btn.onclick = function() {
+                        selectedTaskForModal.status = trans.to;
+                        let matchedCategory = config.statuses.find(s => s.name === trans.to);
+                        if(matchedCategory) selectedTaskForModal.category = matchedCategory.category;
+                        closeModal();
+                        renderContent();
+                    };
+                    btnsContainer.appendChild(btn);
+                });
+            }
+            document.getElementById('task-modal').style.display = 'flex';
+        }
+
+        function closeModal() { document.getElementById('task-modal').style.display = 'none'; }
+
+        // Boot system
+        renderLayout();
+    </script>
+</body>
+</html>

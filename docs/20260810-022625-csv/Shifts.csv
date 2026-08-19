@@ -1,0 +1,6 @@
+ShiftID,ShiftCode,Onduty,Offduty,DayCount,OnTimeIn,OnTimeOut,CutIn,CutOut,OnLunch,OffLunch,WorkingTime,Workingday,IsNightTime,StartNT,EndNT,NoOutWT,NoInWT,LateGrace,IsLateGrace,EarlyGrace,IsEarlyGrace,IsOT,OTlevel,IsSunOT,SunOTLevel,IsBeforeOT,MinBeforeOT,MaxBeforeOT,IsAfterOT,MinAfterOT,MaxAfterOT,AfterOTTotal,AfterOTDeduce,BeforeOTTotal,BeforeOTDeduce,LevelOT1,LevelOT2,IsOTPoint,OTPoint,IsHolidayOT,HolidayOTLevel,IsLate,IsEarly,WKOTLevel,IsWKOTLevel,HLOTLevel,IsHLOTLevel,ShowPosition,RoundTypeLate,RoundStepLate,RoundTypeEarly,RoundStepEarly
+1,"HC","10:00","19:00",0,300,420,0,240,"12:00","13:00",480,1,0,"21:00","05:00",0,0,0,1,0,1,0,1,0,1,0,30,120,0,30,240,0,0,0,0,0,0,0,0,0,1,1,1,1,0,1,0,1,"T",0,"T",0
+2,"SA","08:00","17:00",0,180,479,60,1155,"12:00","13:00",540,0.5,0,"21:00","05:00",0,0,0,1,0,1,0,1,0,1,0,30,120,0,30,240,0,0,0,0,0,0,0,0,0,1,1,1,1,0,1,0,1,"T",0,"T",0
+3,"CH","13:00","17:00",0,60,119,120,360,,,240,0.5,0,"21:00","05:00",0,0,0,1,0,1,0,1,0,1,0,30,120,0,30,240,0,0,0,0,0,0,0,0,0,1,1,1,1,0,1,0,1,"T",0,"T",0
+4,"Ca1","06:00","14:00",0,60,299,180,120,,,480,1,0,"21:00","05:00",0,0,0,1,0,1,0,1,0,1,0,30,120,1,30,240,0,0,0,0,0,0,0,0,0,1,1,1,1,0,1,0,1,"T",0,"T",0
+5,"Ca3","22:00","06:00",1,60,360,119,120,,,480,1,0,"21:00","05:00",0,0,0,1,0,1,0,1,0,1,0,30,120,1,30,240,0,0,0,0,0,0,0,0,0,1,1,1,1,0,1,0,1,"T",0,"T",0

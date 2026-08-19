@@ -1,0 +1,2 @@
+ID,MachineID,MachineName,CommType,COMPort,BaudRate,IPAddress,Port,DomainName,IsDomain,ActiveKey,CommKey,LastRecordDate,ColorCode,LastEventTime,Stamp,OpStamp,PhotoStamp,ErrorDelay,Delay,TransTimes,TransInterval,TransFlag,RealTime,Encrypt,TimeZone,Status,CycleReLoad,SerialNumber
+14,1,"Máy 1",1,1,115200,"192.168.1.6",4370,,0,"2797991858592",0,"12/23/15 16:08:32","White","12/23/15 16:45:20","9999","512561059","0",60,20,"00:00;14:05",1,"1111100000",1,0,7,1,3,"1313235300525"

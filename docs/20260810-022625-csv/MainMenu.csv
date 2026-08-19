@@ -1,0 +1,42 @@
+MenuID,MenuCode,MenuDescription,RelationID,LevelID,ImageID
+1,"menu","Trình đơn",0,0,0
+2,"Data","Dữ liệu",1,1,0
+3,"Company","Thông tin công ty",2,2,1
+4,"Title","Khai báo chức danh",2,2,2
+5,"Dept","Khai báo phòng ban",2,2,3
+6,"User","Quản lý nhân viên",2,2,4
+7,"Holiday","Khai báo ngày lễ",2,2,5
+8,"C-Data","Chọn dữ liệu",2,2,6
+9,"Rose","Phân quyền",2,2,7
+10,"UserAccount","Người đăng nhập",2,2,8
+11,"ChangePW","Đổi mật khẩu đăng nhập",2,2,9
+12,"Device","Máy chấm công",1,1,10
+13,"Devices","Khai báo máy chấm công",12,2,10
+14,"Attlog","Tải dữ liệu chấm công",12,2,11
+15,"DownloadUser","Tải nhân viên về máy tính",12,2,12
+16,"UploadUser","Tải nhân viên lên máy tính",12,2,13
+17,"DeviceManage","Hoạt động khác",12,2,14
+18,"AttSetting","Cài đặt chấm công",1,1,0
+19,"InOutTime","Khai báo cách chọn giờ",18,2,15
+20,"Shift","Khai báo ca làm việc",18,2,16
+21,"Schedule","Khai báo lịch trình làm việc",18,2,17
+22,"SchArrange","Sắp xếp lịch trình cho nhân viên",18,2,18
+23,"AttSymbol","Các ký hiệu chấm công",18,2,19
+24,"Rounded","Thông số làm tròn",18,2,20
+25,"Weekend","Chọn ngày cuối tuần",18,2,21
+26,"AbsentSymbol","Ký hiệu các lịa vắng",18,2,22
+27,"Attend","Chấm công và báo biểu",1,1,0
+28,"Attmanual","Chấm công tay",27,2,23
+29,"AttPhotos","Xem hình chấm công",27,2,24
+30,"ReportsWithShift","Chấm công theo ca",27,2,25
+31,"ReprotsNoneShift","Chấm công không theo ca",27,2,26
+32,"RollCall","Điểm danh",27,2,27
+33,"AttDelete","Xóa dữ liệu chấm công",27,2,28
+34,"TimeEdit","Sửa giờ chấm công",27,2,29
+35,"AddMultiTime","Thêm giờ hàng loạt",27,2,30
+36,"Server","Hoạt dộng từ máy chủ",1,1,31
+37,"Commands","Tạo lệnh",36,2,32
+38,"CommandView","Xem lệnh",36,2,33
+39,"LogEvents","Sự kiện",36,2,34
+40,"ViewServer","Máy chủ",36,2,31
+41,"USBData","Dữ liệu từ ổ đĩa USB",12,2,35

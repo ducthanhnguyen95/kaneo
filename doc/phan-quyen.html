@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kaneo Project Management</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #fafafa;
+        }
+        .tab-active {
+            border-bottom: 2px solid #111827;
+            color: #111827;
+            font-weight: 600;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #e5e7eb;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-6 text-gray-900">
+
+    <div class="max-w-[1400px] mx-auto bg-white rounded-xl shadow-sm border border-gray-100 min-h-[85vh] flex flex-col">
+        
+        <div class="px-6 pt-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div class="flex items-center space-x-2 text-sm">
+                <div class="p-1 hover:bg-gray-100 rounded cursor-pointer mr-1 text-gray-500">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                </div>
+                <span class="text-gray-400 font-medium">RS</span>
+                <span class="text-gray-300">/</span>
+                <span id="project-nav-title" class="font-semibold text-gray-800 flex items-center gap-1 cursor-pointer">
+                    Kaneo 
+                    <svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </span>
+                
+                <div class="flex items-center space-x-1 ml-6 text-sm text-gray-500">
+                    <button onclick="switchTab('backlog')" id="tab-backlog" class="px-3 py-2 border-b-2 border-transparent hover:text-gray-800 transition-all">Backlog</button>
+                    <button onclick="switchTab('tasks')" id="tab-tasks" class="px-3 py-2 border-b-2 border-transparent hover:text-gray-800 transition-all tab-active">Tasks</button>
+                    <button onclick="switchTab('gantt')" id="tab-gantt" class="px-3 py-2 border-b-2 border-transparent hover:text-gray-800 transition-all">Gantt</button>
+                    <button onclick="switchTab('epics')" id="tab-epics" class="px-3 py-2 border-b-2 border-transparent hover:text-gray-800 transition-all">Epics</button>
+                    <button onclick="switchTab('members')" id="tab-members" class="px-3 py-2 border-b-2 border-transparent hover:text-gray-800 transition-all">Members</button>
+                </div>
+            </div>
+
+            <div id="wrapper-add-member-btn" class="pb-3 sm:pb-0 flex items-center space-x-2 hidden">
+                <button onclick="openAddMemberModal()" class="border border-gray-200 text-gray-700 hover:bg-gray-50 text-xs font-medium px-3 py-1.5 rounded-lg transition flex items-center space-x-1.5 shadow-sm">
+                    <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
+                    </svg>
+                    <span>Add member</span>
+                </button>
+            </div>
+        </div>
+
+        <div id="sub-header-bar" class="px-6 py-3 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+            <div class="flex items-center space-x-2">
+                <button class="border border-gray-200 text-gray-600 bg-white hover:bg-gray-50 text-xs px-2.5 py-1.5 rounded-md flex items-center space-x-1">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 8.293A1 1 0 013 7.586V4z"/></svg>
+                    <span>Filter</span>
+                </button>
+                <button class="border border-gray-200 text-gray-600 bg-white hover:bg-gray-50 text-xs px-2.5 py-1.5 rounded-md flex items-center space-x-1">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
+                    <span>Sort</span>
+                </button>
+                <button class="bg-gray-900 text-white hover:bg-gray-800 text-xs font-medium px-3 py-1.5 rounded-md flex items-center space-x-1">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                    <span>Create</span>
+                </button>
+            </div>
+            <div class="flex items-center bg-gray-100 p-0.5 rounded-lg border border-gray-200">
+                <button class="bg-white text-gray-800 text-xs font-medium px-2.5 py-1 rounded-md shadow-sm flex items-center space-x-1">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V16zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V16z"/></svg>
+                    <span>Board</span>
+                </button>
+                <button class="text-gray-500 hover:text-gray-800 text-xs px-2.5 py-1 rounded-md flex items-center space-x-1">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    <span>List</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="p-6 flex-1 overflow-auto">
+            
+            <div class="mb-5 p-2.5 bg-indigo-50 border border-indigo-100 rounded-lg flex items-center justify-between text-xs text-indigo-700">
+                <div>💡 <b>Tương tác nhanh:</b> Click chuyển tab <b>"Tasks"</b> / <b>"Members"</b> để xem đổi giao diện và ẩn/hiện nút Add Member. Đổi data tại đây:</div>
+                <div class="space-x-2">
+                    <button onclick="toggleEmptyState(false)" id="btn-state-data" class="bg-indigo-600 text-white px-2 py-0.5 rounded font-medium">Giả lập: Có Data</button>
+                    <button onclick="toggleEmptyState(true)" id="btn-state-empty" class="bg-gray-200 text-gray-700 px-2 py-0.5 rounded font-medium">Giả lập: No members yet.</button>
+                </div>
+            </div>
+
+            <div id="view-tasks" class="grid grid-columns-1 md:grid-flow-col auto-cols-[285px] gap-4 items-start overflow-x-auto pb-4">
+                <div class="bg-gray-50/70 p-3 rounded-xl border border-gray-100 flex flex-col gap-3">
+                    <div class="flex items-center justify-between text-sm font-semibold text-gray-700 px-1">
+                        <div class="flex items-center space-x-2">
+                            <span class="w-4 h-4 rounded-full border border-gray-400 inline-block"></span>
+                            <span>Backlog</span>
+                            <span class="bg-gray-200/80 text-gray-600 text-xs px-2 py-0.5 rounded-full font-normal">18</span>
+                        </div>
+                    </div>
+                    <div class="bg-white p-4 rounded-lg border border-gray-200 shadow-xs">
+                        <p class="text-sm font-medium text-gray-800 mb-2">Change Request Change Request</p>
+                        <span class="text-xs text-gray-400">KAN-16</span>
+                    </div>
+                </div>
+            </div>
+
+            <div id="view-members" class="hidden">
+                <div id="members-data-container" class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-gray-100 text-xs font-medium text-gray-400 tracking-wide bg-white">
+                                <th class="py-3 px-4 font-normal">Name</th>
+                                <th class="py-3 px-4 font-normal">Team</th>
+                                <th class="py-3 px-4 font-normal">Role</th>
+                                <th class="py-3 px-4 font-normal text-right pr-6">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-sm divide-y divide-gray-50">
+                            <tr class="hover:bg-gray-50/40 transition bg-slate-50/30">
+                                <td class="py-4 px-4 flex items-center space-x-3">
+                                    <div class="w-7 h-7 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center font-semibold text-xs select-none">H</div>
+                                    <span class="text-gray-800 font-medium">hoang.pm@rulethesea.org</span>
+                                </td>
+                                <td class="py-4 px-4 text-gray-500 font-medium">PM</td>
+                                <td class="py-4 px-4">
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-gray-900 text-white shadow-xs">PM</span>
+                                </td>
+                                <td class="py-4 px-4 text-right pr-6 italic text-xs text-gray-300 select-none">—</td>
+                            </tr>
+                            <tr class="hover:bg-gray-50/40 transition">
+                                <td class="py-4 px-4 flex items-center space-x-3">
+                                    <div class="w-7 h-7 rounded-full bg-gray-100 border border-gray-200 text-gray-500 flex items-center justify-center font-medium text-xs select-none">V</div>
+                                    <span class="text-gray-800 font-medium">vivian.dev@rulethesea.org</span>
+                                </td>
+                                <td class="py-4 px-4 text-gray-600">FE</td>
+                                <td class="py-4 px-4">
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-normal bg-gray-100 text-gray-600">Member</span>
+                                </td>
+                                <td class="py-4 px-4 text-right pr-6">
+                                    <button onclick="removeMemberRow(this)" class="text-xs font-medium text-red-600 hover:text-red-800 hover:bg-red-50 border border-transparent hover:border-red-100 px-2.5 py-1 rounded-md transition">
+                                        Remove
+                                    </button>
+                                </td>
+                            </tr>
+                            <tr class="hover:bg-gray-50/40 transition">
+                                <td class="py-4 px-4 flex items-center space-x-3">
+                                    <div class="w-7 h-7 rounded-full bg-gray-100 border border-gray-200 text-gray-500 flex items-center justify-center font-medium text-xs select-none">M</div>
+                                    <span class="text-gray-800 font-medium">minh.le@rulethesea.org</span>
+                                </td>
+                                <td class="py-4 px-4 text-gray-600">BE</td>
+                                <td class="py-4 px-4">
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-normal bg-gray-100 text-gray-600">Member</span>
+                                </td>
+                                <td class="py-4 px-4 text-right pr-6">
+                                    <button onclick="removeMemberRow(this)" class="text-xs font-medium text-red-600 hover:text-red-800 hover:bg-red-50 border border-transparent hover:border-red-100 px-2.5 py-1 rounded-md transition">
+                                        Remove
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div id="members-empty-container" class="hidden py-24 flex flex-col items-center justify-center border border-dashed border-gray-200 rounded-xl bg-gray-50/50 my-4">
+                    <div class="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center text-gray-400 mb-3">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
+                    </div>
+                    <h3 class="text-sm font-semibold text-gray-700">No members yet.</h3>
+                    <p class="text-xs text-gray-400 mt-1">There are no members added to this project yet.</p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <div id="add-member-modal" class="hidden fixed inset-0 bg-gray-900/40 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-xl shadow-xl border border-gray-100 max-w-md w-full overflow-hidden transform transition-all">
+            <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between bg-white">
+                <h3 class="text-sm font-semibold text-gray-800">Add members to project</h3>
+                <button onclick="closeAddMemberModal()" class="text-gray-400 hover:text-gray-600 p-1 rounded-md hover:bg-gray-50 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="p-5 max-h-[320px] overflow-y-auto space-y-2">
+                <p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Select company users:</p>
+                
+                <label class="flex items-center justify-between p-3 border border-gray-100 rounded-lg cursor-pointer hover:bg-gray-50/70 transition">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-8 h-8 rounded-full bg-sky-50 text-sky-600 flex items-center justify-center font-semibold text-xs">A</div>
+                        <div class="flex flex-col">
+                            <span class="text-sm font-medium text-gray-800">an.nguyen@rulethesea.org</span>
+                            <span class="text-xs text-gray-400">Team FE</span>
+                        </div>
+                    </div>
+                    <input type="checkbox" class="w-4 h-4 text-gray-900 border-gray-300 rounded focus:ring-gray-900 cursor-pointer">
+                </label>
+
+                <label class="flex items-center justify-between p-3 border border-gray-100 rounded-lg cursor-pointer hover:bg-gray-50/70 transition">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-8 h-8 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center font-semibold text-xs">O</div>
+                        <div class="flex flex-col">
+                            <span class="text-sm font-medium text-gray-800">oanh.tu@rulethesea.org</span>
+                            <span class="text-xs text-gray-400">Team Art</span>
+                        </div>
+                    </div>
+                    <input type="checkbox" class="w-4 h-4 text-gray-900 border-gray-300 rounded focus:ring-gray-900 cursor-pointer">
+                </label>
+            </div>
+            <div class="px-5 py-3.5 bg-gray-50/80 border-t border-gray-100 flex justify-end space-x-2">
+                <button onclick="closeAddMemberModal()" class="px-3.5 py-1.5 text-xs font-medium text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition">Cancel</button>
+                <button onclick="submitAddMembers()" class="px-3.5 py-1.5 text-xs font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800 transition">Add selected</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function switchTab(tabName) {
+            const tabs = ['backlog', 'tasks', 'gantt', 'epics', 'members'];
+            tabs.forEach(t => {
+                const el = document.getElementById('tab-' + t);
+                if (el) el.classList.remove('tab-active');
+            });
+            
+            const activeTabEl = document.getElementById('tab-' + tabName);
+            if (activeTabEl) activeTabEl.classList.add('tab-active');
+
+            const viewTasks = document.getElementById('view-tasks');
+            const viewMembers = document.getElementById('view-members');
+            const subHeaderBar = document.getElementById('sub-header-bar');
+            const projectNavTitle = document.getElementById('project-nav-title');
+            const addMemberBtnWrapper = document.getElementById('wrapper-add-member-btn');
+
+            if (tabName === 'members') {
+                viewTasks.classList.add('hidden');
+                viewMembers.classList.remove('hidden');
+                subHeaderBar.classList.add('hidden');
+                addMemberBtnWrapper.classList.remove('hidden'); // CHỈ HIỆN NÚT KHI VÀO TAB MEMBER
+                projectNavTitle.innerHTML = 'Kaneo <span class="text-gray-300 font-normal mx-1">></span> Members';
+            } else {
+                viewTasks.classList.remove('hidden');
+                viewMembers.classList.add('hidden');
+                subHeaderBar.classList.remove('hidden');
+                addMemberBtnWrapper.classList.add('hidden'); // ẨN NÚT KHI Ở CÁC TAB KHÁC
+                projectNavTitle.innerHTML = 'Kaneo <svg class="w-3 h-3 text-gray-400 inline-block align-middle ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>';
+            }
+        }
+
+        function openAddMemberModal() { document.getElementById('add-member-modal').classList.remove('hidden'); }
+        function closeAddMemberModal() { document.getElementById('add-member-modal').classList.add('hidden'); }
+        
+        function submitAddMembers() {
+            alert('Members successfully added!');
+            closeAddMemberModal();
+            switchTab('members');
+            toggleEmptyState(false);
+        }
+
+        function removeMemberRow(button) {
+            if(confirm('Are you sure you want to remove this member?')) {
+                button.closest('tr').remove();
+                const tbody = document.querySelector('#view-members tbody');
+                if (tbody && tbody.children.length === 0) {
+                    toggleEmptyState(true);
+                }
+            }
+        }
+
+        function toggleEmptyState(isEmpty) {
+            const dataContainer = document.getElementById('members-data-container');
+            const emptyContainer = document.getElementById('members-empty-container');
+            const btnData = document.getElementById('btn-state-data');
+            const btnEmpty = document.getElementById('btn-state-empty');
+
+            if (isEmpty) {
+                dataContainer.classList.add('hidden');
+                emptyContainer.classList.remove('hidden');
+                btnEmpty.classList.replace('bg-gray-200', 'bg-indigo-600');
+                btnEmpty.classList.replace('text-gray-700', 'text-white');
+                btnData.classList.replace('bg-indigo-600', 'bg-gray-200');
+                btnData.classList.replace('text-white', 'text-gray-700');
+            } else {
+                dataContainer.classList.remove('hidden');
+                emptyContainer.classList.add('hidden');
+                btnData.classList.replace('bg-gray-200', 'bg-indigo-600');
+                btnData.classList.replace('text-gray-700', 'text-white');
+                btnEmpty.classList.replace('bg-indigo-600', 'bg-gray-200');
+                btnEmpty.classList.replace('text-white', 'text-gray-700');
+            }
+        }
+    </script>
+</body>
+</html>

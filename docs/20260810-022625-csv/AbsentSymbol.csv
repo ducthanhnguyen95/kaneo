@@ -1,0 +1,12 @@
+AbsentCode,AbsentDescription,AbsentSymbol,IsYes,IsCount
+"A01","Nghỉ ốm","OM",1,0
+"A02","Nghỉ Thai Sản","TS",1,0
+"A03","Việc riêng có lương","R",1,0
+"A04","Việc riêng không lương","Ro",0,0
+"A05","Nghỉ phép","P",0,0
+"A06","Nghỉ phép năm","F",0,0
+"A07","Con ốm","CO",0,0
+"A08","Cúp điện","CD",0,0
+"A09","Nghỉ hội hợp, học tập","H",0,0
+"A10","Nghỉ công tác","CT",0,0
+"A11","Nghỉ lễ","Le",0,0

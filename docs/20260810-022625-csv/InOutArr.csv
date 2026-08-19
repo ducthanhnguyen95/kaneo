@@ -1,0 +1,7 @@
+InOutID,InOutCode,InOutName,AutoMax,AutoMin,AutoInterval,InOutMode,SelectMode,RemoveStart,RemoveEnd,GetMax,RemoveOut,DayCount,StartTime,EndTime,StartDay
+1,"TĐ-HC","Chọn giờ tự động - Trong ngày",960,30,10,3,0,"05:00","08:00",960,1,0,"00:00","23:59",25
+2,"IDM","Theo số máy",960,30,10,2,0,"05:00","08:00",720,1,0,"00:00","23:59",1
+3,"PGio","Theo khoảng giờ",960,30,10,1,0,"05:00","08:00",720,1,0,"00:00","23:59",1
+4,"FILO","Giờ đầu giờ cuối trong ngày",960,30,10,3,0,"05:00","08:00",720,1,0,"00:00","23:59",1
+5,"CICO","Theo phím vào ra",960,30,10,4,0,"05:00","08:00",720,1,0,"00:00","23:59",1
+8,"TĐ-QĐ","Chọn giờ tự động - Đi qua đêm",960,30,10,0,0,"05:00","08:00",960,1,1,"00:00","09:00",1

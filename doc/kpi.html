@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>KPI Evaluation System Prototype - V5 Final</title>
+    <style>
+        :root {
+            --bg-main: #f8f9fa;
+            --border-color: #e9ecef;
+            --text-main: #212529;
+            --text-muted: #6c757d;
+            --primary: #212529;
+            --primary-hover: #495057;
+            --accent: #0d6efd;
+            --success: #198754;
+            --sidebar-width: 240px;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { display: flex; background-color: var(--bg-main); color: var(--text-main); height: 100vh; overflow: hidden; }
+        
+        /* Sidebar Styles (Theo image_572dc4.png) */
+        .sidebar { width: var(--sidebar-width); background: #ffffff; border-right: 1px solid var(--border-color); padding: 20px 16px; display: flex; flex-direction: column; justify-content: space-between; }
+        .brand { font-weight: bold; font-size: 16px; margin-bottom: 24px; display: flex; align-items: center; justify-content: space-between; }
+        .search-box { background: #f1f3f5; border-radius: 6px; padding: 6px 10px; font-size: 13px; color: var(--text-muted); margin-bottom: 20px; display: flex; justify-content: space-between; }
+        .nav-section { margin-bottom: 20px; }
+        .nav-section-title { font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+        .nav-item { padding: 8px 10px; font-size: 13px; color: #495057; border-radius: 6px; cursor: pointer; margin-bottom: 2px; display: flex; align-items: center; }
+        .nav-item.active { background: #f1f3f5; font-weight: 500; color: var(--primary); }
+        .nav-item:hover:not(.active) { background: #f8f9fa; }
+        .sidebar-footer { font-size: 11px; color: var(--text-muted); display: flex; justify-content: space-between; align-items: center; }
+
+        /* Main Content Container */
+        .main-container { flex: 1; display: flex; flex-direction: column; height: 100vh; background: #ffffff; }
+        
+        /* Top Navigation Bar */
+        .top-nav { height: 52px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; padding: 0 24px; }
+        .breadcrumbs { font-size: 13px; display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
+        .breadcrumbs span.current { color: var(--text-main); font-weight: 500; }
+        .role-switcher { display: flex; background: #f1f3f5; padding: 3px; border-radius: 6px; gap: 4px; }
+        .role-btn { border: none; background: transparent; padding: 4px 12px; font-size: 12px; border-radius: 4px; cursor: pointer; font-weight: 500; color: var(--text-muted); }
+        .role-btn.active { background: #ffffff; color: var(--text-main); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+
+        /* Workspace Area */
+        .workspace { flex: 1; padding: 24px; overflow-y: auto; display: none; }
+        .workspace.active { display: block; }
+        
+        /* View Components */
+        .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .page-title { font-size: 20px; font-weight: 600; display: flex; align-items: center; gap: 12px; }
+        .status-badge { font-size: 12px; padding: 2px 8px; border-radius: 12px; font-weight: 500; background: #e9ecef; color: #495057; }
+        .status-badge.published { background: #e3f2fd; color: #0d6efd; }
+        .status-badge.draft { background: #fff3cd; color: #856404; }
+        
+        /* Utility Components */
+        .btn { background: var(--primary); color: #ffffff; border: 1px solid var(--primary); padding: 6px 14px; font-size: 13px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+        .btn:hover { background: var(--primary-hover); }
+        .btn-secondary { background: #ffffff; color: var(--text-main); border: 1px solid #ced4da; }
+        .btn-secondary:hover { background: #f8f9fa; }
+        .btn-sm { padding: 4px 8px; font-size: 12px; border-radius: 4px; }
+        
+        /* Tables */
+        .data-table { width: 100%; border-collapse: collapse; text-align: left; margin-bottom: 24px; font-size: 13px; border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; }
+        .data-table th { background: #f8f9fa; padding: 12px 16px; font-weight: 600; color: #495057; border-bottom: 1px solid var(--border-color); }
+        .data-table td { padding: 14px 16px; border-bottom: 1px solid var(--border-color); color: var(--text-main); vertical-align: middle; }
+        .data-table tr:last-child td { border-bottom: none; }
+        .data-table tr:hover td { background-color: #fbc2c208; }
+
+        /* Form Layouts */
+        .card { background: #ffffff; border: 1px solid var(--border-color); border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+        .card-title { font-size: 14px; font-weight: 600; margin-bottom: 16px; color: #495057; text-transform: uppercase; letter-spacing: 0.5px; }
+        .form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 10px; }
+        .form-group { display: flex; flex-direction: column; gap: 6px; }
+        .form-group label { font-size: 12px; font-weight: 500; color: #495057; }
+        .form-control { width: 100%; padding: 8px 12px; font-size: 13px; border: 1px solid #ced4da; border-radius: 6px; outline: none; background: #ffffff; }
+        .form-control:focus { border-color: var(--text-main); }
+        .form-control-score { width: 70px; text-align: center; font-weight: bold; color: var(--accent); }
+        
+        /* Tabs Configuration */
+        .tabs-header { display: flex; border-bottom: 1px solid var(--border-color); margin-bottom: 20px; gap: 24px; }
+        .tab-link { padding: 10px 4px; font-size: 14px; color: var(--text-muted); cursor: pointer; border-bottom: 2px solid transparent; font-weight: 500; }
+        .tab-link.active { color: var(--text-main); border-bottom-color: var(--text-main); }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* Modal Overlay & Box */
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 1000; visibility: hidden; opacity: 0; transition: all 0.2s ease; }
+        .modal-overlay.open { visibility: visible; opacity: 1; }
+        .modal-box { background: #ffffff; border-radius: 8px; width: 560px; padding: 24px; box-shadow: 0 4px 16px rgba(0,0,0,0.15); transform: translateY(-20px); transition: all 0.2s ease; }
+        .modal-overlay.open .modal-box { transform: translateY(0); }
+        .modal-header { font-size: 16px; font-weight: 600; margin-bottom: 16px; display: flex; justify-content: space-between; }
+        .modal-footer { margin-top: 24px; display: flex; justify-content: flex-end; gap: 8px; }
+        
+        /* Dynamic Inner Box for Indicator Configuration */
+        .dynamic-config-box { background: #f8f9fa; border: 1px dashed #ced4da; border-radius: 6px; padding: 12px; margin-top: 12px; display: none; }
+        .dynamic-config-box.show { display: block; }
+        
+        /* Member Specific Interactive Elements */
+        .member-input-wrapper { display: flex; flex-direction: column; gap: 6px; background: #f8f9fa; padding: 8px; border-radius: 6px; border: 1px solid var(--border-color); }
+        .member-input-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+        .member-input-row label { color: var(--text-muted); max-width: 110px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .member-input-row input { width: 70px; padding: 3px 6px; font-size: 12px; text-align: center; border: 1px solid #ced4da; border-radius: 4px; }
+        .calc-result { font-weight: 600; color: var(--accent); font-size: 14px; text-align: center; display: block; }
+
+        .sticky-action-bar { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border-color); }
+        .empty-state { padding: 40px; text-align: center; color: var(--text-muted); background: #fafafa; border: 1px dashed #ced4da; border-radius: 6px; }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar Trái cố định (Theo Layout mẫu ban đầu) -->
+    <div class="sidebar">
+        <div>
+            <div class="brand">
+                <span>KPI System Design</span>
+                <span style="font-size: 12px; color: var(--text-muted);">v2.9.0</span>
+            </div>
+            <div class="search-box">
+                <span>🔍 Search features...</span>
+                <span>/</span>
+            </div>
+            <div class="nav-section">
+                <div class="nav-section-title">Overview <span>▾</span></div>
+                <div class="nav-item">📊 Dashboard</div>
+                <div class="nav-item active">🎯 KPI Evaluations</div>
+                <div class="nav-item">👥 Members</div>
+            </div>
+            <div class="nav-section">
+                <div class="nav-section-title">Personal <span>▾</span></div>
+                <div class="nav-item">📝 My Self-Assessments</div>
+                <div class="nav-item">⏳ My Tracking Logs</div>
+            </div>
+        </div>
+        <div class="sidebar-footer">
+            <span>Client: RS / Kaneo</span>
+            <span>🌙</span>
+        </div>
+    </div>
+
+    <!-- Khối Content Chính bên Phải -->
+    <div class="main-container">
+        <!-- Topbar chứa bộ chuyển vai trò để kiểm thử Prototype trực quan -->
+        <div class="top-nav">
+            <div class="breadcrumbs">
+                <span>RS</span> / <span>Kaneo</span> / <span class="current" id="crumb-current">KPI Evaluations</span>
+            </div>
+            <div class="role-switcher">
+                <button class="role-btn active" id="role-l-btn" onclick="switchRole('leader')">Leader Space</button>
+                <button class="role-btn" id="role-m-btn" onclick="switchRole('member')">Member Space</button>
+            </div>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- VIEW 1: LEADER - DANH SÁCH ĐỢT ĐÁNH GIÁ     -->
+        <!-- ========================================== -->
+        <div id="view-leader-list" class="workspace active">
+            <div class="page-header">
+                <div class="page-title">KPI Evaluation Cycles</div>
+                <button class="btn" onclick="navigateTo('leader-create')">➕ Create New Cycle</button>
+            </div>
+            
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Cycle Name</th>
+                        <th>Duration</th>
+                        <th>Reviewer</th>
+                        <th>Status</th>
+                        <th style="text-align: right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="cycle-table-body">
+                    <tr id="row-cycle-1">
+                        <td><strong>Đánh giá hiệu suất Kỹ thuật Q2 - 2026</strong></td>
+                        <td>01/04/2026 - 30/06/2026</td>
+                        <td>Trần Anh Tuấn (VP of Eng)</td>
+                        <td><span class="status-badge published" id="main-status-badge">Published</span></td>
+                        <td style="text-align: right;">
+                            <button class="btn btn-secondary btn-sm" onclick="cloneCycle('Đánh giá hiệu suất Kỹ thuật Q2 - 2026')">Clone</button>
+                            <button class="btn btn-secondary btn-sm" onclick="navigateTo('leader-detail')">View Details / Review</button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- VIEW 2: LEADER - MÀN HÌNH TẠO MỚI TẬP TRUNG -->
+        <!-- ========================================== -->
+        <div id="view-leader-create" class="workspace">
+            <div class="page-header">
+                <div class="page-title">Create New Evaluation Cycle</div>
+            </div>
+
+            <!-- PHẦN 1: THÔNG TIN CHUNG -->
+            <div class="card">
+                <div class="card-title">1. General Information</div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Evaluation Title</label>
+                        <input type="text" class="form-control" id="new-cycle-title" value="Đánh giá năng lực Tech Team Q3 - 2026">
+                    </div>
+                    <div class="form-group">
+                        <label>Duration</label>
+                        <input type="text" class="form-control" placeholder="e.g. 01/07/2026 - 30/09/2026" value="01/07/2026 - 30/09/2026">
+                    </div>
+                    <div class="form-group">
+                        <label>Target Audience</label>
+                        <select class="form-control">
+                            <option>Toàn bộ nhân viên R&D</option>
+                            <option>SRE & DevOps Team</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-grid" style="grid-template-columns: 1fr 2fr;">
+                    <div class="form-group">
+                        <label>Reviewer (Người chấm điểm)</label>
+                        <select class="form-control">
+                            <option>Trần Anh Tuấn (VP of Eng)</option>
+                            <option>Nguyễn Văn A (Team Leader)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PHẦN 2: DANH SÁCH TIÊU CHÍ -->
+            <div class="card">
+                <div class="page-header" style="margin-bottom: 12px;">
+                    <div class="card-title" style="margin-bottom: 0;">2. Evaluation Criteria & Targets</div>
+                    <button class="btn btn-secondary btn-sm" onclick="openCriteriaModal()">➕ Add Criteria</button>
+                </div>
+
+                <table class="data-table" style="margin-bottom: 0;">
+                    <thead>
+                        <tr>
+                            <th>KPI Title (Tên tiêu chí)</th>
+                            <th>Type</th>
+                            <th>Weight (Trọng số)</th>
+                            <th>Target Value (Mục tiêu chuẩn)</th>
+                            <th>Direction</th>
+                        </tr>
+                    </thead>
+                    <tbody id="added-criteria-tbody">
+                        <tr id="criteria-empty-state">
+                            <td colspan="5" class="empty-state">Chưa có tiêu chí nào được thêm. Vui lòng bấm "Add Criteria" để thiết lập Mục tiêu.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="sticky-action-bar">
+                <button class="btn btn-secondary" onclick="navigateTo('leader-list')">Cancel</button>
+                <button class="btn" onclick="saveNewCycle()">Save & Create Cycle</button>
+            </div>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- VIEW 3: LEADER - CHI TIẾT & CHẤM ĐIỂM      -->
+        <!-- ========================================== -->
+        <div id="view-leader-detail" class="workspace">
+            <div class="page-header">
+                <div class="page-title">
+                    <span>Đánh giá hiệu suất Kỹ thuật Q2 - 2026</span>
+                    <span class="status-badge published" id="detail-status-badge">Published</span>
+                </div>
+                <div id="detail-actions">
+                    <!-- Trạng thái mặc định đã published ở dữ liệu mẫu -->
+                </div>
+            </div>
+
+            <div class="tabs-header">
+                <div class="tab-link active" id="link-tab-overview" onclick="switchTab(event, 'tab-overview')">Overview & Criteria</div>
+                <div class="tab-link" id="link-tab-participants" onclick="switchTab(event, 'tab-participants')">Participants Evaluation (1)</div>
+            </div>
+
+            <!-- Tab 1: Tổng quan tiêu chí -->
+            <div id="tab-overview" class="tab-content active">
+                <div class="card">
+                    <div class="card-title">Configuration Summary</div>
+                    <p style="font-size:13px; margin-bottom:8px;"><strong>Duration:</strong> 01/04/2026 - 30/06/2026 | <strong>Reviewer:</strong> Trần Anh Tuấn (VP of Eng)</p>
+                </div>
+                
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>KPI Title</th>
+                            <th>Type</th>
+                            <th>Weight</th>
+                            <th>Target Value</th>
+                            <th>Direction</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>Tỷ lệ kiểm thử tự động (Coverage)</strong></td>
+                            <td>Percentage</td>
+                            <td>40%</td>
+                            <td><strong>70%</strong></td>
+                            <td>Càng cao càng tốt</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Tỷ lệ lỗi lọt sàn UAT</strong></td>
+                            <td>Percentage</td>
+                            <td>30%</td>
+                            <td><strong>10%</strong></td>
+                            <td>Càng thấp càng tốt</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Số lượng tính năng release đúng hạn</strong></td>
+                            <td>Quantity</td>
+                            <td>30%</td>
+                            <td><strong>10</strong> (Features)</td>
+                            <td>Càng cao càng tốt</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Tab 2: Danh sách Member & Màn hình chấm điểm trực tiếp cho Leader -->
+            <div id="tab-participants" class="tab-content">
+                <div id="participant-list-zone">
+                    <div style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Bấm "Review / Edit Score" để xem chi tiết bảng tính bài làm và chỉnh sửa điểm cuối cùng của Leader.</div>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Participant Name</th>
+                                <th>Role / Position</th>
+                                <th>Member Self-Score</th>
+                                <th>Leader Final Score</th>
+                                <th>Status</th>
+                                <th style="text-align: right;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Lê Hoàng Nam</strong></td>
+                                <td>Senior Backend Engineer</td>
+                                <td><span style="font-weight:600; color:var(--text-main);" id="lbl-self-score">92.0 / 100</span></td>
+                                <td><span style="font-weight:600; color:var(--success);" id="lbl-lead-score">Pending</span></td>
+                                <td><span class="status-badge" style="background:#fff3cd; color:#856404;" id="lbl-member-status">Submitted</span></td>
+                                <td style="text-align: right;">
+                                    <button class="btn btn-secondary btn-sm" id="btn-review-score" onclick="openReviewSubView()">Review / Edit Score</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- SUB-VIEW: GIAO DIỆN XEM VÀ CHỈNH SỬA ĐÁNH GIÁ (DÀNH CHO LEADER) -->
+                <div id="participant-review-subview" class="card" style="display:none; border-top: 3px solid var(--accent);">
+                    <div class="page-header" style="margin-bottom: 16px;">
+                        <div style="font-size: 15px; font-weight: 600;">Reviewing Assessment: Lê Hoàng Nam (Senior Backend Engineer)</div>
+                        <button class="btn btn-secondary btn-sm" onclick="closeReviewSubView()">Back to List</button>
+                    </div>
+
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>KPI Title & Target</th>
+                                <th>Weight</th>
+                                <th>Member Input & Calculated Result</th>
+                                <th>Member Score</th>
+                                <th style="background: #e3f2fd; width: 150px;">Leader's Score (Có thể sửa)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Tỷ lệ kiểm thử tự động (Coverage)</strong><br><small>Target: 70% (Càng cao càng tốt)</small></td>
+                                <td>40%</td>
+                                <td>Thực tế: 75% (Dòng test: 750 / Tổng dòng: 1000)</td>
+                                <td>100 / 100</td>
+                                <td style="background: #e3f2fd;"><input type="number" class="form-control form-control-score" id="lead-sc-1" value="100"></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Tỷ lệ lỗi lọt sàn UAT</strong><br><small>Target: 10% (Càng thấp càng tốt)</small></td>
+                                <td>30%</td>
+                                <td>Thực tế: 5% (Bug UAT: 2 / Tổng Bug: 40)</td>
+                                <td>100 / 100</td>
+                                <td style="background: #e3f2fd;"><input type="number" class="form-control form-control-score" id="lead-sc-2" value="100"></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Số lượng tính năng release đúng hạn</strong><br><small>Target: 10 (Càng cao càng tốt)</small></td>
+                                <td>30%</td>
+                                <td>Thực tế đạt được: 8</td>
+                                <td>80 / 100</td>
+                                <td style="background: #e3f2fd;"><input type="number" class="form-control form-control-score" id="lead-sc-3" value="80"></td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <div style="display: flex; justify-content: flex-end; gap: 12px; font-size: 14px; font-weight: bold; padding: 12px 0;">
+                        <span>Điểm trung bình trọng số cuối cùng: <span style="color: var(--success); font-size: 16px;" id="lbl-lead-computed-total">94.0 / 100</span></span>
+                    </div>
+
+                    <div style="text-align: right; margin-top: 10px;">
+                        <button class="btn btn-secondary btn-sm" onclick="recalculateLeaderTotal()">🔄 Recalculate Total</button>
+                        <button class="btn btn-sm" onclick="approveLeaderScore()" style="background: var(--success); border-color: var(--success);">Confirm & Lock Scores</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- VIEW 4: MEMBER - KHÔNG GIAN TỰ ĐÁNH GIÁ     -->
+        <!-- ========================================== -->
+        <div id="view-member-space" class="workspace">
+            <div class="page-header">
+                <div class="page-title">My Pending Self-Assessments</div>
+            </div>
+
+            <div class="card" style="background: #f8f9fa;">
+                <div style="font-size: 14px; font-weight:600; margin-bottom: 6px;">Đánh giá hiệu suất Kỹ thuật Q2 - 2026</div>
+                <div style="font-size: 12px; color: var(--text-muted);">Reviewer: Trần Anh Tuấn | Deadline: 30/06/2026</div>
+            </div>
+
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="width: 25%;">KPI Title & Target Rule</th>
+                        <th style="width: 8%;">Weight</th>
+                        <th style="width: 25%;">Your Input Data (Nhập số liệu thực tế)</th>
+                        <th style="width: 12%;">Calculated Result</th>
+                        <th style="width: 12%;">Auto Score</th>
+                        <th style="width: 18%;">Evidence Note</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>
+                            <strong>Tỷ lệ kiểm thử tự động (Coverage)</strong>
+                            <div style="font-size:11px; color:var(--text-muted)">Target: 70% (Càng cao càng tốt)</div>
+                        </td>
+                        <td>40%</td>
+                        <td>
+                            <div class="member-input-wrapper">
+                                <div class="member-input-row"><label>Số dòng test:</label><input type="number" id="m-p1-act" value="750" oninput="runEngineP1()"></div>
+                                <div class="member-input-row"><label>Tổng số dòng:</label><input type="number" id="m-p1-tot" value="1000" oninput="runEngineP1()"></div>
+                            </div>
+                        </td>
+                        <td><span class="calc-result" id="m-p1-res">75%</span></td>
+                        <td><span class="calc-result" id="m-p1-score" style="color:var(--success)">100 / 100</span></td>
+                        <td><input type="text" class="form-control" style="padding:4px;" value="Link SonarQube dashboard"></td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <strong>Tỷ lệ lỗi lọt sàn UAT</strong>
+                            <div style="font-size:11px; color:var(--text-muted)">Target: 10% (Càng thấp càng tốt)</div>
+                        </td>
+                        <td>30%</td>
+                        <td>
+                            <div class="member-input-wrapper">
+                                <div class="member-input-row"><label>Số bug UAT:</label><input type="number" id="m-p2-act" value="2" oninput="runEngineP2()"></div>
+                                <div class="member-input-row"><label>Tổng số bug:</label><input type="number" id="m-p2-tot" value="40" oninput="runEngineP2()"></div>
+                            </div>
+                        </td>
+                        <td><span class="calc-result" id="m-p2-res">5%</span></td>
+                        <td><span class="calc-result" id="m-p2-score" style="color:var(--success)">100 / 100</span></td>
+                        <td><input type="text" class="form-control" style="padding:4px;" value="Jira board Filter link"></td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <strong>Số lượng tính năng release đúng hạn</strong>
+                            <div style="font-size:11px; color:var(--text-muted)">Target: 10 Features (Càng cao càng tốt)</div>
+                        </td>
+                        <td>30%</td>
+                        <td>
+                            <input type="number" class="form-control" id="m-p3-act" value="8" style="text-align: center;" oninput="runEngineP3()">
+                        </td>
+                        <td><span class="calc-result" id="m-p3-res" style="color:var(--text-main); font-weight:normal;">8</span></td>
+                        <td><span class="calc-result" id="m-p3-score" style="color:#e67e22">80 / 100</span></td>
+                        <td><input type="text" class="form-control" style="padding:4px;" value="Đúng tiến độ dự án Alpha"></td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div style="display: flex; justify-content: flex-end; gap: 12px; font-size: 14px; font-weight: bold; padding: 12px 0;">
+                <span>Tổng điểm tự đánh giá tự động tích lũy: <span style="color: var(--accent); font-size: 16px;">94.0 / 100</span></span>
+            </div>
+
+            <div class="sticky-action-bar">
+                <button class="btn btn-secondary">Save Draft</button>
+                <button class="btn" onclick="memberSubmitAssessment()" style="background:var(--success); border-color:var(--success);">📤 Submit Assessment</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL: LEADER THIẾT LẬP TIÊU CHÍ & TARGET  -->
+    <!-- ========================================== -->
+    <div class="modal-overlay" id="criteria-modal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <span>Configure KPI Criteria & Target</span>
+                <span style="cursor:pointer;" onclick="closeCriteriaModal()">✕</span>
+            </div>
+            
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label>KPI Title (Tên tiêu chí)</label>
+                <input type="text" class="form-control" id="modal-title" value="Số lượng nhân sự tuyển dụng thành công">
+            </div>
+
+            <div class="form-grid" style="grid-template-columns: 1fr 1fr; margin-bottom: 12px;">
+                <div class="form-group">
+                    <label>Weight (Trọng số %)</label>
+                    <input type="text" class="form-control" id="modal-weight" value="30%">
+                </div>
+                <div class="form-group">
+                    <label>Indicator Direction (Xu hướng tiêu chí)</label>
+                    <select class="form-control" id="modal-direction">
+                        <option value="Càng cao càng tốt" selected>Càng cao càng tốt</option>
+                        <option value="Càng thấp càng tốt">Càng thấp càng tốt</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-grid" style="grid-template-columns: 1fr 1fr; margin-bottom: 12px;">
+                <div class="form-group">
+                    <label>Indicator Type (Loại chỉ số KPI)</label>
+                    <select class="form-control" id="modal-type" onchange="toggleIndicatorFields(this.value)">
+                        <option value="Quantity" selected>Quantity (Số lượng)</option>
+                        <option value="Percentage">Percentage (Phần trăm)</option>
+                        <option value="Rating Score">Rating Score (Điểm đánh giá)</option>
+                        <option value="Task Completion">Task Completion (Công việc hoàn thành)</option>
+                    </select>
+                </div>
+                
+                <!-- Ô NHẬP TARGET CHÍNH CHO TIÊU CHÍ (Leader Thiết Lập) -->
+                <div class="form-group" id="target-value-container">
+                    <label>Target Value (Mục tiêu đạt chuẩn)</label>
+                    <input type="text" class="form-control" id="modal-target" value="5" placeholder="Ví dụ: 5 hoặc 10%">
+                </div>
+            </div>
+
+            <!-- PHẦN THIẾT LẬP NHÃN LINH HOẠT CHO ĐỢT ĐÁNH GIÁ DẠNG % -->
+            <div class="dynamic-config-box" id="percentage-label-config">
+                <div style="font-size: 11px; font-weight: 600; color: var(--accent); margin-bottom: 8px;">⚙️ CONFIG TEXTBOX LABELS FOR MEMBER ASSESSMENT</div>
+                <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 8px;">
+                    <div class="form-group">
+                        <label>Nhãn Giá trị đạt được (Tử số)</label>
+                        <input type="text" class="form-control" id="lbl-actual-input" value="Số lượng đạt" placeholder="Ví dụ: Số bug UAT">
+                    </div>
+                    <div class="form-group">
+                        <label>Nhãn Giá trị tổng (Mẫu số)</label>
+                        <input type="text" class="form-control" id="lbl-total-input" value="Số lượng tổng" placeholder="Ví dụ: Tổng số bug">
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button class="btn btn-secondary btn-sm" onclick="closeCriteriaModal()">Cancel</button>
+                <button class="btn btn-sm" onclick="confirmCriteria()">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- LOGIC SCRIPT ĐIỀU HƯỚNG VÀ XỬ LÝ PROTOTYPE -->
+    <!-- ========================================== -->
+    <script>
+        // Điều hướng các view chính
+        function navigateTo(viewId) {
+            document.querySelectorAll('.workspace').forEach(view => view.classList.remove('active'));
+            const targetView = document.getElementById(`view-${viewId}`);
+            if(targetView) targetView.classList.add('active');
+            
+            // Cập nhật Breadcrumb
+            const crumb = document.getElementById('crumb-current');
+            if(viewId === 'leader-list') crumb.innerText = "KPI Evaluations";
+            if(viewId === 'leader-create') crumb.innerText = "Create Evaluation Cycle";
+            if(viewId === 'leader-detail') crumb.innerText = "Evaluation Details";
+            if(viewId === 'member-space') crumb.innerText = "My Self-Assessments";
+        }
+
+        // Chuyển quyền Leader / Member để test
+        function switchRole(role) {
+            document.querySelectorAll('.role-btn').forEach(btn => btn.classList.remove('active'));
+            if(role === 'leader') {
+                document.getElementById('role-l-btn').classList.add('active');
+                navigateTo('leader-list');
+            } else {
+                document.getElementById('role-m-btn').classList.add('active');
+                navigateTo('member-space');
+            }
+        }
+
+        function openCriteriaModal() { document.getElementById('criteria-modal').classList.add('open'); }
+        function closeCriteriaModal() { document.getElementById('criteria-modal').classList.remove('open'); }
+
+        function toggleIndicatorFields(value) {
+            const configBox = document.getElementById('percentage-label-config');
+            if(value === 'Percentage') {
+                configBox.classList.add('show');
+                document.getElementById('modal-target').value = "10%";
+            } else {
+                configBox.classList.remove('show');
+                document.getElementById('modal-target').value = "5";
+            }
+        }
+
+        // Thêm tiêu chí từ Modal ra danh sách của Leader
+        function confirmCriteria() {
+            const title = document.getElementById('modal-title').value;
+            const type = document.getElementById('modal-type').value;
+            const weight = document.getElementById('modal-weight').value;
+            const dir = document.getElementById('modal-direction').value;
+            const target = document.getElementById('modal-target').value;
+
+            const tbody = document.getElementById('added-criteria-tbody');
+            const emptyState = document.getElementById('criteria-empty-state');
+            if(emptyState) emptyState.remove();
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><strong>${title}</strong></td>
+                <td>${type}</td>
+                <td>${weight}</td>
+                <td><strong>${target}</strong></td>
+                <td>${dir}</td>
+            `;
+            tbody.appendChild(tr);
+            closeCriteriaModal();
+        }
+
+        function saveNewCycle() {
+            const title = document.getElementById('new-cycle-title').value;
+            const tbody = document.getElementById('cycle-table-body');
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><strong>${title}</strong></td>
+                <td>01/07/2026 - 30/09/2026</td>
+                <td>Trần Anh Tuấn (VP of Eng)</td>
+                <td><span class="status-badge draft">Draft</span></td>
+                <td style="text-align: right;">
+                    <button class="btn btn-secondary btn-sm" onclick="cloneCycle('${title}')">Clone</button>
+                    <button class="btn btn-secondary btn-sm" onclick="navigateTo('leader-detail')">View Details / Review</button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+            navigateTo('leader-list');
+        }
+
+        function cloneCycle(name) {
+            alert(`[System Action] Clone đợt đánh giá thành công!`);
+            document.getElementById('new-cycle-title').value = `${name} (Copy)`;
+            navigateTo('leader-create');
+        }
+
+        function switchTab(evt, tabId) {
+            document.querySelectorAll('.tab-link').forEach(link => link.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            evt.currentTarget.classList.add('active');
+            document.getElementById(tabId).classList.add('active');
+        }
+
+        // Mở / Đóng Trang xem đánh giá của Member thuộc Tab Participants
+        function openReviewSubView() {
+            document.getElementById('participant-list-zone').style.display = 'none';
+            document.getElementById('participant-review-subview').style.display = 'block';
+        }
+        function closeReviewSubView() {
+            document.getElementById('participant-list-zone').style.display = 'block';
+            document.getElementById('participant-review-subview').style.display = 'none';
+        }
+
+        // Thay đổi điểm của Leader và tính toán lại Trung bình trọng số
+        function recalculateLeaderTotal() {
+            const s1 = parseFloat(document.getElementById('lead-sc-1').value) || 0;
+            const s2 = parseFloat(document.getElementById('lead-sc-2').value) || 0;
+            const s3 = parseFloat(document.getElementById('lead-sc-3').value) || 0;
+            
+            // Trọng số: 40%, 30%, 30%
+            const total = (s1 * 0.4) + (s2 * 0.3) + (s3 * 0.3);
+            document.getElementById('lbl-lead-computed-total').innerText = total.toFixed(1) + " / 100";
+        }
+
+        function approveLeaderScore() {
+            recalculateLeaderTotal();
+            const finalScoreText = document.getElementById('lbl-lead-computed-total').innerText;
+            document.getElementById('lbl-lead-score').innerText = finalScoreText;
+            document.getElementById('lbl-member-status').innerText = "Approved";
+            document.getElementById('lbl-member-status').style.background = "#e3f2fd";
+            document.getElementById('lbl-member-status').style.color = "#0d6efd";
+            alert("Đã phê duyệt và khóa bảng điểm thành công! Điểm cuối cùng của Leader sẽ được ghi nhận vào hệ thống.");
+            closeReviewSubView();
+        }
+
+        // Động cơ tính điểm tự động cho Member Space
+        function runEngineP1() {
+            const act = parseFloat(document.getElementById('m-p1-act').value) || 0;
+            const tot = parseFloat(document.getElementById('m-p1-tot').value) || 1;
+            const pct = Math.round((act / tot) * 100);
+            document.getElementById('m-p1-res').innerText = pct + "%";
+            // Target 70% (Càng cao càng tốt)
+            const score = pct >= 70 ? 100 : Math.round((pct / 70) * 100);
+            document.getElementById('m-p1-score').innerText = score + " / 100";
+            document.getElementById('m-p1-score').style.color = score >= 100 ? "var(--success)" : "#e67e22";
+        }
+
+        function runEngineP2() {
+            const act = parseFloat(document.getElementById('m-p2-act').value) || 0;
+            const tot = parseFloat(document.getElementById('m-p2-tot').value) || 1;
+            const pct = Math.round((act / tot) * 100);
+            document.getElementById('m-p2-res').innerText = pct + "%";
+            // Target 10% (Càng thấp càng tốt)
+            const score = pct <= 10 ? 100 : Math.max(0, Math.round(100 - (pct - 10) * 2));
+            document.getElementById('m-p2-score').innerText = score + " / 100";
+            document.getElementById('m-p2-score').style.color = score >= 100 ? "var(--success)" : "#e67e22";
+        }
+
+        function runEngineP3() {
+            const act = parseFloat(document.getElementById('m-p3-act').value) || 0;
+            document.getElementById('m-p3-res').innerText = act;
+            // Target 10 (Càng cao càng tốt)
+            const score = act >= 10 ? 100 : Math.round((act / 10) * 100);
+            document.getElementById('m-p3-score').innerText = score + " / 100";
+            document.getElementById('m-p3-score').style.color = score >= 100 ? "var(--success)" : "#e67e22";
+        }
+
+        function memberSubmitAssessment() {
+            alert("Đã nộp bài tự đánh giá lên hệ thống!");
+            switchRole('leader');
+            navigateTo('leader-detail');
+            switchTab({ currentTarget: document.getElementById('link-tab-participants') }, 'tab-participants');
+        }
+    </script>
+</body>
+</html>

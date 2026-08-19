@@ -1,0 +1,3 @@
+SchID,SchName,InOutID,IsWeekend,IsAbsentSat,IsAbsentSun,IsAbsentHol,IsCountHol,CycleMode
+1,"Hành chánh",1,0,1,0,0,0,0
+2,"Theo Ca",8,0,0,0,0,0,0
